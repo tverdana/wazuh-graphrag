@@ -2006,6 +2006,7 @@ dependencies = [
     { name = "a2a-sdk", extra = ["http-server"] },
     { name = "aiohttp" },
     { name = "google-adk", extra = ["a2a", "mcp"] },
+    { name = "litellm" },
 ]
 
 [package.optional-dependencies]
@@ -2034,6 +2035,7 @@ requires-dist = [
     { name = "google-adk", extras = ["eval"], marker = "extra == 'eval'", specifier = ">=2.12,<3" },
     { name = "google-adk", extras = ["mcp", "a2a"], specifier = ">=2.12,<3" },
     { name = "google-cloud-aiplatform", extras = ["evaluation"], marker = "extra == 'eval'", specifier = ">=2.2.0,<3.0.0" },
+    { name = "litellm", specifier = ">=1.84,<1.106.3" },
     { name = "ruff", marker = "extra == 'lint'", specifier = ">=0.4.6,<1.0.0" },
     { name = "ty", marker = "extra == 'lint'", specifier = ">=0.0.1a0" },
 ]

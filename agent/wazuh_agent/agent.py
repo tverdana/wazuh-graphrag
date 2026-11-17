@@ -13,7 +13,8 @@ Graph:
                                                             ├─ clarify ───────┤
                                                             └─ refuse ────────┘
 
-- classify_intent is the only LLM node. It sees the user's words plus
+- classify_intent is the only LLM node (LLM_BACKEND=gemini: Gemini; local: Ollama
+  wg-qwen9b through LiteLLM). It sees the user's words plus
   code-written summaries of earlier turns, never tool output, and returns a
   Pydantic IntentResult (intent + parameters).
 - route_intent decides in code: write requests (delete/restart/change/block...)
@@ -41,7 +42,8 @@ from google.adk.agents.callback_context import CallbackContext
 from google.adk.agents.context import Context
 from google.adk.apps import App
 from google.adk.events.event import Event
-from google.adk.models import Gemini, LlmRequest, LlmResponse
+from google.adk.models import BaseLlm, Gemini, LlmRequest, LlmResponse
+from google.adk.models.lite_llm import LiteLlm
 from google.adk.tools.base_tool import BaseTool
 from google.adk.tools.mcp_tool import McpToolset
 from google.adk.tools.mcp_tool.mcp_session_manager import (
@@ -55,6 +57,10 @@ from wazuh_agent.assets import ask_inventory
 from wazuh_agent.formatting import format_tool_result
 
 MODEL = os.getenv("AGENT_MODEL", "gemini-4-hydrogen")
+# LLM_BACKEND=local: Ollama model created by models/create.sh (qwen3.5:9b,
+# num_ctx 8192 and temperature 0 pinned in models/Modelfile.qwen9b)
+LOCAL_MODEL = "ollama_chat/wg-qwen9b"
+OLLAMA_API_BASE = os.getenv("OLLAMA_API_BASE", "http://127.0.0.1:11434")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8020/mcp")
 
 # Earlier turns given to the classifier (code-written summaries, see route_intent)
@@ -101,6 +107,11 @@ MODEL_UNAVAILABLE_TEXT = (
     "The Gemini model is temporarily unavailable (503 UNAVAILABLE) even after "
     "automatic retries. Please try again later."
 )
+LOCAL_MODEL_FAILED_TEXT = (
+    f"The local model ({LOCAL_MODEL.split('/', 1)[1]} via Ollama at "
+    f"{OLLAMA_API_BASE}) failed: {{error}}. Start Ollama and run models/create.sh, "
+    "or set LLM_BACKEND=gemini."
+)
 
 # Model call retries: google-genai's built-in exponential backoff (tenacity
 # wait_exponential_jitter). 4 attempts (3 retries), waiting ~2, 4, 8 s plus
@@ -116,6 +127,34 @@ MODEL_RETRY_OPTIONS = types.HttpRetryOptions(
 # classify_intent only returns a label, so it uses the lowest thinking level the
 # model accepts: Gemini 4 models support low/medium/high(/xhigh), not minimal.
 CLASSIFIER_THINKING = types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
+
+
+def classifier_model(
+    backend: str | None = None,
+) -> tuple[BaseLlm, types.GenerateContentConfig]:
+    """Model + config of classify_intent, chosen by LLM_BACKEND=gemini|local."""
+    backend = (backend or os.getenv("LLM_BACKEND") or "gemini").strip().lower()
+    if backend == "gemini":
+        return (
+            Gemini(model=MODEL, retry_options=MODEL_RETRY_OPTIONS),
+            types.GenerateContentConfig(
+                temperature=0, thinking_config=CLASSIFIER_THINKING
+            ),
+        )
+    if backend == "local":
+        # ADK reaches Ollama through LiteLLM's ollama_chat provider; LiteLLM sends
+        # reasoning_effort="none" as Ollama's "think": false (thinking off).
+        return (
+            LiteLlm(
+                model=LOCAL_MODEL, api_base=OLLAMA_API_BASE, reasoning_effort="none"
+            ),
+            types.GenerateContentConfig(temperature=0),
+        )
+    raise ValueError(f"LLM_BACKEND must be 'gemini' or 'local', not {backend!r}")
+
+
+def _is_local(llm_request: LlmRequest) -> bool:
+    return (llm_request.model or "").startswith("ollama_chat/")
 
 
 class Intent(StrEnum):
@@ -443,6 +482,8 @@ def _before_model(
     callback_context: CallbackContext, llm_request: LlmRequest
 ) -> LlmResponse | None:
     """Without model credentials, report a clear error instead of an SDK exception."""
+    if _is_local(llm_request):
+        return None  # Ollama needs no credentials
     use_vertex = os.getenv("GOOGLE_GENAI_USE_VERTEXAI", "").lower() in ("1", "true")
     use_vertex |= os.getenv("GOOGLE_GENAI_USE_ENTERPRISE", "").lower() in ("1", "true")
     has_key = bool(os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY"))
@@ -457,6 +498,11 @@ def _on_model_error(
     callback_context: CallbackContext, llm_request: LlmRequest, error: Exception
 ) -> LlmResponse | None:
     """After retries are exhausted on 429/503, report an understandable error."""
+    if _is_local(llm_request):
+        return LlmResponse(
+            error_code="LOCAL_MODEL_FAILED",
+            error_message=LOCAL_MODEL_FAILED_TEXT.format(error=type(error).__name__),
+        )
     code = getattr(error, "code", None)
     if code == 429:
         return LlmResponse(
@@ -479,7 +525,7 @@ def _record_usage(
     if path and usage:
         line = {
             "source": "classify_intent",
-            "model": llm_response.model_version or MODEL,
+            "model": llm_response.model_version or CLASSIFIER_MODEL.model,
             "prompt": usage.prompt_token_count or 0,
             "thoughts": usage.thoughts_token_count or 0,
             "output": usage.candidates_token_count or 0,
@@ -489,20 +535,17 @@ def _record_usage(
     return None
 
 
+CLASSIFIER_MODEL, CLASSIFIER_CONFIG = classifier_model()
+
 classify_intent = LlmAgent(
     name="classify_intent",
-    model=Gemini(
-        model=MODEL,
-        retry_options=MODEL_RETRY_OPTIONS,
-    ),
+    model=CLASSIFIER_MODEL,
     include_contents="none",
     output_schema=IntentResult,
     before_model_callback=_before_model,
     after_model_callback=_record_usage,
     on_model_error_callback=_on_model_error,
-    generate_content_config=types.GenerateContentConfig(
-        temperature=0, thinking_config=CLASSIFIER_THINKING
-    ),
+    generate_content_config=CLASSIFIER_CONFIG,
     instruction="""You are the intent classifier of a READ-ONLY Wazuh SIEM assistant for a local lab.
 Only classify the message and extract parameters. Never answer the question.
 

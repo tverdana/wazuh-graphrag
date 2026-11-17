@@ -1,0 +1,6 @@
+# Local classify_intent model (LLM_BACKEND=local): qwen3.5:9b with the context
+# window and sampling pinned. 8K context keeps the 9B model 100% on an 8 GB GPU.
+# Thinking cannot be set in a Modelfile; the agent sends "think": false per request.
+FROM qwen3.5:9b
+PARAMETER num_ctx 8192
+PARAMETER temperature 0
