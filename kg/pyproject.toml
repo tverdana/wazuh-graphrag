@@ -1,7 +1,7 @@
 [project]
 name = "wazuh-kg"
 version = "0.1.0"
-description = "Neo4j knowledge graph for the Wazuh GraphRAG final project (read-only client)"
+description = "Neo4j knowledge graph for the Wazuh GraphRAG final project (ontology, ETL CLI, read-only client)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "httpx>=0.28,<1",

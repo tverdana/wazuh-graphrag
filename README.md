@@ -166,7 +166,7 @@ kg/kg.sh status              # Neo4j + APOC versions, indexes
 kg/scripts/smoke_vector.sh   # 1024-d vector index round trip (qwen3-embedding:0.6b)
 kg/kg.sh cypher 'MATCH (n) RETURN count(n)'
 kg/kg.sh down                # stops the container; the data volume is kept
-cd kg && uv run pytest       # read-only client tests; live tests skip while Neo4j is down
+cd kg && uv run pytest       # unit tests; live tests skip while Neo4j or the lab is down
 ```
 
 The assistant reads the graph only through `kg.client.ReadOnlyGraph` (READ sessions;
@@ -281,7 +281,7 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
 | agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
-| kg | `cd kg && uv run pytest` | 4 (+9 live against Neo4j, skipped when it is down) |
+| kg | `cd kg && uv run pytest` | 54 (+25 live against Neo4j and the lab, skipped when either is down) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 
@@ -292,9 +292,9 @@ lab/            Wazuh lab: compose include + override, agent config, scripts
 wazuh_mcp/      read-only MCP server (tools, clients, untrusted-text handling, knowledge tools)
 agent/          wazuh_agent (ADK graph, formatting, A2A client) + tests + eval
 asset_agent/    A2A inventory server
-kg/             Neo4j compose + kg.sh, read-only Neo4j client (final project)
+kg/             Neo4j compose + kg.sh, ontology, ETL CLI, read-only client (final project)
 models/         Ollama Modelfile + create.sh for the local model
-docs/           final project decisions
+docs/           final project decisions, knowledge graph ontology
 knowledge/      OKF v0.2 bundle (runbooks, ADRs, reference)
 scripts/        demo-up.sh, demo-down.sh, health.py
 ```
