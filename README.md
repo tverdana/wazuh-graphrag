@@ -172,6 +172,24 @@ cd kg && uv run pytest       # read-only client tests; live tests skip while Neo
 The assistant reads the graph only through `kg.client.ReadOnlyGraph` (READ sessions;
 writes fail with `Neo.ClientError.Statement.AccessMode`).
 
+**Knowledge graph (stage 1a).** Ontology v1 ([docs/ontology.md](docs/ontology.md)) holds
+MITRE ATT&CK Enterprise 20.1, the lab manager's Wazuh ruleset and the OKF runbooks.
+The ETL CLI is the only writer (`kg.writer.GraphWriter`); loads are idempotent.
+
+```bash
+cd kg
+uv run kg load all        # attack -> rules -> runbooks (needs Neo4j + the lab)
+uv run kg load attack     # or one source: attack | rules | runbooks
+uv run kg stats           # nodes per label with source/version, relationships per type
+uv run kg validate        # 9 ontology rules, exit 1 on any violation
+```
+
+- ATT&CK: the STIX bundle is downloaded once into `kg/data/raw/` (gitignored) and
+  checked against the SHA-256 in `kg/data/sources.lock`.
+- Rules: `GET /rules` with the read-only identity (`lab/readonly.env`, via `wazuh_mcp`).
+- Each load prints created / updated / deleted / stale per label and relationship, the
+  Neo4j counters (all 0 on a repeated load), skipped objects and unresolved ids.
+
 ## Test sentences (playground, one session)
 
 | # | Say | Expected |
