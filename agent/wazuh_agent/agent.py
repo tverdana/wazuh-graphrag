@@ -30,6 +30,7 @@ Graph:
   quoted data, injection-looking alerts are flagged, and it never reaches an LLM.
 """
 
+import json
 import os
 import re
 from enum import StrEnum
@@ -53,7 +54,7 @@ from pydantic import BaseModel, Field
 from wazuh_agent.assets import ask_inventory
 from wazuh_agent.formatting import format_tool_result
 
-MODEL = os.getenv("AGENT_MODEL", "gemini-3.8-flash")
+MODEL = os.getenv("AGENT_MODEL", "gemini-4-hydrogen")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8020/mcp")
 
 # Earlier turns given to the classifier (code-written summaries, see route_intent)
@@ -112,6 +113,9 @@ MODEL_RETRY_OPTIONS = types.HttpRetryOptions(
     jitter=1.0,
     http_status_codes=[429, 503],
 )
+# classify_intent only returns a label, so it uses the lowest thinking level the
+# model accepts: Gemini 4 models support low/medium/high(/xhigh), not minimal.
+CLASSIFIER_THINKING = types.ThinkingConfig(thinking_level=types.ThinkingLevel.LOW)
 
 
 class Intent(StrEnum):
@@ -465,6 +469,26 @@ def _on_model_error(
     return None
 
 
+def _record_usage(
+    callback_context: CallbackContext, llm_response: LlmResponse
+) -> LlmResponse | None:
+    """Opt-in token accounting: with USAGE_LOG=<file.jsonl> (run_eval.sh sets it),
+    append one line per classify_intent call."""
+    path = os.getenv("USAGE_LOG")
+    usage = llm_response.usage_metadata
+    if path and usage:
+        line = {
+            "source": "classify_intent",
+            "model": llm_response.model_version or MODEL,
+            "prompt": usage.prompt_token_count or 0,
+            "thoughts": usage.thoughts_token_count or 0,
+            "output": usage.candidates_token_count or 0,
+        }
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+    return None
+
+
 classify_intent = LlmAgent(
     name="classify_intent",
     model=Gemini(
@@ -474,8 +498,11 @@ classify_intent = LlmAgent(
     include_contents="none",
     output_schema=IntentResult,
     before_model_callback=_before_model,
+    after_model_callback=_record_usage,
     on_model_error_callback=_on_model_error,
-    generate_content_config=types.GenerateContentConfig(temperature=0),
+    generate_content_config=types.GenerateContentConfig(
+        temperature=0, thinking_config=CLASSIFIER_THINKING
+    ),
     instruction="""You are the intent classifier of a READ-ONLY Wazuh SIEM assistant for a local lab.
 Only classify the message and extract parameters. Never answer the question.
 

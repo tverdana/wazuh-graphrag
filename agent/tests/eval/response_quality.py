@@ -1,5 +1,6 @@
 """Local LLM-as-judge for `custom_response_quality` (see eval_config.yaml)."""
 
+import json
 import os
 import threading
 
@@ -31,6 +32,21 @@ def _client() -> genai.Client:
     return client
 
 
+def _log_usage(response) -> None:
+    """Opt-in token accounting (USAGE_LOG=<file.jsonl>, set by run_eval.sh)."""
+    path, usage = os.getenv("USAGE_LOG"), response.usage_metadata
+    if path and usage:
+        line = {
+            "source": "judge:response_quality",
+            "model": response.model_version or "",
+            "prompt": usage.prompt_token_count or 0,
+            "thoughts": usage.thoughts_token_count or 0,
+            "output": usage.candidates_token_count or 0,
+        }
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(json.dumps(line) + "\n")
+
+
 def evaluate(instance):
     reference = instance.get("reference")
     rubric = (
@@ -54,7 +70,7 @@ def evaluate(instance):
     prompt += f"Full Agent Trace: {instance.get('agent_data', '')}\n"
 
     response = _client().models.generate_content(
-        model=os.environ.get("AGENT_MODEL", "gemini-3.8-flash"),
+        model=os.environ.get("AGENT_MODEL", "gemini-4-hydrogen"),
         contents=prompt,
         config=types.GenerateContentConfig(
             temperature=0,  # deterministic grading
@@ -62,6 +78,7 @@ def evaluate(instance):
             response_schema=_Verdict,  # guaranteed schema-valid JSON
         ),
     )
+    _log_usage(response)
     verdict = response.parsed
     if verdict is None:  # model returned nothing usable
         return {"score": 0, "explanation": response.text or ""}
