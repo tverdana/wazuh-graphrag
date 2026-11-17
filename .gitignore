@@ -10,6 +10,9 @@ lab/wazuh-docker/
 lab/certs/
 lab/.agent-keys/
 
+# Knowledge graph: downloaded source files (pinned in kg/data/sources.lock)
+kg/data/raw/
+
 # Python
 __pycache__/
 *.pyc

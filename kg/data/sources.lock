@@ -1,0 +1,9 @@
+{
+  "enterprise-attack": {
+    "bytes": 55277605,
+    "file": "enterprise-attack-20.1.json",
+    "sha256": "539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5",
+    "url": "https://raw.githubusercontent.com/mitre-attack/attack-stix-data/v20.1/enterprise-attack/enterprise-attack-20.1.json",
+    "version": "20.1"
+  }
+}

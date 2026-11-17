@@ -4,9 +4,13 @@ version = "0.1.0"
 description = "Neo4j knowledge graph for the Wazuh GraphRAG final project (read-only client)"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "httpx>=0.28,<1",
     "neo4j==6.4.1",
     "neo4j-graphrag==1.24.0",
 ]
+
+[project.scripts]
+kg = "kg.cli:main"
 
 [dependency-groups]
 dev = [
