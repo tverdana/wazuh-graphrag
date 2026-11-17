@@ -1,6 +1,6 @@
 """Command line of the knowledge graph ETL.
 
-    uv run kg load attack      load sources into Neo4j (idempotent; applies the schema first)
+    uv run kg load attack|rules   load a source into Neo4j (idempotent; applies the schema first)
 
 Loads are the only writers of the graph (kg.writer.GraphWriter).
 """
@@ -9,11 +9,15 @@ import argparse
 import logging
 import sys
 
-from kg.etl import LoadReport, attack
+import neo4j
+from wazuh_mcp.clients import WazuhError
+from wazuh_mcp.settings import LabOnlyError
+
+from kg.etl import LoadError, LoadReport, attack, rules
 from kg.ontology import statements
 from kg.writer import GraphWriter
 
-LOADERS = {"attack": attack.load}
+LOADERS = {"attack": attack.load, "rules": rules.load}
 SCHEMA_COUNTERS = ("constraints_added", "indexes_added")
 
 
@@ -43,7 +47,7 @@ def print_report(report: LoadReport) -> None:
         for ref, where in sorted(data.unresolved.items()):
             why = data.reasons.get(ref, "")
             shown = ", ".join(map(str, where[:8])) + (" …" if len(where) > 8 else "")
-            print(f"    {ref:20} {why:28} referenced by {shown}")
+            print(f"    {ref:22} {why:28} referenced by {shown}")
 
 
 def cmd_load(what: str) -> int:
@@ -65,7 +69,14 @@ def main(argv: list[str] | None = None) -> int:
     load = sub.add_parser("load", help="load a source into Neo4j")
     load.add_argument("what", choices=list(LOADERS))
     args = parser.parse_args(argv)
-    return cmd_load(args.what)
+    try:
+        return cmd_load(args.what)
+    except (LoadError, WazuhError, LabOnlyError, neo4j.exceptions.Neo4jError) as e:
+        print(f"kg: error: {e}", file=sys.stderr)
+        return 1
+    except neo4j.exceptions.ServiceUnavailable as e:
+        print(f"kg: error: Neo4j is not reachable (kg/kg.sh up): {e}", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

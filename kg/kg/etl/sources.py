@@ -14,12 +14,14 @@ from pathlib import Path
 
 import httpx
 
+from kg.etl import LoadError
+
 DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 RAW_DIR = DATA_DIR / "raw"
 LOCK_FILE = DATA_DIR / "sources.lock"
 
 
-class SourceError(RuntimeError):
+class SourceError(LoadError):
     pass
 
 

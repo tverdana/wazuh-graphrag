@@ -7,6 +7,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "neo4j==6.4.1",
     "neo4j-graphrag==1.24.0",
+    "wazuh-mcp",
 ]
 
 [project.scripts]
@@ -36,3 +37,6 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "RUF"]
 ignore = ["E501"]
+
+[tool.uv.sources]
+wazuh-mcp = { path = "../wazuh_mcp", editable = true }

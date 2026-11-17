@@ -12,6 +12,10 @@ from dataclasses import dataclass, field
 from kg.writer import COUNTERS, Changes, GraphWriter, Nodes, Rels
 
 
+class LoadError(RuntimeError):
+    """A load cannot run; the message says what to do."""
+
+
 @dataclass
 class GraphData:
     nodes: list[Nodes] = field(default_factory=list)

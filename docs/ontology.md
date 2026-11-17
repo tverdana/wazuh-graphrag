@@ -57,7 +57,9 @@ Notes:
   as a string; stage 1b converts). `Rule.mitre_ids` keeps the ids exactly as the
   ruleset has them, including ones that do not resolve to a Technique.
 - `if_group` / `if_matched_group` name a rule *group*, not a rule, so they stay
-  properties (ontology v1 has no Group node).
+  properties (ontology v1 has no Group node). Rule 91821 of the 4.14.9 ruleset lists
+  itself in `if_sid` (`91820, 91821`); that self-reference is skipped, since a
+  self-loop would be a `CHILD_OF` cycle.
 - Runbook bodies stay in the files; the node carries the path.
 
 ## Relationships
