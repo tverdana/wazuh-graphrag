@@ -4,6 +4,7 @@ title: Unauthorized sudo
 description: Handle sudo attempts by users not in sudoers (rules 5401/5404/5405).
 tags: [runbook, sudo, privilege-escalation, sudoers, root]
 wazuh_rules: [5401, 5402, 5403, 5404, 5405]
+mitre_techniques: [T1548.003]
 sources:
   - id: syslog-rules
     resource: https://github.com/wazuh/wazuh/blob/v4.14.9/ruleset/rules/0020-syslog_rules.xml

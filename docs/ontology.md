@@ -42,7 +42,7 @@ when it changes).
 | Mitigation | `M1036` | `name`, `description`, `url`, `stix_id` | ATT&CK `course-of-action` | same |
 | ThreatGroup | `G0007` | `name`, `aliases`, `description`, `url`, `stix_id` | ATT&CK `intrusion-set` | same |
 | Rule | `5763` (integer) | `level`, `description`, `groups`, `mitre_ids`, `status`, `filename`, `relative_dirname`, `if_group`, `if_matched_group`, `frequency`, `timeframe` | Wazuh server API `GET /rules` (read-only identity) | `wazuh-api/rules` / manager version, e.g. `4.14.9` |
-| Runbook | `runbooks/ssh-bruteforce` (OKF concept id) | `title`, `description`, `path`, `tags`, `status` | `knowledge/runbooks/*.md` front matter | `okf/knowledge` / `sha256:` + first 12 hex of the file |
+| Runbook | `runbooks/ssh-bruteforce` (OKF concept id) | `title`, `description`, `path`, `tags`, `status`, `trust` (OKF trust tier) | OKF concepts of type Runbook in `knowledge/` | `okf/knowledge` / `sha256:` + first 12 hex of a hash over all runbooks |
 | Host *(1b)* | hostname, `lab-db-01` | `role`, `criticality`, `should_be_monitored` | asset inventory (A2A `asset_agent`) | — |
 | Agent *(1b)* | Wazuh agent id, `002` | `name`, `status`, `version`, `last_keep_alive` | Wazuh server API `GET /agents` | — |
 | Team *(1b)* | owner name, `Database team` | `contact` | asset inventory | — |

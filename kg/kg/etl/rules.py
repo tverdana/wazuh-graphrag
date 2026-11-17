@@ -16,13 +16,12 @@ others are reported as unresolved, with the reason from the ATT&CK bundle.
 """
 
 import asyncio
-import json
 import re
 
 from wazuh_mcp.clients import WazuhApi
 from wazuh_mcp.settings import load_settings
 
-from kg.etl import GraphData, LoadError, LoadReport, attack, sources, write_graph
+from kg.etl import GraphData, LoadError, LoadReport, attack, write_graph
 from kg.writer import GraphWriter, Nodes, Rels
 
 SOURCE = "wazuh-api/rules"
@@ -38,7 +37,7 @@ def load(writer: GraphWriter) -> LoadReport:
             "no ATT&CK techniques in the graph; run `uv run kg load attack`"
         )
     rules, version = asyncio.run(_fetch())
-    data = parse_rules(rules, techniques, _inactive_techniques())
+    data = parse_rules(rules, techniques, attack.cached_inactive_techniques())
     return write_graph(writer, "rules", data, SOURCE, version)
 
 
@@ -73,14 +72,6 @@ def manager_version(text: str) -> str:
     if not match:
         raise LoadError(f"cannot read the Wazuh manager version from {text!r}")
     return match.group(0)
-
-
-def _inactive_techniques() -> dict[str, str]:
-    """Why a MITRE id is not a Technique, from the cached bundle (no download)."""
-    bundle = sources.RAW_DIR / attack.PIN.file
-    if not bundle.is_file():
-        return {}
-    return attack.inactive_techniques(json.loads(bundle.read_bytes()))
 
 
 def _int(value) -> int | None:

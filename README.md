@@ -223,7 +223,8 @@ Run it with `agent/tests/eval/run_eval.sh` (needs the lab, MCP server and asset_
 one concept per markdown file with YAML frontmatter (`type` required; `title`,
 `description`, `tags`, `sources` with footnote ids, `generated`, `status`), an
 `index.md` per directory (root one declares `okf_version: "0.2"`) and a `log.md`.
-The producer-defined key `wazuh_rules` links runbooks to rule ids.
+The producer-defined keys `wazuh_rules` and `mitre_techniques` link runbooks to rule
+ids and the ATT&CK techniques they cite (the knowledge graph's `COVERS` edges).
 
 - Runbooks: agent-disconnected, ssh-bruteforce, fim-change, unauthorized-sudo,
   prompt-injection-in-logs — each split into *Investigate (the assistant can do this)*

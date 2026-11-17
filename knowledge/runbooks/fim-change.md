@@ -4,6 +4,7 @@ title: File integrity change
 description: Handle FIM alerts for modified, added or deleted files (rules 550/553/554).
 tags: [runbook, fim, file-integrity, syscheck, file, modified, authorized_keys, persistence]
 wazuh_rules: [550, 553, 554]
+mitre_techniques: [T1098.004]
 sources:
   - id: fim-docs
     resource: https://documentation.wazuh.com/current/user-manual/capabilities/file-integrity/index.html

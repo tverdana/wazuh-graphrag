@@ -198,3 +198,11 @@ def inactive_techniques(bundle: dict) -> dict[str, str]:
             state = f"revoked by {revoked_by[obj['id']]}"
         reasons[ext[obj["id"]]] = state
     return reasons
+
+
+def cached_inactive_techniques() -> dict[str, str]:
+    """inactive_techniques() of the cached bundle; {} if it is not downloaded."""
+    bundle = sources.RAW_DIR / PIN.file
+    if not bundle.is_file():
+        return {}
+    return inactive_techniques(json.loads(bundle.read_bytes()))

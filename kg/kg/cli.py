@@ -1,6 +1,6 @@
 """Command line of the knowledge graph ETL.
 
-    uv run kg load attack|rules   load a source into Neo4j (idempotent; applies the schema first)
+    uv run kg load attack|rules|runbooks   load a source into Neo4j (idempotent; applies the schema first)
 
 Loads are the only writers of the graph (kg.writer.GraphWriter).
 """
@@ -13,11 +13,11 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg.etl import LoadError, LoadReport, attack, rules
+from kg.etl import LoadError, LoadReport, attack, rules, runbooks
 from kg.ontology import statements
 from kg.writer import GraphWriter
 
-LOADERS = {"attack": attack.load, "rules": rules.load}
+LOADERS = {"attack": attack.load, "rules": rules.load, "runbooks": runbooks.load}
 SCHEMA_COUNTERS = ("constraints_added", "indexes_added")
 
 

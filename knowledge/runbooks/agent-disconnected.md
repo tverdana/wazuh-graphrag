@@ -4,6 +4,7 @@ title: Agent disconnected
 description: Triage a Wazuh agent whose status is disconnected (rules 504/506).
 tags: [runbook, agent, disconnected, keepalive, connectivity, offline, down]
 wazuh_rules: [504, 506]
+mitre_techniques: [T1562.001]
 sources:
   - id: agent-connection
     resource: https://documentation.wazuh.com/current/user-manual/agent/agent-management/agent-connection.html
