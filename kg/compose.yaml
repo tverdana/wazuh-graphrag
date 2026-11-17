@@ -1,0 +1,29 @@
+# Neo4j knowledge graph for the GraphRAG final project. Separate from lab/: own
+# compose project, network and named volume. Local only — ports bound to 127.0.0.1.
+# Password: NEO4J_PASSWORD in kg/.env (gitignored; kg.sh up generates it once).
+# NEO4J_AUTH only applies when the data volume is created for the first time.
+name: wazuh-kg
+
+services:
+  neo4j:
+    # Pinned: Neo4j Community 2026.10.2. neo4j-graphrag supports Neo4j >= 5.18.1;
+    # 2026.01+ adds the Cypher SEARCH clause for vector queries.
+    image: neo4j:2026.10.2-community
+    container_name: wazuh-kg-neo4j
+    restart: unless-stopped
+    # Neo4j needs more than compose's default 10 s to shut down cleanly (no SIGKILL)
+    stop_grace_period: 2m
+    ports:
+      - "127.0.0.1:7474:7474" # browser / HTTP
+      - "127.0.0.1:7687:7687" # bolt
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in kg/.env}
+      NEO4J_PLUGINS: '["apoc"]' # APOC core
+      NEO4J_server_memory_heap_initial__size: 1G
+      NEO4J_server_memory_heap_max__size: 1G
+      NEO4J_server_memory_pagecache_size: 512M
+    volumes:
+      - neo4j-data:/data
+
+volumes:
+  neo4j-data:

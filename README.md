@@ -144,6 +144,34 @@ cd agent && agents-cli playground --port 8502      # open http://127.0.0.1:8502
 scripts/demo-down.sh   # stops playground, asset_agent, MCP server and the lab (data kept)
 ```
 
+## Final project setup
+
+The DMKD final project (GraphRAG over this lab) builds on the homework (tag
+`homework-submitted`). Stage 0 fixes the models and the graph database; the reasons
+are in [docs/decisions.md](docs/decisions.md).
+
+- **Cloud model** (default): `classify_intent` runs on `gemini-4-hydrogen`
+  (`AGENT_MODEL` in `agent/.env`) at `thinking_level=LOW`.
+  `agent/tests/eval/run_eval.sh` now also prints the token usage of the run.
+- **Local model** (optional): Ollama at `http://127.0.0.1:11434`. Run
+  `models/create.sh` once (pulls qwen3.5:9b and qwen3-embedding:0.6b, creates
+  `wg-qwen9b` with 8K context and temperature 0), then set `LLM_BACKEND=local` in
+  `agent/.env`. Only `classify_intent` switches.
+- **Neo4j** (`kg/`, separate from `lab/`): Community 2026.10.2 with APOC core, ports on
+  127.0.0.1 only.
+
+```bash
+kg/kg.sh up                  # first run writes kg/.env with a random NEO4J_PASSWORD
+kg/kg.sh status              # Neo4j + APOC versions, indexes
+kg/scripts/smoke_vector.sh   # 1024-d vector index round trip (qwen3-embedding:0.6b)
+kg/kg.sh cypher 'MATCH (n) RETURN count(n)'
+kg/kg.sh down                # stops the container; the data volume is kept
+cd kg && uv run pytest       # read-only client tests; live tests skip while Neo4j is down
+```
+
+The assistant reads the graph only through `kg.client.ReadOnlyGraph` (READ sessions;
+writes fail with `Neo.ClientError.Statement.AccessMode`).
+
 ## Test sentences (playground, one session)
 
 | # | Say | Expected |
@@ -233,7 +261,8 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 | Project | Command | Tests |
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
-| agent | `cd agent && uv run pytest tests/unit` | 135 (fake Gemini, fake MCP, fake A2A) |
+| agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
+| kg | `cd kg && uv run pytest` | 4 (+9 live against Neo4j, skipped when it is down) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 
@@ -244,6 +273,9 @@ lab/            Wazuh lab: compose include + override, agent config, scripts
 wazuh_mcp/      read-only MCP server (tools, clients, untrusted-text handling, knowledge tools)
 agent/          wazuh_agent (ADK graph, formatting, A2A client) + tests + eval
 asset_agent/    A2A inventory server
+kg/             Neo4j compose + kg.sh, read-only Neo4j client (final project)
+models/         Ollama Modelfile + create.sh for the local model
+docs/           final project decisions
 knowledge/      OKF v0.2 bundle (runbooks, ADRs, reference)
 scripts/        demo-up.sh, demo-down.sh, health.py
 ```
