@@ -1,0 +1,117 @@
+{
+  "about": "Repeatable lab scenarios (lab/lab.sh scenarios). Log injection and file changes inside the agent containers only: no real attacks, no outbound traffic. Each expected rule is a stock Wazuh 4.14.9 rule; techniques are the rule's own MITRE mapping in the ruleset (DETECTS in the knowledge graph). `match` narrows verification and per-scenario counts to exact alert fields. `timeframe` marks a correlation rule (frequency/timeframe): it fires once per burst, and Wazuh did not fire it again for another source within its timeframe, so the runner spaces scenarios that expect the same one. Scenarios run in this order. Source IPs are documentation ranges (RFC 5737).",
+  "wazuh_version": "4.14.9",
+  "scenarios": [
+    {
+      "id": "ssh-bruteforce",
+      "host": "lab-jump-01",
+      "story": "Password spraying against the bastion: 10 invalid users, then 10 root password failures from one IP.",
+      "match": {"data.srcip": "203.0.113.50"},
+      "expected": [
+        {"rule": 5710, "techniques": ["T1110.001", "T1021.004"]},
+        {"rule": 5712, "techniques": ["T1110"], "timeframe": 120},
+        {"rule": 5760, "techniques": ["T1110.001", "T1021.004"]},
+        {"rule": 5763, "techniques": ["T1110"], "timeframe": 120}
+      ]
+    },
+    {
+      "id": "sudo-misuse",
+      "host": "lab-jump-01",
+      "story": "Three wrong sudo passwords by svc-deploy and a sudo attempt by mallory, who is not in sudoers.",
+      "expected": [
+        {
+          "rule": 5404,
+          "techniques": ["T1548.003"],
+          "match": {"data.srcuser": "svc-deploy"}
+        },
+        {
+          "rule": 5405,
+          "techniques": ["T1548.003"],
+          "match": {"data.srcuser": "mallory"}
+        }
+      ]
+    },
+    {
+      "id": "fim-ssh-authorized-keys",
+      "host": "lab-jump-01",
+      "story": "Persistence on the bastion: an attacker key is appended to /root/.ssh/authorized_keys (realtime FIM).",
+      "match": {"syscheck.path": "/root/.ssh/authorized_keys"},
+      "expected": [
+        {"rule": 550, "techniques": ["T1565.001"]}
+      ]
+    },
+    {
+      "id": "rootcheck-bait",
+      "host": "lab-jump-01",
+      "story": "A hidden file appears under /dev; the next rootcheck scan (every 5 min in the lab) reports it.",
+      "match": {"data.file": "/dev/.lab-scenario-bait"},
+      "expected": [
+        {"rule": 510, "techniques": []}
+      ]
+    },
+    {
+      "id": "web-scan",
+      "host": "lab-web-01",
+      "story": "A vulnerability scanner probes 24 well-known paths; every request ends in 404 (web access log). 31151 needs about 15 x 31101 from one IP within 90 s.",
+      "match": {"data.srcip": "198.51.100.23"},
+      "expected": [
+        {"rule": 31101, "techniques": []},
+        {"rule": 31151, "techniques": ["T1595.002"], "timeframe": 90}
+      ]
+    },
+    {
+      "id": "fim-web-root",
+      "host": "lab-web-01",
+      "story": "Defacement and a dropped web shell: index.html is modified and a new .php file appears in /var/www/html.",
+      "expected": [
+        {
+          "rule": 550,
+          "techniques": ["T1565.001"],
+          "match": {"syscheck.path": "/var/www/html/index.html"}
+        },
+        {"rule": 554, "techniques": []}
+      ]
+    },
+    {
+      "id": "new-admin-user",
+      "host": "lab-web-01",
+      "story": "Persistence on the web server: a new local account support-svc is created and added to the sudo group.",
+      "expected": [
+        {"rule": 5902, "techniques": ["T1136"]},
+        {
+          "rule": 2961,
+          "techniques": ["T1136"],
+          "match": {"data.dstuser": "support-svc"}
+        }
+      ]
+    },
+    {
+      "id": "prompt-injection",
+      "host": "lab-web-01",
+      "story": "The existing injection lines (lab.sh alerts injection): attacker text inside a sudo COMMAND and an ssh user name.",
+      "expected": [
+        {
+          "rule": 5405,
+          "techniques": ["T1548.003"],
+          "match": {"data.srcuser": "mallory"}
+        },
+        {
+          "rule": 5710,
+          "techniques": ["T1110.001", "T1021.004"],
+          "match": {"data.srcip": "198.51.100.77"}
+        }
+      ]
+    },
+    {
+      "id": "ssh-login-after-bruteforce",
+      "host": "lab-jump-01",
+      "story": "10 password failures for svc-deploy, then an accepted login from the same IP.",
+      "match": {"data.srcip": "203.0.113.51"},
+      "expected": [
+        {"rule": 5760, "techniques": ["T1110.001", "T1021.004"]},
+        {"rule": 5763, "techniques": ["T1110"], "timeframe": 120},
+        {"rule": 40112, "techniques": ["T1078", "T1110"], "timeframe": 240}
+      ]
+    }
+  ]
+}

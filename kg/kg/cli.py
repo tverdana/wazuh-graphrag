@@ -1,12 +1,15 @@
 """Command line of the knowledge graph ETL.
 
-    uv run kg load attack|rules|runbooks|all   load into Neo4j (idempotent; schema first)
+    uv run kg load attack|rules|runbooks       static layer (idempotent; schema first)
+    uv run kg load runtime [--from-snapshot F] runtime layer from the lab, or from a snapshot
+    uv run kg load all                         attack -> rules -> runbooks -> runtime
+    uv run kg snapshot [--out FILE]            runtime layer -> kg/data/snapshots/*.json
     uv run kg stats                            nodes and relationships with their sources
     uv run kg validate                         integrity rules; exit 1 on any violation
     uv run kg findings                         security findings (coverage gaps); exit 0
 
-`load` is the only writer of the graph (kg.writer.GraphWriter); `stats`,
-`validate` and `findings` read through kg.client.ReadOnlyGraph.
+`load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
+`stats`, `validate` and `findings` read through kg.client.ReadOnlyGraph.
 """
 
 import argparse
@@ -14,17 +17,19 @@ import json
 import logging
 import sys
 from collections import Counter
+from pathlib import Path
 
 import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
 from kg.client import ReadOnlyGraph
-from kg.etl import LoadError, LoadReport, attack, rules, runbooks
+from kg.etl import LoadError, LoadReport, attack, rules, runbooks, runtime
 from kg.ontology import FINDINGS_FILE, LABELS, named_queries, statements
 from kg.writer import COUNTERS, GraphWriter
 
-# in dependency order: rules need techniques, runbooks need rules and techniques
+# Static layer in dependency order: rules need techniques, runbooks need rules
+# and techniques. The runtime layer (runtime.load) needs rules and comes last.
 LOADERS = {"attack": attack.load, "rules": rules.load, "runbooks": runbooks.load}
 SCHEMA_COUNTERS = ("constraints_added", "indexes_added")
 SHOW_ROWS = 5
@@ -52,6 +57,10 @@ def print_report(report: LoadReport) -> None:
         print("  skipped:")
         for reason, count in sorted(data.skipped.items()):
             print(f"    {count:6}  {reason}")
+    if data.rejected:
+        print(f"  rejected values, stored as null ({sum(data.rejected.values())}):")
+        for reason, count in sorted(data.rejected.items()):
+            print(f"    {count:6}  {reason}")
     if data.remapped:
         print(f"  remapped revoked-by ({len(data.remapped)}):")
         for remap, where in sorted(data.remapped.items()):
@@ -65,7 +74,7 @@ def print_report(report: LoadReport) -> None:
             print(f"    {ref:22} {why:28} referenced by {shown}")
 
 
-def cmd_load(what: str) -> int:
+def cmd_load(what: str, snapshot: Path | None = None) -> int:
     total: Counter = Counter()
     with GraphWriter.connect() as writer:
         schema = writer.apply_schema(statements())
@@ -73,12 +82,35 @@ def cmd_load(what: str) -> int:
             f"schema: {schema['constraints_added']} constraints, "
             f"{schema['indexes_added']} indexes added"
         )
-        for name in LOADERS if what == "all" else [what]:
-            report = LOADERS[name](writer)
-            print_report(report)
-            total.update(report.counters())
-    if what == "all":
+        for name in [*LOADERS, "runtime"] if what == "all" else [what]:
+            if name == "runtime":
+                reports = runtime.load(writer, snapshot)
+            else:
+                reports = [LOADERS[name](writer)]
+            for report in reports:
+                print_report(report)
+                total.update(report.counters())
+    if what in ("all", "runtime"):
         print("\n== total neo4j:", format_counters(total))
+    return 0
+
+
+def cmd_snapshot(out: Path | None = None) -> int:
+    with ReadOnlyGraph.connect() as graph:
+        snapshot = runtime.export_snapshot(graph)
+    if not any(part["nodes"].get("Host") for part in snapshot["parts"]):
+        raise LoadError("no runtime layer in the graph; run `uv run kg load runtime`")
+    out = out or runtime.SNAPSHOT_DIR / f"runtime-{snapshot['created'][:10]}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(runtime.dumps(snapshot))
+    print(f"wrote {out} (static layer: {snapshot['static_layer']})")
+    for part in snapshot["parts"]:
+        sizes = [f"{label} {len(rows)}" for label, rows in part["nodes"].items()]
+        sizes += [f"{rel['type']} {len(rel['rows'])}" for rel in part["rels"]]
+        print(
+            f"  {part['name']:10} {part['source']} {part['source_version']}: "
+            + ", ".join(sizes)
+        )
     return 0
 
 
@@ -151,16 +183,39 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kg", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     load = sub.add_parser("load", help="load a source into Neo4j (idempotent)")
-    load.add_argument("what", choices=[*LOADERS, "all"])
+    load.add_argument("what", choices=[*LOADERS, "runtime", "all"])
+    load.add_argument(
+        "--from-snapshot",
+        type=Path,
+        metavar="FILE",
+        help="runtime only: rebuild the runtime layer from a `kg snapshot` file",
+    )
+    snapshot = sub.add_parser(
+        "snapshot", help="export the runtime layer to JSON (read-only)"
+    )
+    snapshot.add_argument(
+        "--out", type=Path, help="default: kg/data/snapshots/runtime-<date>.json"
+    )
     sub.add_parser("stats", help="node and relationship counts (read-only)")
     sub.add_parser("validate", help="run the integrity rules (read-only)")
     sub.add_parser("findings", help="security findings, e.g. coverage gaps (read-only)")
     args = parser.parse_args(argv)
+    if args.command == "load" and args.from_snapshot and args.what != "runtime":
+        parser.error("--from-snapshot only applies to `load runtime`")
     try:
         if args.command == "load":
-            return cmd_load(args.what)
+            return cmd_load(args.what, args.from_snapshot)
+        if args.command == "snapshot":
+            return cmd_snapshot(args.out)
         return READ_COMMANDS[args.command]()
-    except (LoadError, WazuhError, LabOnlyError, neo4j.exceptions.Neo4jError) as e:
+    except (
+        LoadError,
+        WazuhError,
+        LabOnlyError,
+        OSError,
+        json.JSONDecodeError,
+        neo4j.exceptions.Neo4jError,
+    ) as e:
         print(f"kg: error: {e}", file=sys.stderr)
         return 1
     except neo4j.exceptions.ServiceUnavailable as e:

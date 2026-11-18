@@ -1,8 +1,10 @@
-"""Loaders of the static knowledge layer: ATT&CK, the Wazuh ruleset, OKF runbooks.
+"""Loaders of the knowledge graph: the static layer (ATT&CK, the Wazuh ruleset,
+OKF runbooks) and the lab's runtime layer (inventory, agents, alerts).
 
 Each loader parses its source into GraphData (pure functions, unit-tested on
 fixtures) and writes it with GraphWriter: node sets first, then relationship
-sets. Nothing that fails to resolve is invented; it is counted in `skipped` or
+sets. A runtime part replaces its labels (`replace`): nodes the source no longer
+has are deleted; static loaders only report them as stale. Nothing that fails to resolve is invented; it is counted in `skipped` or
 listed in `unresolved` for the load report. Revoked ATT&CK ids that follow
 their `revoked-by` replacement are listed in `remapped`.
 """
@@ -24,9 +26,10 @@ class GraphData:
     skipped: Counter = field(default_factory=Counter)  # reason -> count
     unresolved: dict[str, list] = field(default_factory=dict)  # id -> referenced by
     reasons: dict[str, str] = field(default_factory=dict)  # unresolved id -> why
-    remapped: dict[str, list] = field(
-        default_factory=dict
-    )  # "old -> new" -> referenced by
+    # "T1562.001 -> T1685" -> the rules / runbooks that name the revoked id
+    remapped: dict[str, list] = field(default_factory=dict)
+    rejected: Counter = field(default_factory=Counter)  # "property: reason" -> count
+    replace: bool = False  # delete nodes of these labels that the data does not have
 
 
 @dataclass
@@ -49,7 +52,14 @@ def write_graph(
 ) -> LoadReport:
     report = LoadReport(name, source, source_version, data)
     for nodes in data.nodes:
+        deleted = (
+            writer.delete_missing(nodes.label, {row["id"] for row in nodes.rows})
+            if data.replace
+            else Counter()
+        )
         changes = writer.upsert_nodes(nodes, source, source_version)
+        changes.deleted = deleted["nodes_deleted"]
+        changes.counters.update(deleted)
         report.changes.append((nodes.label, len(nodes.rows), changes))
     for rels in data.rels:
         changes = writer.sync_rels(rels)

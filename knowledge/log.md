@@ -1,6 +1,7 @@
 # Knowledge bundle log
 
 ## 2026-11-18
+* **Update**: [Lab environment](/reference/lab-environment.md) lists the new SSH bastion agent 003 `lab-jump-01`, the web access log, the new FIM directories and the nine scripted scenarios of `lab/lab.sh scenarios`.
 * **Update**: [Agent disconnected](/runbooks/agent-disconnected.md) now cites T1685 *Disable or Modify Tools* ("formerly T1562.001") in its text and `mitre_techniques`; ATT&CK v20 revoked T1562.001 in favour of T1685. The Wazuh rules 504/505/506 still name T1562.001; the graph loader follows the revoked-by replacement.
 
 ## 2026-11-17

@@ -53,6 +53,25 @@ def test_inventory_has_a_host_without_wazuh_agent_and_one_not_monitored():
     assert any(not h["should_be_monitored"] for h in hosts.values())
 
 
+def test_inventory_has_five_distinct_hosts_and_at_least_three_teams():
+    """Stage 1b: the knowledge graph builds Host/Team/OWNED_BY from this file."""
+    hosts = INVENTORY["hosts"]
+    assert [h["host"] for h in hosts] == [
+        "lab-web-01",
+        "lab-db-01",
+        "lab-jump-01",
+        "lab-backup-01",
+        "lab-kiosk-01",
+    ]
+    assert len({h["role"] for h in hosts}) == len(hosts)
+    assert len({h["owner"] for h in hosts}) >= 3
+    assert {h["criticality"] for h in hosts} == {"high", "medium", "low"}
+    # one contact per team
+    contacts = {(h["owner"], h["contact"]) for h in hosts}
+    assert len(contacts) == len({h["owner"] for h in hosts})
+    assert "bastion" in {h["host"]: h for h in hosts}["lab-jump-01"]["role"]
+
+
 def test_error_reply_is_not_ok():
     reply = answer({"op": "error", "error": "bad"}, INVENTORY)
     assert reply["ok"] is False and summarize(reply) == "error: bad"
