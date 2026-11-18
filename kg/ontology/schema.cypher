@@ -33,3 +33,8 @@ CREATE INDEX alert_timestamp IF NOT EXISTS FOR (n:Alert) ON (n.timestamp);
 CREATE VECTOR INDEX card_embedding IF NOT EXISTS FOR (n:Card) ON n.embedding
 OPTIONS {indexConfig: {`vector.dimensions`: 1024, `vector.similarity_function`: 'cosine',
                        `vector.quantization.type`: 'none'}};
+
+// Stage 2b: entity linking by name (hybrid strategy, kg.retrieval.linking): technique,
+// tactic and mitigation names and runbook titles. Queried with the SEARCH clause.
+CREATE FULLTEXT INDEX entity_names IF NOT EXISTS
+FOR (n:Technique|Tactic|Mitigation|Runbook) ON EACH [n.name, n.title];

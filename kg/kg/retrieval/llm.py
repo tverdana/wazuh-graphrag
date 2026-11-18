@@ -50,6 +50,13 @@ class Usage:
     def total_tokens(self) -> int:
         return self.prompt_tokens + self.output_tokens + self.thinking_tokens
 
+    def __add__(self, other: "Usage") -> "Usage":
+        return Usage(
+            self.prompt_tokens + other.prompt_tokens,
+            self.output_tokens + other.output_tokens,
+            self.thinking_tokens + other.thinking_tokens,
+        )
+
     def cost_usd(self, backend: str) -> float:
         if backend != "gemini":
             return 0.0

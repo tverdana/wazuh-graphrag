@@ -12,8 +12,9 @@
     uv run kg validate                         integrity rules; exit 1 on any violation
     uv run kg findings                         security findings (coverage gaps); exit 0
     uv run kg corpus [--check]                 text corpus -> kg/data/corpus/cards.jsonl
-    uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local]
-                                               answer from the graph (read-only, LLM call)
+    uv run kg ask "QUESTION" [--strategy vector|hybrid] [--backend gemini|local]
+                [--no-text2cypher] [--no-expansion]
+                                               answer from the graph (read-only, LLM calls)
     uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
@@ -299,14 +300,38 @@ def cmd_corpus(check: bool = False) -> int:
     return 0
 
 
+def strategy_options(
+    strategy: str,
+    backend: str,
+    thinking: str,
+    top_k: int | None = None,
+    text2cypher: bool = True,
+    expansion: bool = True,
+    dry_run: bool = False,
+) -> dict:
+    if strategy == "hybrid":
+        return {
+            "backend": backend,
+            "thinking": thinking,
+            "text2cypher": text2cypher,
+            "expansion": expansion,
+            "dry_run": dry_run,
+        }
+    return {} if top_k is None else {"top_k": top_k}
+
+
 def cmd_ask(
     question: str,
     strategy: str = "vector",
     backend: str = "gemini",
     thinking: str = llm.DEFAULT_THINKING,
     top_k: int | None = None,
+    text2cypher: bool = True,
+    expansion: bool = True,
 ) -> int:
-    options = {} if top_k is None else {"top_k": top_k}
+    options = strategy_options(
+        strategy, backend, thinking, top_k, text2cypher, expansion
+    )
     with ReadOnlyGraph.connect() as graph:
         result = retrieval.answer(
             question,
@@ -326,6 +351,7 @@ def cmd_ask(
         print(
             f"{'':15} ! not in the context: {', '.join(result.cited_outside_context)}"
         )
+    _print_trace(run.trace)
     retrieved = ", ".join(f"{i.id} {i.score:.3f}" for i in run.items)
     print(f"{'retrieved ids:':15} {retrieved or '-'}")
     if run.dropped:
@@ -342,9 +368,10 @@ def cmd_ask(
     )
     u = result.usage
     cost = f" (~${u.cost_usd(backend):.4f})" if backend == "gemini" else ""
+    t2c = f"; text2cypher {run.usage.total_tokens}" if run.usage.total_tokens else ""
     print(
         f"{'tokens:':15} prompt {u.prompt_tokens}, output {u.output_tokens}, "
-        f"thinking {u.thinking_tokens}, total {u.total_tokens}{cost}"
+        f"thinking {u.thinking_tokens}, total {u.total_tokens}{t2c}{cost}"
     )
     lat = result.latency
     print(
@@ -354,6 +381,22 @@ def cmd_ask(
     if result.finish_reason not in (None, "stop"):
         print(f"{'':15} ! finish reason: {result.finish_reason}")
     return 0
+
+
+def _print_trace(trace: dict) -> None:
+    """Hybrid: the linked entities and what happened to the generated Cypher."""
+    if "links" in trace:
+        links = ", ".join(
+            f"{lk['entity_id']} ({lk['how']} {lk['score']})" for lk in trace["links"]
+        )
+        print(f"{'linked:':15} {links or '-'}")
+    t2c = trace.get("text2cypher")
+    if t2c:
+        status = t2c["status"] + (f", {t2c['rows']} rows" if t2c["rows"] else "")
+        status += f": {t2c['reason']}" if t2c.get("reason") else ""
+        print(f"{'text2cypher:':15} {status}")
+        for line in (t2c.get("query") or t2c.get("cypher") or "").splitlines():
+            print(f"{'':15} {line}")
 
 
 def cmd_gold(path: Path, check: bool = False) -> int:
@@ -405,6 +448,8 @@ def cmd_eval(
     ids: list[str] | None = None,
     out: Path | None = None,
     dry_run: bool = False,
+    text2cypher: bool = True,
+    expansion: bool = True,
 ) -> int:
     questions = evaluation.load_questions(path)
     if ids:
@@ -421,25 +466,32 @@ def cmd_eval(
         raise evaluation.QuestionError(f"no gold answers for {stale}; run `kg gold`")
     rows = []
     with ReadOnlyGraph.connect() as graph:
-        strat = retrieval.make_strategy(strategy, graph)
+        options = strategy_options(
+            strategy, backend, thinking, None, text2cypher, expansion, dry_run
+        )
+        strat = retrieval.make_strategy(strategy, graph, **options)
         if dry_run:
             return _estimate(questions, strat, backend)
         for q in questions:
             result = retrieval.answer(q["question"], strat, backend, thinking)
             row = evaluation.result_row(q, result)
             rows.append(row)
+            t2c = (row["trace"].get("text2cypher") or {}).get("status")
             print(
                 f"{row['id']:6} {'ok ' if row['correct'] else 'NO '} "
                 f"k {row['k']:3}  recall {_fmt_recall(row['recall_at_k'])}  "
                 f"{row['tokens']['total']:5} tok  {row['latency_s']['total_s']:5.1f} s"
+                + (f"  text2cypher {t2c}" if t2c else "")
             )
     summary = evaluation.summary(rows)
     _print_table(rows, summary, backend)
-    out = out or evaluation.RESULTS_DIR / f"{path.stem}-{strategy}-{backend}.json"
+    variant = getattr(strat, "variant", strategy)
+    out = out or evaluation.RESULTS_DIR / f"{path.stem}-{variant}-{backend}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     run = {
         "questions_file": path.name,
         "strategy": strategy,
+        "variant": variant,
         "backend": backend,
         "model": rows[0]["model"] if rows else None,
         "thinking": thinking if backend == "gemini" else None,
@@ -460,19 +512,25 @@ def _estimate(questions: list[dict], strat, backend: str) -> int:
     from kg.retrieval import prompt
 
     system = retrieval.estimate_tokens(prompt.SYSTEM_PROMPT)
-    total_in = 0
+    reserve = getattr(strat, "reserve_tokens", 0)  # e.g. Text2Cypher rows, not run
+    total_in, calls = 0, 0
     for q in questions:
         run = retrieval.retrieve(q["question"], strat)
-        tokens = run.context_tokens + system + retrieval.estimate_tokens(q["question"])
-        total_in += tokens
+        context = min(run.context_tokens + reserve, retrieval.CONTEXT_BUDGET)
+        tokens = context + system + retrieval.estimate_tokens(q["question"])
+        extra = run.usage.prompt_tokens  # LLM calls while retrieving (Text2Cypher)
+        total_in += tokens + extra
+        calls += 1 + bool(extra)
         print(
-            f"{q['id']:6} {len(run.items):2} items  context ~{run.context_tokens:5}  prompt ~{tokens:5}"
+            f"{q['id']:6} {len(run.items):2} items  context ~{context:5}  "
+            f"prompt ~{tokens:5}"
+            + (f"  + text2cypher prompt ~{extra}" if extra else "")
         )
-    total_out = ESTIMATE_OUTPUT_TOKENS * len(questions)
+    total_out = ESTIMATE_OUTPUT_TOKENS * calls
     usage = llm.Usage(prompt_tokens=total_in, output_tokens=total_out)
     print(
-        f"\n{len(questions)} questions: ~{total_in} prompt tokens, at most ~{total_out} "
-        f"answer + thinking tokens"
+        f"\n{len(questions)} questions, {calls} LLM calls: ~{total_in} prompt tokens, "
+        f"at most ~{total_out} answer + thinking tokens"
         + (
             f": ~${usage.cost_usd('gemini'):.3f} on Gemini"
             if backend == "gemini"
@@ -500,6 +558,19 @@ def _print_table(rows: list[dict], summary: dict, backend: str) -> None:
         f"{summary['correct_by_type']}, mean k {summary['mean_k']}, "
         f"mean recall@k {summary['mean_recall_at_k']}, "
         f"{summary['tokens']} tokens{cost}, mean latency {summary['mean_latency_s']} s"
+    )
+
+
+def _ablation_flags(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-text2cypher",
+        action="store_true",
+        help="hybrid: no generated Cypher (linking + expansion only)",
+    )
+    parser.add_argument(
+        "--no-expansion",
+        action="store_true",
+        help="hybrid: 0 hops, only the linked entities' own facts",
     )
 
 
@@ -570,6 +641,7 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         help="vector: rank only the top K cards (default: all; the budget decides k)",
     )
+    _ablation_flags(ask)
     gold = sub.add_parser(
         "gold", help="gold answers of a question set from gold_cypher"
     )
@@ -595,6 +667,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="retrieve only, no LLM call: context sizes and a cost estimate",
     )
+    _ablation_flags(ev)
     args = parser.parse_args(argv)
     if args.command == "load":
         if args.from_snapshot and args.what not in ("rules", "runtime"):
@@ -605,6 +678,11 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--offline and --from-snapshot exclude each other")
     if args.command == "snapshot" and args.out and args.what == "all":
         parser.error("--out needs `snapshot rules` or `snapshot runtime`")
+    if args.command in ("ask", "eval"):
+        if (args.no_text2cypher or args.no_expansion) and args.strategy != "hybrid":
+            parser.error("--no-text2cypher / --no-expansion need --strategy hybrid")
+        if getattr(args, "top_k", None) is not None and args.strategy != "vector":
+            parser.error("--top-k needs --strategy vector")
     try:
         if args.command == "load":
             return cmd_load(args.what, args.from_snapshot, args.offline)
@@ -626,10 +704,18 @@ def main(argv: list[str] | None = None) -> int:
                 ids,
                 args.out,
                 args.dry_run,
+                not args.no_text2cypher,
+                not args.no_expansion,
             )
         if args.command == "ask":
             return cmd_ask(
-                args.question, args.strategy, args.backend, args.thinking, args.top_k
+                args.question,
+                args.strategy,
+                args.backend,
+                args.thinking,
+                args.top_k,
+                not args.no_text2cypher,
+                not args.no_expansion,
             )
         return READ_COMMANDS[args.command]()
     except (

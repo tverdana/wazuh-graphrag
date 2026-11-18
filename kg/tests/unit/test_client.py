@@ -74,9 +74,10 @@ def test_query_uses_read_session_and_read_transaction() -> None:
 
 def test_no_write_api() -> None:
     # retriever(): neo4j-graphrag retrievers query in READ transactions only
-    # (tests/integration/test_live_retrieval.py writes through one: AccessMode)
+    # (tests/integration/test_live_retrieval.py writes through one: AccessMode);
+    # explain() and records() run in execute_read like query()
     public = {name for name in dir(ReadOnlyGraph) if not name.startswith("_")}
-    assert public == {"connect", "query", "retriever", "close"}
+    assert public == {"connect", "query", "explain", "records", "retriever", "close"}
 
 
 def test_retriever_gets_the_driver_and_database() -> None:

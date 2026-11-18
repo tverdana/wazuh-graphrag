@@ -198,6 +198,10 @@ uv run kg load cards       # corpus -> Card nodes + DESCRIBES + embeddings (need
   ([D16](decisions.md#d16-card-embeddings-and-the-vector-index)).
 - `kg load all` ends with the cards. `kg stats --fingerprint` leaves the embedding out
   (floats can differ between machines) and keeps `text_sha256` and `tokens`.
+- Full-text index `entity_names` (stage 2b) on `Technique.name`, `Tactic.name`,
+  `Mitigation.name` and `Runbook.title`: the hybrid strategy's entity linking queries it
+  with the Cypher `SEARCH` clause (`db.index.fulltext.queryNodes` is deprecated in
+  Cypher 25 as of 2026.10). Created with the schema on every `kg load`.
 
 Example (the three cards closest to a card's own embedding):
 

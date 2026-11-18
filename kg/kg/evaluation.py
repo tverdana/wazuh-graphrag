@@ -180,11 +180,13 @@ def result_row(question: dict, answer: Answer) -> dict:
             "output": u.output_tokens,
             "thinking": u.thinking_tokens,
             "total": u.total_tokens,
+            "retrieval": answer.retrieval.usage.total_tokens,  # Text2Cypher
         },
         "cost_usd": round(u.cost_usd(answer.backend), 6),
         "latency_s": {k: round(v, 3) for k, v in answer.latency.items()},
         "finish_reason": answer.finish_reason,
         "model": answer.model,
+        "trace": answer.retrieval.trace,  # hybrid: links and the generated Cypher
     }
 
 

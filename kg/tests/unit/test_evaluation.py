@@ -183,6 +183,7 @@ def test_result_row_and_summary() -> None:
         "output": 10,
         "thinking": 20,
         "total": 1030,
+        "retrieval": 0,
     }
     assert row["cost_usd"] == pytest.approx((1000 * 1.5 + 30 * 7.5) / 1e6, abs=1e-6)
     summary = evaluation.summary(
