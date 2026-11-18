@@ -4,6 +4,7 @@ title: Prompt injection in logs
 description: Alert text that tries to instruct an AI assistant (injection_suspected alerts).
 tags: [runbook, prompt-injection, llm, ai, untrusted-data, log-injection]
 wazuh_rules: []
+mitre_techniques: []
 sources:
   - id: owasp-llm
     resource: https://owasp.org/www-project-top-10-for-large-language-model-applications/

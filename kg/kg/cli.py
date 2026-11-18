@@ -1,0 +1,172 @@
+"""Command line of the knowledge graph ETL.
+
+    uv run kg load attack|rules|runbooks|all   load into Neo4j (idempotent; schema first)
+    uv run kg stats                            nodes and relationships with their sources
+    uv run kg validate                         integrity rules; exit 1 on any violation
+    uv run kg findings                         security findings (coverage gaps); exit 0
+
+`load` is the only writer of the graph (kg.writer.GraphWriter); `stats`,
+`validate` and `findings` read through kg.client.ReadOnlyGraph.
+"""
+
+import argparse
+import json
+import logging
+import sys
+from collections import Counter
+
+import neo4j
+from wazuh_mcp.clients import WazuhError
+from wazuh_mcp.settings import LabOnlyError
+
+from kg.client import ReadOnlyGraph
+from kg.etl import LoadError, LoadReport, attack, rules, runbooks
+from kg.ontology import FINDINGS_FILE, LABELS, named_queries, statements
+from kg.writer import COUNTERS, GraphWriter
+
+# in dependency order: rules need techniques, runbooks need rules and techniques
+LOADERS = {"attack": attack.load, "rules": rules.load, "runbooks": runbooks.load}
+SCHEMA_COUNTERS = ("constraints_added", "indexes_added")
+SHOW_ROWS = 5
+SHOW_FINDINGS = 20
+
+
+def format_counters(counters: Counter) -> str:
+    return " ".join(f"{k}={counters[k]}" for k in COUNTERS if k not in SCHEMA_COUNTERS)
+
+
+def print_report(report: LoadReport) -> None:
+    print(f"\n== {report.name}: {report.source} {report.source_version}")
+    print(
+        f"  {'':44} {'rows':>6} {'created':>8} {'updated':>8} {'deleted':>8} {'stale':>6}"
+    )
+    for what, rows, c in report.changes:
+        print(
+            f"  {what:44} {rows:6} {c.created:8} {c.updated:8} {c.deleted:8} {c.stale:6}"
+        )
+        if c.missing_endpoint:
+            print(f"    ! {c.missing_endpoint} not created: start or end node missing")
+    print("  neo4j:", format_counters(report.counters()))
+    data = report.data
+    if data.skipped:
+        print("  skipped:")
+        for reason, count in sorted(data.skipped.items()):
+            print(f"    {count:6}  {reason}")
+    if data.remapped:
+        print(f"  remapped revoked-by ({len(data.remapped)}):")
+        for remap, where in sorted(data.remapped.items()):
+            shown = ", ".join(map(str, where[:8])) + (" …" if len(where) > 8 else "")
+            print(f"    {remap:28} {len(where):4} refs: {shown}")
+    if data.unresolved:
+        print(f"  unresolved ({len(data.unresolved)}):")
+        for ref, where in sorted(data.unresolved.items()):
+            why = data.reasons.get(ref, "")
+            shown = ", ".join(map(str, where[:8])) + (" …" if len(where) > 8 else "")
+            print(f"    {ref:22} {why:28} referenced by {shown}")
+
+
+def cmd_load(what: str) -> int:
+    total: Counter = Counter()
+    with GraphWriter.connect() as writer:
+        schema = writer.apply_schema(statements())
+        print(
+            f"schema: {schema['constraints_added']} constraints, "
+            f"{schema['indexes_added']} indexes added"
+        )
+        for name in LOADERS if what == "all" else [what]:
+            report = LOADERS[name](writer)
+            print_report(report)
+            total.update(report.counters())
+    if what == "all":
+        print("\n== total neo4j:", format_counters(total))
+    return 0
+
+
+def cmd_stats() -> int:
+    with ReadOnlyGraph.connect() as graph:
+        nodes = graph.query(
+            "MATCH (n) UNWIND labels(n) AS label "
+            "RETURN label, n.source AS source, n.source_version AS version, "
+            "count(*) AS n"
+        )
+        rels = graph.query(
+            "MATCH (a)-[r]->(b) "
+            "RETURN head(labels(a)) AS start, type(r) AS type, head(labels(b)) AS end, "
+            "count(*) AS n"
+        )
+    order = {label: i for i, label in enumerate(LABELS)}
+    print(f"{'label':14} {'nodes':>7}  source")
+    for row in sorted(
+        nodes, key=lambda r: (order.get(r["label"], 99), str(r["version"]))
+    ):
+        print(f"{row['label']:14} {row['n']:7}  {row['source']} {row['version']}")
+    print(f"{'total':14} {sum(r['n'] for r in nodes):7}")
+    print(f"\n{'relationship':48} {'count':>7}")
+    for row in sorted(
+        rels, key=lambda r: (order.get(r["start"], 99), r["type"], r["end"])
+    ):
+        what = f"({row['start']})-[:{row['type']}]->({row['end']})"
+        print(f"{what:48} {row['n']:7}")
+    print(f"{'total':48} {sum(r['n'] for r in rels):7}")
+    return 0
+
+
+def cmd_validate() -> int:
+    failed = 0
+    with ReadOnlyGraph.connect() as graph:
+        for name, cypher in named_queries().items():
+            rows = graph.query(cypher)
+            print(f"{'OK  ' if not rows else 'FAIL'} {name}: {len(rows)} violations")
+            for row in rows[:SHOW_ROWS]:
+                print("       ", json.dumps(row, default=str))
+            failed += bool(rows)
+    print(f"\n{failed} of {len(named_queries())} rules violated")
+    return 1 if failed else 0
+
+
+def cmd_findings() -> int:
+    queries = named_queries(FINDINGS_FILE)
+    total = 0
+    with ReadOnlyGraph.connect() as graph:
+        for name, cypher in queries.items():
+            rows = graph.query(cypher)
+            print(f"{name}: {len(rows)}")
+            for row in rows[:SHOW_FINDINGS]:
+                print("    ", json.dumps(row, default=str))
+            if len(rows) > SHOW_FINDINGS:
+                print(f"     … {len(rows) - SHOW_FINDINGS} more")
+            total += len(rows)
+    print(
+        f"\n{total} findings from {len(queries)} queries (expected observations, not errors)"
+    )
+    return 0
+
+
+READ_COMMANDS = {"stats": cmd_stats, "validate": cmd_validate, "findings": cmd_findings}
+
+
+def main(argv: list[str] | None = None) -> int:
+    # Neo4j notifications ("label does not exist" on an empty graph) are noise here
+    logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
+    parser = argparse.ArgumentParser(prog="kg", description=__doc__.split("\n")[0])
+    sub = parser.add_subparsers(dest="command", required=True)
+    load = sub.add_parser("load", help="load a source into Neo4j (idempotent)")
+    load.add_argument("what", choices=[*LOADERS, "all"])
+    sub.add_parser("stats", help="node and relationship counts (read-only)")
+    sub.add_parser("validate", help="run the integrity rules (read-only)")
+    sub.add_parser("findings", help="security findings, e.g. coverage gaps (read-only)")
+    args = parser.parse_args(argv)
+    try:
+        if args.command == "load":
+            return cmd_load(args.what)
+        return READ_COMMANDS[args.command]()
+    except (LoadError, WazuhError, LabOnlyError, neo4j.exceptions.Neo4jError) as e:
+        print(f"kg: error: {e}", file=sys.stderr)
+        return 1
+    except neo4j.exceptions.ServiceUnavailable as e:
+        print(f"kg: error: Neo4j is not reachable (kg/kg.sh up): {e}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

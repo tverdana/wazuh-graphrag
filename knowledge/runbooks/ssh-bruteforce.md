@@ -4,6 +4,7 @@ title: SSH brute force
 description: Respond to sshd brute-force alerts (rules 5710/5712/5760/5763, MITRE T1110).
 tags: [runbook, ssh, sshd, brute-force, bruteforce, password-guessing, authentication, block, ip, firewall, active-response]
 wazuh_rules: [5710, 5712, 5715, 5716, 5720, 5760, 5763]
+mitre_techniques: [T1110]
 sources:
   - id: sshd-rules
     resource: https://github.com/wazuh/wazuh/blob/v4.14.9/ruleset/rules/0095-sshd_rules.xml

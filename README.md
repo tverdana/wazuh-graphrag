@@ -166,11 +166,31 @@ kg/kg.sh status              # Neo4j + APOC versions, indexes
 kg/scripts/smoke_vector.sh   # 1024-d vector index round trip (qwen3-embedding:0.6b)
 kg/kg.sh cypher 'MATCH (n) RETURN count(n)'
 kg/kg.sh down                # stops the container; the data volume is kept
-cd kg && uv run pytest       # read-only client tests; live tests skip while Neo4j is down
+cd kg && uv run pytest       # unit tests; live tests skip while Neo4j or the lab is down
 ```
 
 The assistant reads the graph only through `kg.client.ReadOnlyGraph` (READ sessions;
 writes fail with `Neo.ClientError.Statement.AccessMode`).
+
+**Knowledge graph (stage 1a).** Ontology v1 ([docs/ontology.md](docs/ontology.md)) holds
+MITRE ATT&CK Enterprise 20.1, the lab manager's Wazuh ruleset and the OKF runbooks.
+The ETL CLI is the only writer (`kg.writer.GraphWriter`); loads are idempotent.
+
+```bash
+cd kg
+uv run kg load all        # attack -> rules -> runbooks (needs Neo4j + the lab)
+uv run kg load attack     # or one source: attack | rules | runbooks
+uv run kg stats           # nodes per label with source/version, relationships per type
+uv run kg validate        # 8 integrity rules, exit 1 on any violation
+uv run kg findings        # security findings (coverage gaps), exit 0
+```
+
+- ATT&CK: the STIX bundle is downloaded once into `kg/data/raw/` (gitignored) and
+  checked against the SHA-256 in `kg/data/sources.lock`.
+- Rules: `GET /rules` with the read-only identity (`lab/readonly.env`, via `wazuh_mcp`).
+- Each load prints created / updated / deleted / stale per label and relationship, the
+  Neo4j counters (all 0 on a repeated load), skipped objects, revoked ATT&CK ids
+  remapped to their replacement, and unresolved ids.
 
 ## Test sentences (playground, one session)
 
@@ -223,7 +243,8 @@ Run it with `agent/tests/eval/run_eval.sh` (needs the lab, MCP server and asset_
 one concept per markdown file with YAML frontmatter (`type` required; `title`,
 `description`, `tags`, `sources` with footnote ids, `generated`, `status`), an
 `index.md` per directory (root one declares `okf_version: "0.2"`) and a `log.md`.
-The producer-defined key `wazuh_rules` links runbooks to rule ids.
+The producer-defined keys `wazuh_rules` and `mitre_techniques` link runbooks to rule
+ids and the ATT&CK techniques they cite (the knowledge graph's `COVERS` edges).
 
 - Runbooks: agent-disconnected, ssh-bruteforce, fim-change, unauthorized-sudo,
   prompt-injection-in-logs — each split into *Investigate (the assistant can do this)*
@@ -262,7 +283,7 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
 | agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
-| kg | `cd kg && uv run pytest` | 4 (+9 live against Neo4j, skipped when it is down) |
+| kg | `cd kg && uv run pytest` | 54 (+25 live against Neo4j and the lab, skipped when either is down) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 
@@ -273,9 +294,9 @@ lab/            Wazuh lab: compose include + override, agent config, scripts
 wazuh_mcp/      read-only MCP server (tools, clients, untrusted-text handling, knowledge tools)
 agent/          wazuh_agent (ADK graph, formatting, A2A client) + tests + eval
 asset_agent/    A2A inventory server
-kg/             Neo4j compose + kg.sh, read-only Neo4j client (final project)
+kg/             Neo4j compose + kg.sh, ontology, ETL CLI, read-only client (final project)
 models/         Ollama Modelfile + create.sh for the local model
-docs/           final project decisions
+docs/           final project decisions, knowledge graph ontology
 knowledge/      OKF v0.2 bundle (runbooks, ADRs, reference)
 scripts/        demo-up.sh, demo-down.sh, health.py
 ```

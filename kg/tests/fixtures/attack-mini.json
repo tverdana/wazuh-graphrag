@@ -1,0 +1,584 @@
+{
+ "type": "bundle",
+ "id": "bundle--trimmed-enterprise-attack-20.1-fixture",
+ "objects": [
+  {
+   "type": "x-mitre-collection",
+   "id": "x-mitre-collection--1f5f1533-f617-4ca8-9ab4-6a02367fa019",
+   "name": "Enterprise ATT&CK",
+   "x_mitre_version": "20.1",
+   "description": "ATT&CK for Enterprise provides a knowledge base of real-world adversary behavior targeting traditional enterprise networks."
+  },
+  {
+   "type": "x-mitre-matrix",
+   "id": "x-mitre-matrix--eafc1b4c-5e56-4965-bd4e-66a6a89c88cc",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/matrices/enterprise",
+     "external_id": "enterprise-attack"
+    }
+   ],
+   "name": "Enterprise ATT&CK",
+   "tactic_refs": [
+    "x-mitre-tactic--ffd5bcee-6e16-4dd2-8eca-7b3beedf33ca",
+    "x-mitre-tactic--5bc1d813-693e-4823-9961-abf9af4b0e92",
+    "x-mitre-tactic--2558fd61-8c75-4730-94c4-11926db2a263"
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_version": "2.0"
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--2558fd61-8c75-4730-94c4-11926db2a263",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/tactics/TA0006",
+     "external_id": "TA0006"
+    }
+   ],
+   "name": "Credential Access",
+   "description": "The adversary is trying to steal account names and passwords.\n\nCredential Access consists of techniques for stealing credentials like account names and password \u2026",
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_version": "1.0",
+   "x_mitre_shortname": "credential-access"
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--ffd5bcee-6e16-4dd2-8eca-7b3beedf33ca",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/tactics/TA0001",
+     "external_id": "TA0001"
+    }
+   ],
+   "name": "Initial Access",
+   "description": "The adversary is trying to get into your network.\n\nInitial Access consists of techniques that use various entry vectors to gain their initial foothold within a \u2026",
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_version": "1.0",
+   "x_mitre_shortname": "initial-access"
+  },
+  {
+   "type": "x-mitre-tactic",
+   "id": "x-mitre-tactic--5bc1d813-693e-4823-9961-abf9af4b0e92",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/tactics/TA0003",
+     "external_id": "TA0003"
+    }
+   ],
+   "name": "Persistence",
+   "description": "The adversary is trying to maintain their foothold.\n\nPersistence consists of techniques that adversaries use to keep access to systems across restarts, changed \u2026",
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_version": "1.0",
+   "x_mitre_shortname": "persistence"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1110",
+     "external_id": "T1110"
+    }
+   ],
+   "name": "Brute Force",
+   "description": "Adversaries may use brute force techniques to gain access to accounts when passwords are unknown or when password hashes are obtained.(Citation: TrendMicro Pawn \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "credential-access"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "x_mitre_platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Identity Provider",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Office Suite",
+    "SaaS",
+    "Windows"
+   ],
+   "x_mitre_version": "2.8"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--09c4c11e-4fa1-4f8c-8dad-3cf8e69ad119",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1110/001",
+     "external_id": "T1110.001"
+    }
+   ],
+   "name": "Password Guessing",
+   "description": "Adversaries with no prior knowledge of legitimate credentials within the system or environment may guess passwords to attempt access to accounts. Without knowle \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "credential-access"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "x_mitre_platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Identity Provider",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Office Suite",
+    "SaaS",
+    "Windows"
+   ],
+   "x_mitre_version": "1.7"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--b17a1a56-e99c-403c-8948-561df0cffe81",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1078",
+     "external_id": "T1078"
+    }
+   ],
+   "name": "Valid Accounts",
+   "description": "Adversaries may obtain and abuse credentials of existing accounts as a means of gaining Initial Access, Persistence, Privilege Escalation, or Defense Evasion. C \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "stealth"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "persistence"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "privilege-escalation"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "initial-access"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "x_mitre_platforms": [
+    "Containers",
+    "ESXi",
+    "IaaS",
+    "Identity Provider",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Office Suite",
+    "SaaS",
+    "Windows"
+   ],
+   "x_mitre_version": "3.0"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--b831f51c-d22f-4724-bbab-60d056bd1150",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1690",
+     "external_id": "T1690"
+    }
+   ],
+   "name": "Prevent Command History Logging",
+   "description": "Adversaries may impair command history logging to hide commands they run on a compromised system. Various command interpreters keep track of the commands users \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "defense-impairment"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "x_mitre_platforms": [
+    "ESXi",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "x_mitre_version": "1.0"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--8f504411-cb96-4dac-a537-8d2bb7679c59",
+   "revoked": true,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1562/003",
+     "external_id": "T1562.003"
+    }
+   ],
+   "name": "Impair Command History Logging",
+   "description": "Adversaries may impair command history logging to hide commands they run on a compromised system. Various command interpreters keep track of the commands users \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "stealth"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "x_mitre_platforms": [
+    "ESXi",
+    "Linux",
+    "macOS",
+    "Network Devices",
+    "Windows"
+   ],
+   "x_mitre_version": "2.3"
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--45d84c8b-c1e2-474d-a14d-69b5de0a2bc0",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1153",
+     "external_id": "T1153"
+    }
+   ],
+   "name": "Source",
+   "description": "**This technique has been deprecated and should no longer be used.**\n\nThe <code>source</code> command loads functions into the current shell or executes files i \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "execution"
+    }
+   ],
+   "x_mitre_deprecated": true,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "x_mitre_platforms": [
+    "Linux",
+    "macOS"
+   ],
+   "x_mitre_version": "2.1"
+  },
+  {
+   "type": "course-of-action",
+   "id": "course-of-action--b045d015-6bed-4490-bd38-56b41ece59a0",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/mitigations/M1032",
+     "external_id": "M1032"
+    }
+   ],
+   "name": "Multi-factor Authentication",
+   "description": "Multi-Factor Authentication (MFA) enhances security by requiring users to provide at least two forms of verification to prove their identity before granting acc \u2026",
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_version": "1.1"
+  },
+  {
+   "type": "course-of-action",
+   "id": "course-of-action--00d7d21b-69d6-4797-88a2-c86f3fc97651",
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/mitigations/T1174",
+     "external_id": "T1174"
+    }
+   ],
+   "name": "Password Filter DLL Mitigation",
+   "description": "Ensure only valid password filters are registered. Filter DLLs must be present in Windows installation directory (<code>C:\\Windows\\System32\\</code> by default) \u2026",
+   "x_mitre_deprecated": true,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_version": "1.0"
+  },
+  {
+   "type": "intrusion-set",
+   "id": "intrusion-set--00f67a77-86a4-4adf-be26-1a54fc713340",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/groups/G0082",
+     "external_id": "G0082"
+    }
+   ],
+   "name": "APT38",
+   "description": "[APT38](https://attack.mitre.org/groups/G0082) is a North Korean state-sponsored threat group that specializes in financial cyber operations; it has been attrib \u2026",
+   "aliases": [
+    "APT38",
+    "NICKEL GLADSTONE",
+    "BeagleBoyz",
+    "Bluenoroff",
+    "Stardust Chollima",
+    "Sapphire Sleet",
+    "COPERNICIUM"
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack",
+    "ics-attack"
+   ],
+   "x_mitre_version": "4.0"
+  },
+  {
+   "type": "intrusion-set",
+   "id": "intrusion-set--68ba94ab-78b8-43e7-83e2-aed3466882c6",
+   "revoked": true,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/groups/G0057",
+     "external_id": "G0057"
+    }
+   ],
+   "name": "APT34",
+   "x_mitre_deprecated": false,
+   "x_mitre_version": "1.0",
+   "x_mitre_domains": [
+    "enterprise-attack",
+    "ics-attack"
+   ]
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--e64c62cf-9cd7-4a14-94ec-cdaac43ab44b",
+   "revoked": true,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1574/002",
+     "external_id": "T1574.002"
+    }
+   ],
+   "name": "DLL Side-Loading",
+   "description": "Adversaries may execute their own malicious payloads by side-loading DLLs. Similar to [DLL](https://attack.mitre.org/techniques/T1574/001), side-loading involve \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "stealth"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "execution"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": true,
+   "x_mitre_platforms": [
+    "Windows"
+   ],
+   "x_mitre_version": "2.1",
+   "x_mitre_remote_support": false
+  },
+  {
+   "type": "attack-pattern",
+   "id": "attack-pattern--aedfca76-3b30-4866-b2aa-0f1d7fd1e4b6",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "mitre-attack",
+     "url": "https://attack.mitre.org/techniques/T1574",
+     "external_id": "T1574"
+    }
+   ],
+   "name": "Hijack Execution Flow",
+   "description": "Adversaries may execute their own malicious payloads by hijacking the way operating systems run programs. Hijacking execution flow can be for the purposes of pe \u2026",
+   "kill_chain_phases": [
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "stealth"
+    },
+    {
+     "kill_chain_name": "mitre-attack",
+     "phase_name": "execution"
+    }
+   ],
+   "x_mitre_deprecated": false,
+   "x_mitre_domains": [
+    "enterprise-attack"
+   ],
+   "x_mitre_is_subtechnique": false,
+   "x_mitre_platforms": [
+    "Linux",
+    "macOS",
+    "Windows"
+   ],
+   "x_mitre_version": "2.1",
+   "x_mitre_remote_support": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--292ebc5b-6304-4e34-83fd-71ce9afe5750",
+   "revoked": false,
+   "relationship_type": "revoked-by",
+   "source_ref": "attack-pattern--8f504411-cb96-4dac-a537-8d2bb7679c59",
+   "target_ref": "attack-pattern--b831f51c-d22f-4724-bbab-60d056bd1150"
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--7efb7077-5119-4508-b467-f7da76cc6df6",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "CISA AA20-239A BeagleBoyz August 2020",
+     "description": "DHS/CISA. (2020, August 26). FASTCash 2.0: North Korea's BeagleBoyz Robbing Banks. Retrieved September 29, 2021.",
+     "url": "https://us-cert.cisa.gov/ncas/alerts/aa20-239a"
+    }
+   ],
+   "description": "[APT38](https://attack.mitre.org/groups/G0082) has used brute force techniques to attempt account access when passwords are unknown or when password hashes are \u2026",
+   "relationship_type": "uses",
+   "source_ref": "intrusion-set--00f67a77-86a4-4adf-be26-1a54fc713340",
+   "target_ref": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--7fad18cd-28b4-47b4-8b38-f8beaf1120ad",
+   "revoked": false,
+   "description": "Use multi-factor authentication. Where possible, also enable multi-factor authentication on externally facing services.",
+   "relationship_type": "mitigates",
+   "source_ref": "course-of-action--b045d015-6bed-4490-bd38-56b41ece59a0",
+   "target_ref": "attack-pattern--09c4c11e-4fa1-4f8c-8dad-3cf8e69ad119",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--81dade3f-217d-41b8-8f70-b8695fc1d3f7",
+   "revoked": false,
+   "relationship_type": "subtechnique-of",
+   "source_ref": "attack-pattern--e64c62cf-9cd7-4a14-94ec-cdaac43ab44b",
+   "target_ref": "attack-pattern--aedfca76-3b30-4866-b2aa-0f1d7fd1e4b6",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--9529dc44-9a72-49b7-bfea-713356b0f55a",
+   "revoked": false,
+   "relationship_type": "subtechnique-of",
+   "source_ref": "attack-pattern--09c4c11e-4fa1-4f8c-8dad-3cf8e69ad119",
+   "target_ref": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--98167cc6-96de-4f02-83b1-78d7633c4106",
+   "revoked": false,
+   "description": "Implement multi-factor authentication (MFA) across all account types, including default, local, domain, and cloud accounts, to prevent unauthorized access, even \u2026",
+   "relationship_type": "mitigates",
+   "source_ref": "course-of-action--b045d015-6bed-4490-bd38-56b41ece59a0",
+   "target_ref": "attack-pattern--b17a1a56-e99c-403c-8948-561df0cffe81",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--9ea5c70d-6f04-4530-925a-5fa0c3521b79",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "CISA AA20-239A BeagleBoyz August 2020",
+     "description": "DHS/CISA. (2020, August 26). FASTCash 2.0: North Korea's BeagleBoyz Robbing Banks. Retrieved September 29, 2021.",
+     "url": "https://us-cert.cisa.gov/ncas/alerts/aa20-239a"
+    }
+   ],
+   "description": "[APT38](https://attack.mitre.org/groups/G0082) has prepended a space to all of their terminal commands to operate without leaving traces in the HISTCONTROL envi \u2026",
+   "relationship_type": "uses",
+   "source_ref": "intrusion-set--00f67a77-86a4-4adf-be26-1a54fc713340",
+   "target_ref": "attack-pattern--b831f51c-d22f-4724-bbab-60d056bd1150",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--cb87a0ce-0976-49e5-8e9c-2c908a24b30f",
+   "revoked": false,
+   "description": "Use multi-factor authentication. Where possible, also enable multi-factor authentication on externally facing services.",
+   "relationship_type": "mitigates",
+   "source_ref": "course-of-action--b045d015-6bed-4490-bd38-56b41ece59a0",
+   "target_ref": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--49c17cdc-72a5-442d-b153-2cc9f9cf059d",
+   "revoked": false,
+   "external_references": [
+    {
+     "source_name": "Chaos Stolen Backdoor",
+     "description": "Sebastian Feldmann. (2018, February 14). Chaos: a Stolen Backdoor Rising Again. Retrieved March 5, 2018.",
+     "url": "http://gosecure.net/2018/02/14/chaos-stolen-backdoor-rising/"
+    }
+   ],
+   "description": "[Chaos](https://attack.mitre.org/software/S0220) conducts brute force attacks against SSH services to gain initial access.(Citation: Chaos Stolen Backdoor)",
+   "relationship_type": "uses",
+   "source_ref": "malware--5bcd5511-6756-4824-a692-e8bb109364af",
+   "target_ref": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+   "x_mitre_deprecated": false
+  },
+  {
+   "type": "relationship",
+   "id": "relationship--5cf10b86-166a-4ff1-8b30-715bf232b540",
+   "relationship_type": "detects",
+   "source_ref": "x-mitre-detection-strategy--1439efe8-4d10-4ce8-8727-458db69bae85",
+   "target_ref": "attack-pattern--a93494bb-4b80-4ea1-8695-3236a49916fd",
+   "x_mitre_deprecated": false
+  }
+ ]
+}
