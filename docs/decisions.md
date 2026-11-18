@@ -398,3 +398,29 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
   https://aistudio.google.com/docs/pricing (Gemini 4 Hydrogen $1.50 / $7.50),
   https://docs.ollama.com/api/chat (`think`, `options`, `prompt_eval_count`,
   `eval_count`, durations in ns).
+
+## D18. Vector RAG baseline
+
+- Strategy `vector` (`kg/kg/retrieval/vector.py`): neo4j-graphrag `VectorRetriever` over
+  `card_embedding` with `QueryEmbedder` (the question in the Qwen3-Embedding query
+  format, D16), `return_properties` id/type/text/entity_ids/tokens; it runs the Cypher
+  `SEARCH` clause in a READ transaction. The top `k = 10` cards by cosine similarity go
+  through the shared packing (D17). No graph traversal, no re-ranking, no query
+  rewriting: this is the baseline the graph strategies are compared with.
+- `k = 10` is the usual top-k; the 5000-token budget is a cap, and ten cards use about
+  1.2–2K tokens of it. Filling the budget would take ~30 of the 111 cards. `--top-k`
+  changes it.
+- `uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local] [--thinking
+  low|medium|high] [--top-k N]` prints the answer, the cited ids (and any cited id that
+  is in no context card), the retrieved card ids with scores, context size, prompt /
+  output / thinking tokens (with the Gemini cost) and latency. Read-only; one LLM call.
+- Observed before the smoke run: the cards for an entity are found by description, not
+  by id. "Which Wazuh rule detects sshd brute force with a non-existent user?" ranks
+  `rule/5712` first (0.93); "What does Wazuh rule 5712 detect?" does not have it in the
+  top 20 (the generic 50x rule cards rank higher). Dense embeddings do not match
+  numeric identifiers, an expected weakness of vector RAG, left as it is.
+- First local answer (`--backend local`, "Which team owns lab-db-01?"): correct with
+  both citations; prompt 1581 tokens for a ~1200-token context, 12.6 s including loading
+  the model into the GPU.
+- Source: https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_rag.html
+  (VectorRetriever, Embedder interface).

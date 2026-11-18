@@ -53,3 +53,65 @@ def test_a_retriever_cannot_write(graph) -> None:
         retriever.search(query_vector=card["v"], top_k=1)
     assert caught.value.code == "Neo.ClientError.Statement.AccessMode"
     assert graph.query("MATCH (n:KgProbe) RETURN count(n) AS n") == [{"n": 0}]
+
+
+# --- strategy `vector` (needs Ollama with the embedding model; no LLM call) -------
+
+
+def _ollama_has(model: str) -> bool:
+    import httpx
+
+    from kg.embeddings import ollama_base
+
+    try:
+        tags = httpx.get(f"{ollama_base()}/api/tags", timeout=2).json()
+    except httpx.HTTPError:
+        return False
+    return any(m["name"] == model for m in tags.get("models", []))
+
+
+needs_embeddings = pytest.mark.skipif(
+    not _ollama_has("qwen3-embedding:0.6b"),
+    reason="Ollama without qwen3-embedding:0.6b",
+)
+
+
+@pytest.fixture(scope="module")
+def vector(graph):
+    from kg.retrieval import make_strategy
+
+    return make_strategy("vector", graph)
+
+
+@needs_embeddings
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("Which team owns lab-db-01?", {"host/lab-db-01", "team/Database team"}),
+        # by description; asked by id ("rule 5712") the card is not in the top 20
+        (
+            "Which Wazuh rule detects sshd brute force with a non-existent user?",
+            {"rule/5712"},
+        ),
+        ("How do I respond to SSH brute force?", {"runbook/runbooks/ssh-bruteforce"}),
+    ],
+)
+def test_vector_finds_the_obvious_card(vector, question, expected) -> None:
+    from kg.retrieval import retrieve
+
+    run = retrieve(question, vector)
+    ids = [item.id for item in run.items]
+    assert expected <= set(ids), ids
+    assert len(ids) == 10 and run.context_tokens <= 5000
+    scores = [item.score for item in run.items]
+    assert scores == sorted(scores, reverse=True)
+    assert all(item.tokens and item.entity_ids for item in run.items)
+
+
+@needs_embeddings
+def test_vector_context_respects_a_small_budget(vector) -> None:
+    from kg.retrieval import retrieve
+
+    run = retrieve("Which mitigations apply to brute force?", vector, budget=600)
+    assert run.items and run.dropped
+    assert run.context_tokens <= 600

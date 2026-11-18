@@ -12,9 +12,11 @@
     uv run kg validate                         integrity rules; exit 1 on any violation
     uv run kg findings                         security findings (coverage gaps); exit 0
     uv run kg corpus [--check]                 text corpus -> kg/data/corpus/cards.jsonl
+    uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local]
+                                               answer from the graph (read-only, LLM call)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings` and `corpus` read through kg.client.ReadOnlyGraph.
+`stats`, `validate`, `findings`, `corpus` and `ask` read through kg.client.ReadOnlyGraph.
 """
 
 import argparse
@@ -29,7 +31,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg import corpus
+from kg import corpus, retrieval
 from kg.client import ReadOnlyGraph
 from kg.embeddings import EmbeddingError
 from kg.etl import (
@@ -43,6 +45,7 @@ from kg.etl import (
     snapshot,
 )
 from kg.ontology import FINDINGS_FILE, LABELS, RELATIONSHIPS, named_queries, statements
+from kg.retrieval import llm
 from kg.writer import COUNTERS, GraphWriter
 
 # Static layer in dependency order: rules need techniques, runbooks need rules
@@ -292,6 +295,57 @@ def cmd_corpus(check: bool = False) -> int:
     return 0
 
 
+def cmd_ask(
+    question: str,
+    strategy: str = "vector",
+    backend: str = "gemini",
+    thinking: str = llm.DEFAULT_THINKING,
+    top_k: int | None = None,
+) -> int:
+    options = {} if top_k is None else {"top_k": top_k}
+    with ReadOnlyGraph.connect() as graph:
+        result = retrieval.answer(
+            question,
+            retrieval.make_strategy(strategy, graph, **options),
+            backend,
+            thinking,
+        )
+    run = result.retrieval
+    model = result.model + (f", thinking {thinking}" if backend == "gemini" else "")
+    print(f"question:  {question}")
+    print(f"strategy:  {strategy}    backend: {backend} ({model})")
+    print("\nanswer:")
+    for line in result.text.strip().splitlines() or [""]:
+        print(f"  {line}")
+    print(f"\n{'cited ids:':15} {', '.join(result.cited_ids) or '-'}")
+    if result.cited_outside_context:
+        print(
+            f"{'':15} ! not in the context: {', '.join(result.cited_outside_context)}"
+        )
+    retrieved = ", ".join(f"{i.id} {i.score:.3f}" for i in run.items)
+    print(f"{'retrieved ids:':15} {retrieved or '-'}")
+    if run.dropped:
+        print(f"{'':15} over the budget: {', '.join(i.id for i in run.dropped)}")
+    print(
+        f"{'context:':15} {len(run.items)} cards, ~{run.context_tokens} tokens "
+        f"(budget {retrieval.CONTEXT_BUDGET})"
+    )
+    u = result.usage
+    cost = f" (~${u.cost_usd(backend):.4f})" if backend == "gemini" else ""
+    print(
+        f"{'tokens:':15} prompt {u.prompt_tokens}, output {u.output_tokens}, "
+        f"thinking {u.thinking_tokens}, total {u.total_tokens}{cost}"
+    )
+    lat = result.latency
+    print(
+        f"{'latency:':15} retrieve {lat['retrieve_s']:.2f} s, generate "
+        f"{lat['generate_s']:.2f} s, total {lat['total_s']:.2f} s"
+    )
+    if result.finish_reason not in (None, "stop"):
+        print(f"{'':15} ! finish reason: {result.finish_reason}")
+    return 0
+
+
 READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
@@ -342,6 +396,19 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="exit 1 if cards.jsonl differs from the graph's corpus; write nothing",
     )
+    ask = sub.add_parser(
+        "ask", help="answer a question from the graph (read-only; calls an LLM)"
+    )
+    ask.add_argument("question")
+    ask.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())
+    ask.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
+    ask.add_argument(
+        "--thinking",
+        default=llm.DEFAULT_THINKING,
+        choices=llm.THINKING_LEVELS,
+        help="Gemini thinking level",
+    )
+    ask.add_argument("--top-k", type=int, help="vector: cards to retrieve (default 10)")
     args = parser.parse_args(argv)
     if args.command == "load":
         if args.from_snapshot and args.what not in ("rules", "runtime"):
@@ -361,10 +428,15 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_stats(args.fingerprint)
         if args.command == "corpus":
             return cmd_corpus(args.check)
+        if args.command == "ask":
+            return cmd_ask(
+                args.question, args.strategy, args.backend, args.thinking, args.top_k
+            )
         return READ_COMMANDS[args.command]()
     except (
         LoadError,
         EmbeddingError,
+        llm.AnswerError,
         WazuhError,
         LabOnlyError,
         OSError,

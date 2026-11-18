@@ -174,3 +174,53 @@ def test_fingerprint_covers_properties_but_not_content_hash() -> None:
     assert cli.fingerprints(PropsGraph(host)) == same
     changed = cli.fingerprints(PropsGraph({**host, "criticality": "low"}))
     assert changed["Host"] != same["Host"] and changed["Rule"] == same["Rule"]
+
+
+def test_ask_prints_answer_ids_tokens_and_latency(monkeypatch, capsys) -> None:
+    from kg import retrieval
+    from kg.retrieval import llm
+
+    item = retrieval.Item("host/lab-db-01", "host", ["Host:lab-db-01"], 0.83, "x", 40)
+    run = retrieval.Retrieval("q", "vector", "<context/>", [item], [], 60, 0.02)
+    answer = retrieval.Answer(
+        question="Who owns lab-db-01?",
+        strategy="vector",
+        backend="gemini",
+        model="gemini-4-hydrogen",
+        text="Database team [Team:Database team] [Host:lab-db-01]",
+        cited_ids=["Team:Database team", "Host:lab-db-01"],
+        cited_outside_context=["Team:Database team"],
+        not_found=False,
+        retrieval=run,
+        usage=llm.Usage(prompt_tokens=1500, output_tokens=20, thinking_tokens=100),
+        finish_reason="stop",
+        latency={"retrieve_s": 0.02, "generate_s": 1.5, "total_s": 1.52},
+    )
+    seen = {}
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(
+        cli.retrieval, "make_strategy", lambda name, graph, **o: seen.update(o) or name
+    )
+    monkeypatch.setattr(cli.retrieval, "answer", lambda *a: answer)
+    assert cli.main(["ask", "Who owns lab-db-01?", "--top-k", "5"]) == 0
+    out = capsys.readouterr().out
+    assert seen == {"top_k": 5}
+    assert "  Database team [Team:Database team] [Host:lab-db-01]" in out
+    assert "cited ids:      Team:Database team, Host:lab-db-01" in out
+    assert "! not in the context: Team:Database team" in out
+    assert "retrieved ids:  host/lab-db-01 0.830" in out
+    assert "prompt 1500, output 20, thinking 100, total 1620 (~$0.0032)" in out
+    assert "generate 1.50 s" in out and "thinking low" in out
+
+
+def test_ask_backend_error_is_clear(monkeypatch, capsys) -> None:
+    from kg.retrieval import llm
+
+    def fail(*args):
+        raise llm.AnswerError("GEMINI_API_KEY is not set")
+
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(cli.retrieval, "make_strategy", lambda *a, **o: None)
+    monkeypatch.setattr(cli.retrieval, "answer", fail)
+    assert cli.main(["ask", "x"]) == 1
+    assert "kg: error: GEMINI_API_KEY is not set" in capsys.readouterr().err

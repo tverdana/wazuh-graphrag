@@ -185,4 +185,11 @@ def answer(
     )
 
 
-_STRATEGIES: dict = {}  # name -> factory(graph, **options)
+def _vector(graph: ReadOnlyGraph, **options) -> Strategy:
+    from kg.retrieval.vector import VectorStrategy
+
+    return VectorStrategy(graph, **options)
+
+
+# name -> factory(graph, **options)
+_STRATEGIES = {"vector": _vector}

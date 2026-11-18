@@ -222,6 +222,16 @@ findings (lab-backup-01 without an agent, lab-db-01 disconnected, 9 detected
 techniques without a runbook). `uv run kg stats --fingerprint` prints a hash per label
 and relationship type; two graphs with the same fingerprints hold the same data.
 
+Ask the graph (vector RAG baseline; read-only, one LLM call):
+
+```bash
+uv run kg ask "Which team owns lab-db-01?"                    # Gemini (GEMINI_API_KEY in .env)
+uv run kg ask "Which team owns lab-db-01?" --backend local    # Ollama wg-qwen9b (models/create.sh)
+```
+
+It prints the answer with the entity ids it cites, the retrieved cards, tokens and
+latency.
+
 ## Test sentences (playground, one session)
 
 | # | Say | Expected |
