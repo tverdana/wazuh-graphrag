@@ -1,9 +1,9 @@
 # Knowledge graph ontology v1
 
-Schema of the Neo4j graph behind the GraphRAG assistant. Stage 1a loads the static
-knowledge (MITRE ATT&CK Enterprise, the Wazuh ruleset of the lab manager, the OKF
-runbooks). Stage 1b adds the lab's runtime state (hosts, agents, teams, alerts); those
-labels are already defined here and in the schema.
+Schema of the Neo4j graph behind the GraphRAG assistant. The static layer (stage 1a)
+holds MITRE ATT&CK Enterprise, the Wazuh ruleset of the lab manager and the OKF
+runbooks. The runtime layer (stage 1b) holds the lab's state: teams, hosts, agents and
+alerts, loaded from the lab or from a committed snapshot.
 
 - Constraints and indexes: [`kg/ontology/schema.cypher`](../kg/ontology/schema.cypher)
 - Integrity rules Community cannot enforce: [`kg/ontology/validate.cypher`](../kg/ontology/validate.cypher)
@@ -28,7 +28,7 @@ flowchart LR
   class Alert,Host,Agent,Team runtime
 ```
 
-Dashed: defined now, loaded in stage 1b.
+Dashed: runtime layer, replaced on every load (see [Runtime layer](#runtime-layer)).
 
 ## Labels
 
@@ -44,10 +44,10 @@ when it changes).
 | ThreatGroup | `G0007` | `name`, `aliases`, `description`, `url`, `stix_id` | ATT&CK `intrusion-set` | same |
 | Rule | `5763` (integer) | `level`, `description`, `groups`, `mitre_ids`, `status`, `filename`, `relative_dirname`, `if_group`, `if_matched_group`, `frequency`, `timeframe` | Wazuh server API `GET /rules` (read-only identity) | `wazuh-api/rules` / manager version, e.g. `4.14.9` |
 | Runbook | `runbooks/ssh-bruteforce` (OKF concept id) | `title`, `description`, `path`, `tags`, `status`, `trust` (OKF trust tier) | OKF concepts of type Runbook in `knowledge/` | `okf/knowledge` / `sha256:` + first 12 hex of a hash over all runbooks |
-| Host *(1b)* | hostname, `lab-db-01` | `role`, `criticality`, `should_be_monitored` | asset inventory (A2A `asset_agent`) | — |
-| Agent *(1b)* | Wazuh agent id, `002` | `name`, `status`, `version`, `last_keep_alive` | Wazuh server API `GET /agents` | — |
-| Team *(1b)* | owner name, `Database team` | `contact` | asset inventory | — |
-| Alert *(1b)* | indexer document `_id` | `timestamp`, `level`, `description` | Wazuh indexer `wazuh-alerts-*` | — |
+| Host *(runtime)* | hostname, `lab-db-01` | `role`, `criticality`, `should_be_monitored` | asset inventory file `asset_agent/asset_agent/inventory.json`, read directly | `inventory/asset_agent` / the inventory's `updated` date, e.g. `2026-11-18` |
+| Agent *(runtime)* | Wazuh agent id, `002` | `name`, `status`, `os`, `version`, `last_keep_alive` | Wazuh server API `GET /agents` (read-only identity); agent 000, the manager, is skipped | `wazuh-api/agents` / manager version, e.g. `4.14.9` |
+| Team *(runtime)* | owner name, `Database team` | `contact` | asset inventory file | `inventory/asset_agent` / `updated` date |
+| Alert *(runtime)* | indexer document `_id` | `timestamp` (UTC, `…Z`), `level`, `agent_id`, `decoder`; allowlisted, validated: `srcip`, `srcport`, `dstip`, `dstport`, `srcuser`, `dstuser`, `url` (path only), `http_method`, `http_status`, `file_path`, `fim_event` | Wazuh indexer `wazuh-alerts-*` (read-only indexer identity) | `wazuh-indexer/wazuh-alerts` / manager version |
 
 Notes:
 
@@ -62,6 +62,12 @@ Notes:
   itself in `if_sid` (`91820, 91821`); that self-reference is skipped, since a
   self-loop would be a `CHILD_OF` cycle.
 - Runbook bodies stay in the files; the node carries the path.
+- Alerts carry no free text: no `full_log`, no `data.command`, and no `description`
+  (an alert's `rule.description` can embed decoded fields such as the user name). The
+  rule's own description is on the Rule node. Values that fail validation are null
+  ([D11](decisions.md#d11-alert-fields-an-allowlist-and-strict-validation)).
+- Alerts raised on the manager itself (`wazuh.manager`, not an inventory host) are
+  skipped and counted, so every Alert has a Host.
 
 ## Relationships
 
@@ -75,10 +81,10 @@ Notes:
 | `(Rule)-[:DETECTS]->(Technique)` | the rule maps to this technique; a revoked id follows its replacement, with `mapped_from` (the id the rule names) and `mapping: "revoked-by"` | rule `mitre` ids that match a loaded Technique, or whose `revoked-by` chain ends at one; the rest go into the load report |
 | `(Runbook)-[:COVERS]->(Rule)` | the runbook handles alerts of this rule | front matter `wazuh_rules` |
 | `(Runbook)-[:COVERS]->(Technique)` | the runbook handles this technique; revoked ids as for `DETECTS` | front matter `mitre_techniques` |
-| `(Host)-[:RUNS_AGENT]->(Agent)` *(1b)* | the Wazuh agent on the host | agent name = inventory hostname |
-| `(Host)-[:OWNED_BY]->(Team)` *(1b)* | owning team | inventory `owner` |
-| `(Alert)-[:RAISED_ON]->(Host)` *(1b)* | host of the alert | alert `agent.name` |
-| `(Alert)-[:TRIGGERED_BY]->(Rule)` *(1b)* | rule that fired | alert `rule.id` |
+| `(Host)-[:RUNS_AGENT]->(Agent)` *(runtime)* | the Wazuh agent on the host | agent `name` = inventory hostname; an agent without an inventory host has no edge |
+| `(Host)-[:OWNED_BY]->(Team)` *(runtime)* | owning team | inventory `owner` |
+| `(Alert)-[:RAISED_ON]->(Host)` *(runtime)* | host of the alert | alert `agent.name` (must be an inventory host) |
+| `(Alert)-[:TRIGGERED_BY]->(Rule)` *(runtime)* | rule that fired | alert `rule.id` (a string in the indexer, converted to the integer `Rule.id`; must be in the graph) |
 
 ## Integrity rules
 
@@ -96,7 +102,7 @@ rows (`uv run kg validate`, exit 1 on any violation):
 | `technique_has_tactic` | every Technique has ≥ 1 Tactic |
 | `detects_target_is_active_technique` | every `DETECTS` target is an ATT&CK Technique that is not revoked or deprecated |
 | `rule_child_of_acyclic` | no `CHILD_OF` cycles |
-| `alert_has_one_rule_and_one_host` *(1b)* | every Alert has exactly one Rule and one Host |
+| `alert_has_one_rule_and_one_host` | every Alert has exactly one Rule and one Host |
 
 ## Findings
 
@@ -108,6 +114,76 @@ lab has some on purpose. `uv run kg findings` lists them (read-only, exit 0):
 | `monitored_host_without_agent` | a Host with `should_be_monitored = true` that runs no Agent (lab: `lab-backup-01`, the coverage gap) |
 | `disconnected_agent` | an Agent with `status = disconnected`, with its host and team (lab: `lab-db-01`) |
 | `detected_technique_without_runbook` | a Technique that a fired rule detects (`Alert → Rule → Technique`) and no Runbook covers, directly or through its parent technique |
+
+## Runtime layer
+
+```bash
+cd kg
+uv run kg load runtime                     # from the lab (read-only identities), needs the Rule nodes
+uv run kg snapshot                         # loaded layer -> kg/data/snapshots/runtime-<date>.json
+uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json   # without the lab
+```
+
+- Three parts, written in order: inventory (Team, Host, `OWNED_BY`), agents (Agent,
+  `RUNS_AGENT`), alerts (Alert, `RAISED_ON`, `TRIGGERED_BY`). Everything is fetched
+  before anything is written.
+- The layer is a picture of the lab, so a load replaces it: nodes of these labels that
+  the source no longer has are deleted with their relationships. The static layer never
+  deletes nodes.
+- The snapshot holds the loaded nodes and relationships with their provenance, one row
+  per line, and the static versions it was loaded against. Loading it validates the
+  alert rows again; loading it on top of the same graph changes nothing (every Neo4j
+  counter 0). The benchmark uses the committed
+  [`runtime-2026-11-18.json`](../kg/data/snapshots/runtime-2026-11-18.json)
+  ([D12](decisions.md#d12-the-runtime-layer-is-replaced-on-load-and-frozen-in-a-committed-snapshot)).
+
+Example (hosts with credential-access alerts and their owners, 5 hops):
+
+```cypher
+MATCH (team:Team)<-[:OWNED_BY]-(h:Host)<-[:RAISED_ON]-(:Alert)-[:TRIGGERED_BY]->(:Rule)
+      -[:DETECTS]->(:Technique)-[:IN_TACTIC]->(:Tactic {shortname: 'credential-access'})
+RETURN DISTINCT h.id AS host, team.id AS team
+// lab-jump-01 / Infrastructure team, lab-web-01 / Web Platform team
+```
+
+## Counts
+
+`uv run kg stats` with the committed snapshot loaded (2026-11-18):
+
+| Label | Nodes | Source |
+|---|---:|---|
+| Technique | 706 | mitre-attack/enterprise-attack 20.1 |
+| Tactic | 15 | same |
+| Mitigation | 44 | same |
+| ThreatGroup | 178 | same |
+| Rule | 4513 | wazuh-api/rules 4.14.9 |
+| Runbook | 5 | okf/knowledge sha256:55e08a51509c |
+| Team | 4 | inventory/asset_agent 2026-11-18 |
+| Host | 5 | same |
+| Agent | 3 | wazuh-api/agents 4.14.9 |
+| Alert | 1678 | wazuh-indexer/wazuh-alerts 4.14.9 |
+| **total** | **7151** | |
+
+| Relationship | Count |
+|---|---:|
+| `(Technique)-[:IN_TACTIC]->(Tactic)` | 881 |
+| `(Technique)-[:MITIGATED_BY]->(Mitigation)` | 1477 |
+| `(Technique)-[:SUBTECHNIQUE_OF]->(Technique)` | 479 |
+| `(ThreatGroup)-[:USES]->(Technique)` | 4815 |
+| `(Rule)-[:CHILD_OF]->(Rule)` | 4367 |
+| `(Rule)-[:DETECTS]->(Technique)` | 1236 (42 via revoked-by) |
+| `(Runbook)-[:COVERS]->(Rule)` | 17 |
+| `(Runbook)-[:COVERS]->(Technique)` | 4 |
+| `(Host)-[:OWNED_BY]->(Team)` | 5 |
+| `(Host)-[:RUNS_AGENT]->(Agent)` | 3 |
+| `(Alert)-[:RAISED_ON]->(Host)` | 1678 |
+| `(Alert)-[:TRIGGERED_BY]->(Rule)` | 1678 |
+| **total** | **16640** |
+
+Alerts per host: lab-web-01 735, lab-db-01 590 (550 SCA results from the lab setup on
+2026-10-25, plus 503/506 start/stop pairs from each `lab.sh up`), lab-jump-01 353. Findings on this graph: `monitored_host_without_agent` lab-backup-01,
+`disconnected_agent` lab-db-01, `detected_technique_without_runbook` 9 techniques
+(T1021.004, T1565.001, T1078, T1021, T1055, T1136, T1070.004, T1485, T1595.002).
 
 ## Sources
 
@@ -121,5 +197,10 @@ lab has some on purpose. `uv run kg findings` lists them (read-only, exit 0):
   default 500): https://github.com/wazuh/wazuh/blob/v4.14.9/api/api/spec/spec.yaml
 - Neo4j constraints (uniqueness in Community, the rest Enterprise):
   https://neo4j.com/docs/cypher-manual/current/schema/constraints/
+- Wazuh API `GET /agents` (`select`, `lastKeepAlive`, `os`, `version`; agent 000 is the
+  manager): https://github.com/wazuh/wazuh/blob/v4.14.9/api/api/spec/spec.yaml
+- OpenSearch `search_after` (sort with a unique tie-breaker, not `_id`) and `_source`
+  filtering: https://docs.opensearch.org/latest/search-plugins/searching-data/paginate/,
+  https://docs.opensearch.org/latest/api-reference/search-apis/search/
 - OKF v0.2 (producer-defined front matter keys):
   https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md

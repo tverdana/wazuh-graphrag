@@ -165,3 +165,89 @@ Schema and sources: [ontology.md](ontology.md). Numbers measured on 2026-11-17.
 - Every integrity rule and every finding is tested against an observation planted in a
   rolled-back transaction.
 - Source: https://neo4j.com/docs/cypher-manual/current/schema/constraints/.
+
+# Stage 1b — runtime layer and a richer lab
+
+Schema: [ontology.md](ontology.md#runtime-layer); lab and scenarios:
+[lab/README.md](../lab/README.md). Numbers measured on 2026-11-18.
+
+## D11. Alert fields: an allowlist and strict validation
+
+- Alerts carry attacker-controlled text (the injected ssh user name of
+  `lab.sh alerts injection`, requested URLs, names of dropped files). The loader asks
+  the indexer only for allowlisted fields (`_source.includes`), so `full_log`,
+  `data.command`, `previous_output`, `syscheck.diff` and `rule.description` (which can
+  embed decoded fields) never reach the ETL.
+
+  | Alert field | Property | Accepted |
+  |---|---|---|
+  | `_id` | `id` | `[A-Za-z0-9_-]{1,64}`, else the alert is skipped |
+  | `timestamp` | `timestamp` | Wazuh ISO time → UTC `YYYY-MM-DDTHH:MM:SS.mmmZ` (string order = time order), else skipped |
+  | `rule.level` | `level` | integer 0–16 |
+  | `agent.id`, `agent.name` | `agent_id`, `RAISED_ON` | `\d{3,8}`; host name pattern, ≤ 63, must be an inventory host |
+  | `rule.id` | `TRIGGERED_BY` | digits, must be a Rule in the graph |
+  | `decoder.name` | `decoder` | `[A-Za-z0-9_-]{1,64}` |
+  | `data.srcip`, `data.dstip` | `srcip`, `dstip` | parses as an IP (`ipaddress`), stored normalised |
+  | `data.srcport`, `data.dstport` | `srcport`, `dstport` | ASCII digits, 0–65535 |
+  | `data.srcuser`, `data.dstuser` | `srcuser`, `dstuser` | `[A-Za-z_][A-Za-z0-9_.-]*`, ≤ 32 (useradd's limit) |
+  | `data.url` | `url` | path only (query and fragment dropped: free text), RFC 3986 path characters, ≤ 256 |
+  | `data.protocol`, `data.id` (web logs) | `http_method`, `http_status` | `[A-Z]{3,10}`; `[1-5]\d\d` |
+  | `syscheck.path`, `data.file` (rootcheck) | `file_path` | absolute, `posixpath.normpath`, `[A-Za-z0-9._@+,=~/-]`, ≤ 256 |
+  | `syscheck.event` | `fim_event` | `added`, `modified`, `deleted` |
+
+- A value that fails becomes null (the property is absent) and is counted per property
+  and reason in the load report; the value is never printed. Alerts that cannot be
+  linked are skipped and counted instead (192 raised on `wazuh.manager`). In the lab:
+  15 `srcuser` values rejected ("longer than 32": the injected user name), nothing
+  else; unit tests cover injection strings, malformed IPs, over-long values, traversal
+  and full-width characters.
+- Validators accept their own output, so snapshot rows are validated again on load; a
+  tampered snapshot cannot add free text either.
+
+## D12. The runtime layer is replaced on load and frozen in a committed snapshot
+
+- Runtime state changes (agents disconnect, alerts age out), so `kg load runtime`
+  replaces the layer: nodes of Team/Host/Agent/Alert the source no longer has are
+  deleted with `DETACH DELETE`. Everything is fetched before the first write. The
+  static loaders still never delete nodes.
+- Hosts and teams come straight from the inventory file (`asset_agent/asset_agent/
+  inventory.json`), not through the A2A agent: no LLM or network hop in the ETL.
+  Agents come from `GET /agents`; alerts from `wazuh-alerts-*` with `search_after`
+  sorted by `timestamp` and the alert's own `id` (OpenSearch advises against `_id` as
+  the tie-breaker); a guard refuses more than 50 000 alerts.
+- `kg snapshot` exports the loaded layer from the graph (read-only) with provenance and
+  the static versions it was loaded against, one node or relationship per line.
+  `kg load runtime --from-snapshot FILE` rebuilds it without the lab; on the same graph
+  every Neo4j counter stays 0, and the live tests check this on every run.
+  `kg/data/snapshots/runtime-2026-11-18.json` (434 KB: 4 teams, 5 hosts, 3 agents,
+  1678 alerts) is the benchmark's frozen state.
+- Limit: the snapshot holds only the runtime layer. Its `TRIGGERED_BY` edges need the
+  Rule nodes, which `kg load rules` reads from the lab's API; rebuilding the whole graph
+  on a machine without the lab would also need a rules snapshot (not done).
+- Sources: https://docs.opensearch.org/latest/search-plugins/searching-data/paginate/,
+  https://docs.opensearch.org/latest/api-reference/search-apis/search/,
+  https://github.com/wazuh/wazuh/blob/v4.14.9/api/api/spec/spec.yaml.
+
+## D13. A richer lab: a bastion, five hosts and scripted scenarios
+
+- Hosts: lab-web-01 (agent 001), lab-db-01 (002, disconnected on purpose), new SSH
+  bastion lab-jump-01 (003, same agent config), lab-backup-01 (should be monitored, no
+  agent: the gap), lab-kiosk-01 (not monitored); 4 teams, criticality high/medium/low.
+- Additive agent config: web access log `/var/log/lab/access.log` (`log_format syslog`,
+  as Wazuh's own web-attack guide does), realtime FIM on `/var/www/html` and
+  `/root/.ssh` (realtime works on directories, via inotify). The agent image copies the
+  mounted `ossec.conf` only at container start, so the seed script records a fingerprint
+  of the config and `lab.sh up` restarts only agents that started with an older one
+  (same container: id and key kept).
+- `lab.sh scenarios`: 9 scenarios, log injection and file changes only, verified as the
+  read-only indexer user (9 of 9). Two observations shaped the runner: a correlation
+  rule (frequency/timeframe) fired for one source did not fire for a second source 30 s
+  later (it did 8 minutes later), so scenarios that expect the same one are spaced by
+  its timeframe; and 31151 (frequency 14) needed ~15 × 31101, so the web scan makes 24
+  requests. The docs describe `frequency` as "number of times the rule must match";
+  the suppression across sources is observed, not documented.
+- Sources: https://documentation.wazuh.com/current/user-manual/reference/ossec-conf/localfile.html,
+  https://documentation.wazuh.com/current/proof-of-concept-guide/detect-web-attack-shellshock.html,
+  https://documentation.wazuh.com/current/user-manual/reference/ossec-conf/syscheck.html,
+  https://documentation.wazuh.com/current/user-manual/ruleset/ruleset-xml-syntax/rules.html,
+  RFC 5737 (documentation IP ranges).

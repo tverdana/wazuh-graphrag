@@ -77,7 +77,7 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
 
 | Component | Directory | What it is |
 |---|---|---|
-| Wazuh lab | [`lab/`](lab/README.md) | official wazuh-docker single-node v4.14.9 (included unmodified) + 2 agents, alert generator, read-only identities |
+| Wazuh lab | [`lab/`](lab/README.md) | official wazuh-docker single-node v4.14.9 (included unmodified) + 3 agents, alert generator, 9 scripted scenarios, read-only identities |
 | MCP server | [`wazuh_mcp/`](wazuh_mcp/README.md) | mcp SDK 2.x `MCPServer` (FastMCP), Streamable HTTP :8020, 7 read-only tools with structured output |
 | Assistant | [`agent/`](agent/README.md) | ADK 2.x Graph Workflow scaffolded with agents-cli; playground :8502; eval in `agent/tests/eval/` |
 | Inventory agent | [`asset_agent/`](asset_agent/README.md) | deterministic ADK Workflow exposed with `to_a2a()`, agent card, A2A JSON-RPC :8030 |
@@ -172,14 +172,18 @@ cd kg && uv run pytest       # unit tests; live tests skip while Neo4j or the la
 The assistant reads the graph only through `kg.client.ReadOnlyGraph` (READ sessions;
 writes fail with `Neo.ClientError.Statement.AccessMode`).
 
-**Knowledge graph (stage 1a).** Ontology v1 ([docs/ontology.md](docs/ontology.md)) holds
-MITRE ATT&CK Enterprise 20.1, the lab manager's Wazuh ruleset and the OKF runbooks.
+**Knowledge graph (stages 1a–1b).** Ontology v1 ([docs/ontology.md](docs/ontology.md))
+holds MITRE ATT&CK Enterprise 20.1, the lab manager's Wazuh ruleset and the OKF runbooks
+(static layer), and the lab's teams, hosts, agents and alerts (runtime layer, from the
+lab or a committed snapshot; alerts keep only allowlisted, validated fields).
 The ETL CLI is the only writer (`kg.writer.GraphWriter`); loads are idempotent.
 
 ```bash
 cd kg
-uv run kg load all        # attack -> rules -> runbooks (needs Neo4j + the lab)
-uv run kg load attack     # or one source: attack | rules | runbooks
+uv run kg load all        # attack -> rules -> runbooks -> runtime (needs Neo4j + the lab)
+uv run kg load attack     # or one source: attack | rules | runbooks | runtime
+uv run kg snapshot        # runtime layer -> kg/data/snapshots/runtime-<date>.json
+uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json  # no lab needed
 uv run kg stats           # nodes per label with source/version, relationships per type
 uv run kg validate        # 8 integrity rules, exit 1 on any violation
 uv run kg findings        # security findings (coverage gaps), exit 0
@@ -188,6 +192,8 @@ uv run kg findings        # security findings (coverage gaps), exit 0
 - ATT&CK: the STIX bundle is downloaded once into `kg/data/raw/` (gitignored) and
   checked against the SHA-256 in `kg/data/sources.lock`.
 - Rules: `GET /rules` with the read-only identity (`lab/readonly.env`, via `wazuh_mcp`).
+- Runtime: inventory file, `GET /agents`, `wazuh-alerts-*` (read-only identities);
+  `lab/lab.sh scenarios` produces the alerts the snapshot and the live tests rely on.
 - Each load prints created / updated / deleted / stale per label and relationship, the
   Neo4j counters (all 0 on a repeated load), skipped objects, revoked ATT&CK ids
   remapped to their replacement, and unresolved ids.
