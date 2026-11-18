@@ -10,9 +10,10 @@
     uv run kg stats [--fingerprint]            nodes and relationships with their sources
     uv run kg validate                         integrity rules; exit 1 on any violation
     uv run kg findings                         security findings (coverage gaps); exit 0
+    uv run kg corpus [--check]                 text corpus -> kg/data/corpus/cards.jsonl
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate` and `findings` read through kg.client.ReadOnlyGraph.
+`stats`, `validate`, `findings` and `corpus` read through kg.client.ReadOnlyGraph.
 """
 
 import argparse
@@ -27,6 +28,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
+from kg import corpus
 from kg.client import ReadOnlyGraph
 from kg.etl import LoadError, LoadReport, attack, rules, runbooks, runtime, snapshot
 from kg.ontology import FINDINGS_FILE, LABELS, RELATIONSHIPS, named_queries, statements
@@ -240,6 +242,34 @@ def cmd_findings() -> int:
     return 0
 
 
+def cmd_corpus(check: bool = False) -> int:
+    with ReadOnlyGraph.connect() as graph:
+        cards = corpus.generate(graph)
+    text = corpus.dumps(cards)
+    by_type: dict[str, list] = {}
+    for card in cards:
+        by_type.setdefault(card.type, []).append(card)
+    print(f"{'type':12} {'cards':>6} {'chars':>8} {'entity ids':>11}")
+    for kind, group in by_type.items():
+        chars = sum(len(c.text) for c in group)
+        ids = sum(len(c.entity_ids) for c in group)
+        print(f"{kind:12} {len(group):6} {chars:8} {ids:11}")
+    chars = sum(len(c.text) for c in cards)
+    print(f"{'total':12} {len(cards):6} {chars:8}  version {corpus.version(text)}")
+    path = corpus.CORPUS_FILE
+    if check:
+        current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        if current != text:
+            print(f"\n{path} differs from the graph's corpus; run `uv run kg corpus`")
+            return 1
+        print(f"\n{path} is up to date")
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    print(f"\nwrote {path}")
+    return 0
+
+
 READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
@@ -282,6 +312,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     sub.add_parser("validate", help="run the integrity rules (read-only)")
     sub.add_parser("findings", help="security findings, e.g. coverage gaps (read-only)")
+    corpus_cmd = sub.add_parser(
+        "corpus", help="text corpus (cards) from the graph -> cards.jsonl (read-only)"
+    )
+    corpus_cmd.add_argument(
+        "--check",
+        action="store_true",
+        help="exit 1 if cards.jsonl differs from the graph's corpus; write nothing",
+    )
     args = parser.parse_args(argv)
     if args.command == "load":
         if args.from_snapshot and args.what not in ("rules", "runtime"):
@@ -299,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_snapshot(args.what, args.out)
         if args.command == "stats":
             return cmd_stats(args.fingerprint)
+        if args.command == "corpus":
+            return cmd_corpus(args.check)
         return READ_COMMANDS[args.command]()
     except (
         LoadError,

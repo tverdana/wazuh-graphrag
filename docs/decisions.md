@@ -282,3 +282,34 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
 - `tests/integration/test_live_offline.py` (Neo4j only): loading both snapshots twice
   changes nothing the second time, the rules export is byte-identical to the committed
   file and the runtime export equal apart from `created`.
+
+## D15. Text corpus: deterministic cards generated from the graph
+
+- `uv run kg corpus` reads the graph (ReadOnlyGraph) and writes
+  `kg/data/corpus/cards.jsonl`, one card per line: `id` (stable, `rule/5712`,
+  `activity/lab-web-01/2026-10-25`), `type`, `entity_ids` and `text`. The same graph
+  gives the same bytes; `kg corpus --check` exits 1 when the file is stale. The main
+  graph and the offline build give the identical file.
+- `entity_ids` are typed graph ids, `Label:id` (`Rule:5712`, `Host:lab-db-01`,
+  `Team:Database team`), because `id` is unique per label only. The card's subject comes
+  first, then every node whose facts the text states (a rule card names its parent
+  rules, techniques and runbooks). Retrieval metrics and answer citations use them.
+- Texts use validated structured properties only. Alerts are never cards of their own:
+  an activity card per host and UTC day lists alert counts per rule (with the rule's
+  level, description and techniques) and the source IPs and user names seen, all of
+  which passed the D11 validation; URLs and file paths stay out. Runbook cards add the
+  OKF body of their file; the generator first checks that `knowledge/` is the version
+  the Runbook nodes were loaded from. ATT&CK prose loses `(Citation: …)` markers,
+  markdown links and HTML tags.
+- Scope, one focused corpus for every text-based strategy (and affordable MS GraphRAG
+  indexing later): the whole runtime layer (5 hosts with their agents, 4 teams, 9
+  host-days of alerts), the 27 rules that fired plus their 11 `CHILD_OF` ancestors, the
+  13 techniques they detect plus 4 parent techniques, those techniques' 9 tactics and 24
+  mitigations, and the 5 runbooks. Tactics and mitigations get their own cards because
+  they are in scope. A Technique card lists the detecting rules that fired and counts
+  the rest of the ruleset. Agents are described on their host's card (an agent without
+  an inventory host would get its own card; the lab has none).
+- Size: 111 cards, 136 318 characters, 32 002 tokens (Qwen3 tokenizer of the embedding
+  model, Ollama `prompt_eval_count`): host 5 / 431, team 4 / 158, activity 9 / 4311,
+  rule 38 / 3497, technique 17 / 6047, tactic 9 / 1286, mitigation 24 / 13 101, runbook 5
+  / 3171. Largest card: 909 tokens.
