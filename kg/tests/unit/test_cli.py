@@ -257,3 +257,60 @@ def test_gold_check_fails_on_stale_gold_or_an_undescribed_entity(
     assert "sh-9 need entities that no card describes" in out
     assert cli.main(["gold", str(path)]) == 0  # writing still works, with a warning
     assert "! sh-9: gold entities described by no card" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        (["ask", "q", "--no-text2cypher"], "need --strategy hybrid"),
+        (["eval", "f.jsonl", "--no-expansion"], "need --strategy hybrid"),
+        (["ask", "q", "--strategy", "hybrid", "--top-k", "5"], "--top-k needs"),
+    ],
+)
+def test_hybrid_flags_are_checked(argv, error, capsys) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(argv)
+    assert error in capsys.readouterr().err
+
+
+def test_hybrid_options_and_trace_are_shown(monkeypatch, capsys) -> None:
+    from kg import retrieval
+    from kg.retrieval import llm
+
+    trace = {
+        "links": [{"entity_id": "Rule:5712", "how": "id", "score": 1.0}],
+        "text2cypher": {
+            "status": "rejected",
+            "rows": 0,
+            "reason": "write clause not allowed: 'DELETE'",
+            "cypher": "MATCH (n) DETACH DELETE n",
+            "query": None,
+        },
+    }
+    run = retrieval.Retrieval(
+        "q", "hybrid", "<context/>", [], [], 0, 0.1, llm.Usage(2000, 30, 50), trace
+    )
+    answer = retrieval.Answer(
+        "q", "hybrid", "gemini", "m", "not found in the data", [], [], True, run,
+        llm.Usage(7000, 40, 150), "stop",
+        {"retrieve_s": 1.0, "generate_s": 1.0, "total_s": 2.0},
+    )  # fmt: skip
+    seen = {}
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(
+        cli.retrieval, "make_strategy", lambda name, graph, **o: seen.update(o) or name
+    )
+    monkeypatch.setattr(cli.retrieval, "answer", lambda *a: answer)
+    assert cli.main(["ask", "q", "--strategy", "hybrid", "--no-expansion"]) == 0
+    assert seen == {
+        "backend": "gemini",
+        "thinking": "low",
+        "text2cypher": True,
+        "expansion": False,
+        "dry_run": False,
+    }
+    out = capsys.readouterr().out
+    assert "linked:         Rule:5712 (id 1.0)" in out
+    assert "text2cypher:    rejected: write clause not allowed: 'DELETE'" in out
+    assert "                MATCH (n) DETACH DELETE n" in out
+    assert "total 7190; text2cypher 2080" in out

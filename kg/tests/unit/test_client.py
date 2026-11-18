@@ -108,3 +108,55 @@ def test_settings_env_overrides_file(tmp_path) -> None:
 def test_settings_without_password_fail(tmp_path) -> None:
     with pytest.raises(RuntimeError, match="NEO4J_PASSWORD"):
         load_settings({"KG_ENV_FILE": str(tmp_path / "missing.env")})
+
+
+class FakeResult:
+    def __init__(self, rows: list[list]) -> None:
+        self.rows, self.fetched, self.consumed = rows, None, False
+
+    def fetch(self, n: int) -> list:
+        self.fetched = n
+        return [type("R", (), {"values": lambda self, r=r: r})() for r in self.rows[:n]]
+
+    def keys(self) -> list[str]:
+        return ["host"]
+
+    def consume(self):
+        self.consumed = True
+        return "summary"
+
+
+class RawSession(FakeSession):
+    def __init__(self, calls: list, result: FakeResult) -> None:
+        super().__init__(calls)
+        self.result = result
+
+    def execute_read(self, fn, *args):
+        self.calls.append(("execute_read", getattr(fn, "timeout", None)))
+        tx = type("Tx", (), {})()
+        tx.run = lambda cypher: self.calls.append(("run", cypher)) or self.result
+        return fn(tx, *args)
+
+
+def test_explain_and_records_are_bounded_reads() -> None:
+    driver = FakeDriver()
+    result = FakeResult([["a"], ["b"], ["c"]])
+    driver.session = lambda **kw: (
+        driver.session_kwargs.append(kw) or RawSession(driver.calls, result)
+    )
+    graph = ReadOnlyGraph(driver)  # type: ignore[arg-type]
+    assert graph.explain("MATCH (h:Host) RETURN h", timeout=5.0) == "summary"
+    assert graph.records("MATCH (h:Host) RETURN h", timeout=2.5, limit=2) == (
+        ["host"],
+        [["a"], ["b"]],
+    )
+    assert driver.calls == [
+        ("execute_read", 5.0),
+        ("run", "EXPLAIN MATCH (h:Host) RETURN h"),
+        ("execute_read", 2.5),
+        ("run", "MATCH (h:Host) RETURN h"),
+    ]
+    assert result.fetched == 2 and result.consumed
+    assert all(
+        kw["default_access_mode"] == neo4j.READ_ACCESS for kw in driver.session_kwargs
+    )

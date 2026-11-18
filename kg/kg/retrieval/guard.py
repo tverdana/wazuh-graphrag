@@ -34,6 +34,7 @@ MAX_CHARS = 3000
 ALLOWED_PROCEDURES = frozenset({"db.labels", "db.relationshipTypes", "db.propertyKeys"})
 
 DENIED = [
+    (re.compile(r"\b(apoc|dbms|gds)\s*\.", re.I), "apoc/dbms/gds"),
     (
         re.compile(
             r"\b(CREATE|MERGE|DELETE|DETACH|SET|REMOVE|DROP|FOREACH|INSERT)\b", re.I
@@ -53,8 +54,7 @@ DENIED = [
         ),
         "admin command",
     ),
-    (re.compile(r"\b(EXPLAIN|PROFILE|CYPHER)\b", re.I), "query prefix"),
-    (re.compile(r"\b(apoc|dbms|gds)\s*\.", re.I), "apoc/dbms/gds"),
+    (re.compile(r"\b(EXPLAIN|PROFILE)\b|^\s*CYPHER\b", re.I), "query prefix"),
 ]
 CALL = re.compile(r"\bCALL\b", re.I)
 PROCEDURE = re.compile(r"\s*([A-Za-z_]\w*(?:\s*\.\s*[A-Za-z_]\w*)*)\s*\(")
