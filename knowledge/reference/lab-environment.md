@@ -19,10 +19,11 @@ status: stable
 | Wazuh manager | `wazuh-lab-wazuh.manager-1`, API on `127.0.0.1:55000` |
 | Wazuh indexer | `wazuh-lab-wazuh.indexer-1`, `127.0.0.1:9200`, alerts in `wazuh-alerts-*` |
 | Wazuh dashboard | `https://localhost` (`127.0.0.1:443`) |
-| Agent 001 `lab-web-01` | active; fake auth log `/var/log/lab/auth.log`, realtime FIM on `/lab/fim`, rootcheck every 5 min |
+| Agent 001 `lab-web-01` | active; fake auth log `/var/log/lab/auth.log` and web access log `/var/log/lab/access.log`, realtime FIM on `/lab/fim`, `/var/www/html`, `/root/.ssh`, rootcheck every 5 min |
 | Agent 002 `lab-db-01` | enrolled, then stopped on purpose → disconnected ([runbook](/runbooks/agent-disconnected.md)) |
+| Agent 003 `lab-jump-01` | active SSH bastion, same agent config as `lab-web-01` |
 | `wazuh_mcp` | read-only MCP server, `http://127.0.0.1:8020/mcp` |
-| `asset_agent` | A2A server, `http://127.0.0.1:8030` (card: `/.well-known/agent-card.json`); inventory: lab-web-01, lab-db-01, lab-backup-01 (no Wazuh agent), lab-kiosk-01 (not monitored) |
+| `asset_agent` | A2A server, `http://127.0.0.1:8030` (card: `/.well-known/agent-card.json`); inventory: lab-web-01, lab-db-01, lab-jump-01, lab-backup-01 (no Wazuh agent), lab-kiosk-01 (not monitored) |
 | `wazuh_agent` playground | `http://127.0.0.1:8502` |
 
 Read-only identities: API `assistant_api_ro`, indexer `assistant_idx_ro`

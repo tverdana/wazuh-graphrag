@@ -28,6 +28,7 @@ LAB_CONTAINERS = [
     "wazuh-lab-wazuh.indexer-1",
     "wazuh-lab-wazuh.dashboard-1",
     "lab-web-01",
+    "lab-jump-01",
 ]
 OK, FAIL, INFO = "✅ OK", "❌ FAIL", "⏸  TODO"
 
@@ -57,6 +58,7 @@ async def check_agents(api: WazuhApi):
     detail = ", ".join(f"{n} {s}" for n, s in sorted(status.items()))
     good = (
         status.get("lab-web-01") == "active"
+        and status.get("lab-jump-01") == "active"
         and status.get("lab-db-01") == "disconnected"
     )
     return (OK if good else FAIL), detail or "no agents"

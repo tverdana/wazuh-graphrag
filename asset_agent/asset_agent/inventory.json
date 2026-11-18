@@ -1,6 +1,6 @@
 {
   "source": "lab asset inventory (fictional CMDB export)",
-  "updated": "2026-10-25",
+  "updated": "2026-11-18",
   "hosts": [
     {
       "host": "lab-web-01",
@@ -15,6 +15,14 @@
       "owner": "Database team",
       "contact": "dba@lab.example",
       "role": "PostgreSQL primary",
+      "criticality": "high",
+      "should_be_monitored": true
+    },
+    {
+      "host": "lab-jump-01",
+      "owner": "Infrastructure team",
+      "contact": "infra@lab.example",
+      "role": "SSH bastion (jump host for admin access)",
       "criticality": "high",
       "should_be_monitored": true
     },

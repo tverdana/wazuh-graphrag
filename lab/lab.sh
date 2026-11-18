@@ -2,7 +2,7 @@
 # Wazuh LAB helper. Local lab only — every port is bound to 127.0.0.1.
 #
 #   ./lab.sh setup    clone official wazuh-docker v4.14.9, generate certs, admin.env
-#   ./lab.sh up       start manager/indexer/dashboard + 2 agents, then stop lab-db-01
+#   ./lab.sh up       start manager/indexer/dashboard + 3 agents, then stop lab-db-01
 #   ./lab.sh users    create the read-only API + indexer identities -> readonly.env
 #   ./lab.sh verify   curl demo: read-only users can read, writes are denied
 #   ./lab.sh alerts [ssh|fim|sudo|injection|all]   generate real alerts
@@ -15,6 +15,7 @@ UPSTREAM_DIR="$LAB_DIR/wazuh-docker"
 UPSTREAM_TAG="v4.14.9"
 UPSTREAM_COMMIT="56ece955b1107b7b62823afae5b7057e1dab9d98"
 SINGLE_NODE="$UPSTREAM_DIR/single-node"
+AGENTS=(lab-web-01 lab-db-01 lab-jump-01)
 CERTS_DIR="$SINGLE_NODE/config/wazuh_indexer_ssl_certs"
 
 compose() { docker compose --project-directory "$LAB_DIR" -f "$LAB_DIR/compose.yaml" "$@"; }
@@ -89,10 +90,30 @@ export_agent_keys() {
   # script can restore it (lab/.agent-keys is gitignored, mode 700/600).
   local keys; keys="$(docker exec wazuh-lab-wazuh.manager-1 cat /var/ossec/etc/client.keys 2>/dev/null)" || return 0
   local name
-  for name in lab-web-01 lab-db-01; do
+  for name in "${AGENTS[@]}"; do
     (umask 077; printf '%s\n' "$keys" | awk -v n="$name" '$2 == n' > "$LAB_DIR/.agent-keys/$name.key")
     [ -s "$LAB_DIR/.agent-keys/$name.key" ] || rm -f "$LAB_DIR/.agent-keys/$name.key"
   done
+}
+
+config_fingerprint() {  # same digest as the seed script computes inside the agent
+  cat "$LAB_DIR/config/agent/ossec.conf" "$LAB_DIR"/config/agent/entrypoint-scripts/*.sh |
+    sha256sum | cut -d' ' -f1
+}
+
+restart_stale_agents() {
+  # The agent image copies the mounted ossec.conf and runs the seed script only at
+  # container start, so an agent that started with an older lab config is restarted
+  # (same container: agent id and key are kept).
+  local want; want="$(config_fingerprint)"
+  local stale=() name
+  for name in "$@"; do
+    [ "$(docker exec "$name" cat /var/lib/lab/config.sha256 2>/dev/null)" = "$want" ] || stale+=("$name")
+  done
+  [ ${#stale[@]} -eq 0 ] && return 0
+  log "restarting ${stale[*]} to apply the current lab agent config"
+  docker restart "${stale[@]}" >/dev/null
+  wait_for "agents ${stale[*]}" agents_active "${stale[@]}"
 }
 
 cmd_up() {
@@ -101,11 +122,12 @@ cmd_up() {
   compose up -d wazuh.indexer wazuh.manager wazuh.dashboard
   wait_for "Wazuh API" bash -c "[ -n \"\$(cd '$LAB_DIR' && ./lab.sh _token)\" ]"
   export_agent_keys
-  compose up -d lab-web-01 lab-db-01
+  compose up -d "${AGENTS[@]}"
   wait_for "Wazuh indexer" curl -sf --cacert "$LAB_DIR/certs/root-ca.pem" \
     --resolve wazuh.indexer:9200:127.0.0.1 https://wazuh.indexer:9200 -o /dev/null -w '' \
     -u "$(. "$LAB_DIR/admin.env"; echo "$INDEXER_ADMIN_USER:$INDEXER_ADMIN_PASSWORD")"
-  wait_for "agents lab-web-01 + lab-db-01" agents_active lab-web-01 lab-db-01
+  wait_for "agents ${AGENTS[*]}" agents_active "${AGENTS[@]}"
+  restart_stale_agents "${AGENTS[@]}"
   log "stopping lab-db-01 to simulate a disconnected agent"
   docker stop lab-db-01 >/dev/null
   log "dashboard: https://localhost (lab only)"

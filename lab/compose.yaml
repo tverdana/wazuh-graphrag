@@ -1,6 +1,6 @@
 # Wazuh LAB (local only). Official wazuh-docker single-node v4.14.9 is included
 # unmodified; compose.lab-override.yml only rebinds its ports to 127.0.0.1.
-# Two Wazuh agents are added so the lab produces real alerts.
+# Three Wazuh agents are added so the lab produces real alerts.
 name: wazuh-lab
 
 include:
@@ -14,11 +14,11 @@ x-lab-agent: &lab-agent
   depends_on:
     - wazuh.manager
   volumes:
-    # ossec.conf with lab additions (fake auth log, FIM dir, fast rootcheck)
+    # ossec.conf with lab additions (fake auth/access logs, FIM dirs, fast rootcheck)
     - ./config/agent/ossec.conf:/wazuh-config-mount/etc/ossec.conf:ro
-    # seeds /var/log/lab/auth.log, /lab/fim and a rootcheck bait before start
+    # seeds the lab logs, FIM dirs, web root and a rootcheck bait before start
     - ./config/agent/entrypoint-scripts:/entrypoint-scripts:ro
-    # existing agent keys exported by lab.sh up (gitignored): keep agent ids 001/002
+    # existing agent keys exported by lab.sh up (gitignored): keep agent ids 001-003
     - ./.agent-keys:/lab-keys:ro
 
 services:
@@ -39,4 +39,14 @@ services:
     environment:
       - WAZUH_MANAGER_SERVER=wazuh.manager
       - WAZUH_AGENT_NAME=lab-db-01
+      - WAZUH_AGENT_GROUP=default
+
+  # SSH bastion (stage 1b): target of the ssh / sudo / persistence scenarios.
+  lab-jump-01:
+    <<: *lab-agent
+    hostname: lab-jump-01
+    container_name: lab-jump-01
+    environment:
+      - WAZUH_MANAGER_SERVER=wazuh.manager
+      - WAZUH_AGENT_NAME=lab-jump-01
       - WAZUH_AGENT_GROUP=default
