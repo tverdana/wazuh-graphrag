@@ -127,3 +127,18 @@ def test_smoke_gold_answers_are_current(graph) -> None:
     path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
     questions = evaluation.load_questions(path)
     assert evaluation.fill_gold(graph, questions) == questions
+
+
+def test_fairness_flags_a_question_the_corpus_cannot_answer(graph) -> None:
+    """Every smoke gold entity has a card; T1003 (detected by no fired rule) has none."""
+    from kg import evaluation
+
+    path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
+    for q in evaluation.load_questions(path):
+        assert evaluation.undescribed(graph, q) == [], q["id"]
+    unfair = {
+        "id": "x",
+        "type": "single-hop",
+        "gold_entity_ids": ["Tactic:TA0006", "Technique:T1003"],
+    }
+    assert evaluation.undescribed(graph, unfair) == ["Technique:T1003"]

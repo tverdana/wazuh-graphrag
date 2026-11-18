@@ -360,19 +360,36 @@ def cmd_gold(path: Path, check: bool = False) -> int:
     questions = evaluation.load_questions(path)
     with ReadOnlyGraph.connect() as graph:
         filled = evaluation.fill_gold(graph, questions)
+        unfair = {q["id"]: evaluation.undescribed(graph, q) for q in filled}
     for q in filled:
         shown = json.dumps(q["gold_answer"], ensure_ascii=False)
         shown = shown if len(shown) <= 70 else shown[:67] + "..."
         print(f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}")
+        if unfair[q["id"]]:
+            print(
+                f"{'':6} ! described by no card (the corpus cannot answer it): "
+                + ", ".join(unfair[q["id"]])
+            )
+    unfair_ids = [qid for qid, missing in unfair.items() if missing]
     text = evaluation.dumps_questions(filled)
     if check:
+        failed = False
         if path.read_text(encoding="utf-8") != text:
             print(f"\n{path} has stale gold answers; run `uv run kg gold {path}`")
-            return 1
-        print(f"\n{path}: gold answers are current")
-        return 0
+            failed = True
+        if unfair_ids:
+            print(
+                f"\n{path}: {', '.join(unfair_ids)} need entities that no card "
+                "describes; rewrite them (eval/README.md, fairness)"
+            )
+            failed = True
+        if not failed:
+            print(f"\n{path}: gold answers are current; every gold entity has a card")
+        return 1 if failed else 0
     path.write_text(text, encoding="utf-8")
     print(f"\nwrote {path}")
+    if unfair_ids:
+        print(f"! {', '.join(unfair_ids)}: gold entities described by no card")
     return 0
 
 
@@ -557,7 +574,11 @@ def main(argv: list[str] | None = None) -> int:
         "gold", help="gold answers of a question set from gold_cypher"
     )
     gold.add_argument("file", type=Path)
-    gold.add_argument("--check", action="store_true", help="exit 1 if stale")
+    gold.add_argument(
+        "--check",
+        action="store_true",
+        help="exit 1 if stale, or if a gold entity is described by no card",
+    )
     ev = sub.add_parser("eval", help="answer and score a question set (LLM calls)")
     ev.add_argument("file", type=Path)
     ev.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())

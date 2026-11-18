@@ -159,8 +159,12 @@ template. In short:
 
    ```bash
    uv run kg gold ../eval/questions/<your-name>.jsonl            # writes the gold fields
-   uv run kg gold ../eval/questions/<your-name>.jsonl --check    # exit 1 if stale
+   uv run kg gold ../eval/questions/<your-name>.jsonl --check    # exit 1 if stale or unfair
    ```
+
+   Fairness rule: every gold entity must be described by some text card, so the
+   question is answerable from the data the corpus covers; `--check` names the
+   question otherwise.
 
 4. Commit on a branch and open a pull request.
 

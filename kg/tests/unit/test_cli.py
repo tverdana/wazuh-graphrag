@@ -224,3 +224,36 @@ def test_ask_backend_error_is_clear(monkeypatch, capsys) -> None:
     monkeypatch.setattr(cli.retrieval, "answer", fail)
     assert cli.main(["ask", "x"]) == 1
     assert "kg: error: GEMINI_API_KEY is not set" in capsys.readouterr().err
+
+
+def test_gold_check_fails_on_stale_gold_or_an_undescribed_entity(
+    monkeypatch, tmp_path, capsys
+) -> None:
+    from kg import evaluation
+
+    q = {
+        "id": "sh-9",
+        "type": "single-hop",
+        "question": "Which tactic is T1003 in?",
+        "gold_cypher": "MATCH ...",
+        "gold_entity_ids": ["Tactic:TA0006", "Technique:T1003"],
+        "gold_answer": ["TA0006"],
+        "notes": "",
+    }
+    path = tmp_path / "q.jsonl"
+    path.write_text(evaluation.dumps_questions([q]))
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(evaluation, "fill_gold", lambda graph, qs: qs)
+    monkeypatch.setattr(evaluation, "undescribed", lambda graph, q: [])
+    assert cli.main(["gold", str(path), "--check"]) == 0
+    assert "every gold entity has a card" in capsys.readouterr().out
+
+    monkeypatch.setattr(evaluation, "undescribed", lambda graph, q: ["Technique:T1003"])
+    assert cli.main(["gold", str(path), "--check"]) == 1
+    out = capsys.readouterr().out
+    assert (
+        "! described by no card (the corpus cannot answer it): Technique:T1003" in out
+    )
+    assert "sh-9 need entities that no card describes" in out
+    assert cli.main(["gold", str(path)]) == 0  # writing still works, with a warning
+    assert "! sh-9: gold entities described by no card" in capsys.readouterr().out

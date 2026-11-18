@@ -462,3 +462,10 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
 - The packer's estimate ran 6–9 % below the backends' prompt counts (un-2: estimated
   ~5080 prompt tokens, Gemini 5528, Ollama 5493); the 8K local window still leaves
   ~1.6K tokens of margin above a full 5000-token context and 1024 answer tokens.
+- Fairness (stage 2b): every gold entity must be described by a card (`DESCRIBES`), so
+  a question is answerable from the data the shared corpus covers and measures
+  retrieval, not the corpus scope. `kg gold` marks a question that breaks the rule and
+  `kg gold --check` exits 1 (`evaluation.undescribed`: one query per label of the gold
+  ids). The smoke set passes; a planted question needing T1003 (no fired rule detects
+  it, so it has no card) is flagged in the live test. Rule stated in
+  [eval/README.md](../eval/README.md#fairness-answerable-from-the-corpus).

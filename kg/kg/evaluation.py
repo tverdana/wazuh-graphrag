@@ -13,6 +13,9 @@ Scoring, per answer:
   (case-insensitive, as a whole token: T1110 does not match T1110.001);
 - recall@k: the share of gold_entity_ids found in the entity ids of the k
   context items (none for unanswerable questions).
+
+Fairness: every gold entity must be described by a card (undescribed()), so a
+question is answerable from the data the shared text corpus covers.
 """
 
 import json
@@ -21,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 from kg.client import ReadOnlyGraph
-from kg.ontology import parse_entity_id
+from kg.ontology import entity_id, parse_entity_id
 from kg.retrieval import Answer
 
 QUESTION_KEYS = (
@@ -100,6 +103,26 @@ def fill_gold(graph: ReadOnlyGraph, questions: list[dict]) -> list[dict]:
         answer, entity_ids = compute_gold(graph, q)
         filled.append({**q, "gold_answer": answer, "gold_entity_ids": entity_ids})
     return filled
+
+
+def undescribed(graph: ReadOnlyGraph, question: dict) -> list[str]:
+    """Gold entity ids that no Card DESCRIBES: the corpus cannot reach them, so the
+    question would measure the corpus scope instead of retrieval (eval/README.md)."""
+    if graph.query("MATCH (c:Card) RETURN count(c) AS n")[0]["n"] == 0:
+        raise QuestionError("no Card layer in the graph; run `uv run kg load cards`")
+    by_label: dict[str, list] = {}
+    for eid in question["gold_entity_ids"]:
+        label, node_id = parse_entity_id(eid)
+        by_label.setdefault(label, []).append(node_id)
+    missing = []
+    for label, ids in by_label.items():
+        rows = graph.query(
+            f"UNWIND $ids AS id MATCH (n:{label} {{id: id}}) "
+            "WHERE NOT EXISTS { (:Card)-[:DESCRIBES]->(n) } RETURN n.id AS id",
+            {"ids": ids},
+        )
+        missing += [entity_id(label, r["id"]) for r in rows]
+    return sorted(missing)
 
 
 def gold_values(gold_answer: list) -> list[str]:

@@ -85,6 +85,36 @@ def test_gold_is_checked() -> None:
     ) == ([], [])
 
 
+class CardGraph:
+    """Cards describe `described`; `cards` = number of Card nodes."""
+
+    def __init__(self, described: set[str], cards: int = 111) -> None:
+        self.described, self.cards = described, cards
+        self.labels: list[str] = []
+
+    def query(self, cypher: str, params=None) -> list[dict]:
+        if cypher.startswith("MATCH (c:Card)"):
+            return [{"n": self.cards}]
+        label = cypher.split("MATCH (n:")[1].split(" ")[0]
+        self.labels.append(label)
+        return [
+            {"id": i} for i in params["ids"] if f"{label}:{i}" not in self.described
+        ]
+
+
+def test_gold_entities_need_a_card() -> None:
+    q = question(
+        gold_entity_ids=["Rule:5712", "Tactic:TA0006", "Technique:T1003"],
+        gold_answer=["TA0006"],
+    )
+    graph = CardGraph({"Rule:5712", "Tactic:TA0006"})
+    assert evaluation.undescribed(graph, q) == ["Technique:T1003"]
+    assert graph.labels == ["Rule", "Tactic", "Technique"]  # one query per label
+    assert evaluation.undescribed(graph, question(type="unanswerable")) == []
+    with pytest.raises(evaluation.QuestionError, match="no Card layer"):
+        evaluation.undescribed(CardGraph(set(), cards=0), q)
+
+
 @pytest.mark.parametrize(
     ("value", "text", "present"),
     [
