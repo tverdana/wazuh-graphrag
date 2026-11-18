@@ -15,7 +15,7 @@ from urllib.parse import urlparse
 import httpx
 import pytest
 
-from kg import corpus
+from kg import corpus, ontology
 from kg.client import ReadOnlyGraph
 from kg.embeddings import DIMENSIONS, MODEL, ollama_base
 from kg.etl import cards
@@ -52,6 +52,7 @@ def second_load():
     with GraphWriter.connect() as writer:
         if not writer.ids("Host"):
             pytest.skip("no runtime layer in the graph (uv run kg load all --offline)")
+        writer.apply_schema(ontology.statements())  # as `kg load` does: the index
         cards.load(writer)
         return cards.load(writer)
 

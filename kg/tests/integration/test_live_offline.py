@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 
 import pytest
 
+from kg import ontology
 from kg.client import ReadOnlyGraph
 from kg.etl import attack, rules, runtime, snapshot
 from kg.settings import load_settings
@@ -42,6 +43,7 @@ def second_load() -> list:
     with GraphWriter.connect() as writer:
         if not writer.ids("Technique", attack.SOURCE):
             pytest.skip("no ATT&CK layer in the graph (uv run kg load attack)")
+        writer.apply_schema(ontology.statements())  # as `kg load` does
         rules.load(writer, rules.OFFLINE_SNAPSHOT)
         runtime.load(writer, runtime.BENCHMARK_SNAPSHOT)
         return [
