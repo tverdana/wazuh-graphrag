@@ -11,8 +11,10 @@ Loads are idempotent:
 - a loader owns its relationship triples: the wanted relationships are diffed
   against the graph, then only missing ones are MERGEd, changed properties SET
   and ones the source no longer has deleted;
-- nodes are never deleted; ids of the same source that the data no longer has
-  are reported as stale.
+- static loaders never delete nodes; ids of the same source that the data no
+  longer has are reported as stale. The runtime layer is a snapshot of the lab,
+  so its loader deletes (DETACH DELETE) the nodes of its labels that the current
+  state no longer has (delete_missing).
 
 Labels and relationship types cannot be Cypher parameters, so only the names in
 kg.ontology are accepted.
@@ -132,6 +134,20 @@ class GraphWriter:
             {"source": source},
         )
         return {row["id"] for row in rows}
+
+    def delete_missing(self, label: str, keep: set) -> Counter:
+        """DETACH DELETE the nodes of `label` whose id is not in `keep`."""
+        label = _label(label)
+        counters: Counter = Counter()
+        stale = list(self.ids(label) - keep)
+        for batch in _batches(stale):
+            counters.update(
+                self.run(
+                    f"UNWIND $ids AS id MATCH (n:{label} {{id: id}}) DETACH DELETE n",
+                    {"ids": list(batch)},
+                )[1]
+            )
+        return counters
 
     def upsert_nodes(self, nodes: Nodes, source: str, source_version: str) -> Changes:
         label = _label(nodes.label)
