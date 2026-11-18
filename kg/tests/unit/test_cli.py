@@ -70,3 +70,29 @@ def test_load_choices_in_dependency_order() -> None:
     assert list(cli.LOADERS) == ["attack", "rules", "runbooks"]
     with pytest.raises(SystemExit):
         cli.main(["load", "alerts"])
+
+
+def test_from_snapshot_only_with_runtime(capsys) -> None:
+    with pytest.raises(SystemExit):
+        cli.main(["load", "rules", "--from-snapshot", "x.json"])
+    assert "only applies to `load runtime`" in capsys.readouterr().err
+
+
+def test_missing_snapshot_file_is_a_clear_error(monkeypatch, tmp_path, capsys) -> None:
+    class Writer:
+        def apply_schema(self, statements):
+            return {"constraints_added": 0, "indexes_added": 0}
+
+        def ids(self, label, source=None):
+            return {5710}
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            pass
+
+    monkeypatch.setattr(cli.GraphWriter, "connect", lambda: Writer())
+    missing = tmp_path / "nope.json"
+    assert cli.main(["load", "runtime", "--from-snapshot", str(missing)]) == 1
+    assert "nope.json" in capsys.readouterr().err
