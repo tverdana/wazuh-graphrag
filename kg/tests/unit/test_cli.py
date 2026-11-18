@@ -32,7 +32,7 @@ def test_validate_passes_on_zero_rows(monkeypatch, capsys) -> None:
     assert cli.main(["validate"]) == 0
     out = capsys.readouterr().out
     assert "OK   technique_has_tactic: 0 violations" in out
-    assert "0 of 8 rules violated" in out
+    assert "0 of 11 rules violated" in out
 
 
 def test_validate_fails_and_shows_rows(monkeypatch, capsys) -> None:
@@ -41,7 +41,7 @@ def test_validate_fails_and_shows_rows(monkeypatch, capsys) -> None:
     out = capsys.readouterr().out
     assert "FAIL rule_child_of_acyclic: 1 violations" in out
     assert '{"rule": 91821}' in out
-    assert "1 of 8 rules violated" in out
+    assert "1 of 11 rules violated" in out
 
 
 def test_findings_are_shown_and_exit_zero(monkeypatch, capsys) -> None:
@@ -120,12 +120,14 @@ def test_offline_loads_the_committed_snapshots(monkeypatch) -> None:
         monkeypatch.setitem(cli.LOADERS, name, record(name))
     monkeypatch.setattr(cli.rules, "load", record("rules"))
     monkeypatch.setattr(cli.runtime, "load", record("runtime"))
+    monkeypatch.setattr(cli.cards, "load", record("cards"))
     assert cli.main(["load", "all", "--offline"]) == 0
     assert writer.loaded == [
         ("attack", None),
         ("rules", cli.rules.OFFLINE_SNAPSHOT),
         ("runbooks", None),
         ("runtime", cli.runtime.BENCHMARK_SNAPSHOT),
+        ("cards", None),
     ]
     assert cli.rules.OFFLINE_SNAPSHOT.is_file()
     assert cli.runtime.BENCHMARK_SNAPSHOT.is_file()

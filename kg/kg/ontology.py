@@ -18,9 +18,22 @@ FINDINGS_FILE = ONTOLOGY_DIR / "findings.cypher"
 
 # Loaded in stage 1a
 STATIC_LABELS = ("Technique", "Tactic", "Mitigation", "ThreatGroup", "Rule", "Runbook")
-# Defined now, loaded in stage 1b
+# Stage 1b
 RUNTIME_LABELS = ("Host", "Agent", "Team", "Alert")
-LABELS = STATIC_LABELS + RUNTIME_LABELS
+# Stage 2a: text cards with embeddings (kg.corpus, kg.etl.cards)
+RETRIEVAL_LABELS = ("Card",)
+LABELS = STATIC_LABELS + RUNTIME_LABELS + RETRIEVAL_LABELS
+# what a Card may describe (kg.corpus.ENTITY_LABELS)
+DESCRIBED_LABELS = (
+    "Host",
+    "Team",
+    "Agent",
+    "Rule",
+    "Technique",
+    "Tactic",
+    "Mitigation",
+    "Runbook",
+)
 
 RELATIONSHIPS = (
     ("Technique", "IN_TACTIC", "Tactic"),
@@ -35,6 +48,7 @@ RELATIONSHIPS = (
     ("Host", "OWNED_BY", "Team"),
     ("Alert", "RAISED_ON", "Host"),
     ("Alert", "TRIGGERED_BY", "Rule"),
+    *(("Card", "DESCRIBES", label) for label in DESCRIBED_LABELS),
 )
 
 _NAME = re.compile(r"^//\s*name:\s*([a-z0-9_]+)\s*$")

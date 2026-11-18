@@ -127,7 +127,7 @@ def test_validate_has_no_violations(graph, capsys) -> None:
     for name, cypher in ontology.named_queries().items():
         assert graph.query(cypher) == [], name
     assert cli.main(["validate"]) == 0
-    assert "0 of 8 rules violated" in capsys.readouterr().out
+    assert "0 of 11 rules violated" in capsys.readouterr().out
 
 
 async def _rule_from_api(rule_id: int) -> dict:
@@ -185,6 +185,16 @@ PLANTED = {
         "MATCH (a:Rule {id: 5700}), (b:Rule {id: 5763}) CREATE (a)-[:CHILD_OF]->(b)"
     ),
     "alert_has_one_rule_and_one_host": "CREATE (:Alert {id: 'probe-alert'})",
+    "card_text_and_embedding": (
+        "CREATE (:Card {id: 'probe/card', type: 'host', text: 'x', entity_ids: []})"
+    ),
+    "card_describes_its_entity_ids": (
+        "CREATE (:Card {id: 'probe/card', type: 'host', "
+        "entity_ids: ['Host:lab-db-01']})"
+    ),
+    "cards_cover_the_corpus_scope": (
+        "CREATE (:Card {id: 'probe/card'}), (:Host {id: 'probe-host'})"
+    ),
 }
 # Each finding query must report a planted observation; rolled back as well.
 PLANTED_FINDINGS = {

@@ -3,7 +3,8 @@
     uv run kg load attack|rules|runbooks       static layer (idempotent; schema first)
     uv run kg load runtime                     runtime layer from the lab
     uv run kg load rules|runtime --from-snapshot F   ... from a `kg snapshot` file
-    uv run kg load all                         attack -> rules -> runbooks -> runtime
+    uv run kg load cards                       retrieval layer: corpus + embeddings (Ollama)
+    uv run kg load all                         attack -> rules -> runbooks -> runtime -> cards
     uv run kg load all --offline               same without the lab: rules and runtime
                                                from the committed snapshots
     uv run kg snapshot [rules|runtime]         rule / runtime layer -> kg/data/snapshots/
@@ -30,7 +31,16 @@ from wazuh_mcp.settings import LabOnlyError
 
 from kg import corpus
 from kg.client import ReadOnlyGraph
-from kg.etl import LoadError, LoadReport, attack, rules, runbooks, runtime, snapshot
+from kg.etl import (
+    LoadError,
+    LoadReport,
+    attack,
+    cards,
+    rules,
+    runbooks,
+    runtime,
+    snapshot,
+)
 from kg.ontology import FINDINGS_FILE, LABELS, RELATIONSHIPS, named_queries, statements
 from kg.writer import COUNTERS, GraphWriter
 
@@ -58,6 +68,8 @@ def print_report(report: LoadReport) -> None:
         if c.missing_endpoint:
             print(f"    ! {c.missing_endpoint} not created: start or end node missing")
     print("  neo4j:", format_counters(report.counters()))
+    for note in report.notes:
+        print(f"  {note}")
     data = report.data
     if data.skipped:
         print("  skipped:")
@@ -90,8 +102,10 @@ def cmd_load(
             f"schema: {schema['constraints_added']} constraints, "
             f"{schema['indexes_added']} indexes added"
         )
-        for name in [*LOADERS, "runtime"] if what == "all" else [what]:
-            if name == "runtime":
+        for name in [*LOADERS, "runtime", "cards"] if what == "all" else [what]:
+            if name == "cards":
+                reports = [cards.load(writer)]
+            elif name == "runtime":
                 path = from_snapshot or (
                     runtime.BENCHMARK_SNAPSHOT if offline else None
                 )
@@ -104,8 +118,14 @@ def cmd_load(
             for report in reports:
                 print_report(report)
                 total.update(report.counters())
+        stale_cards = what == "runtime" and writer.ids("Card")
     if what in ("all", "runtime"):
         print("\n== total neo4j:", format_counters(total))
+    if stale_cards:
+        print(
+            "\nnote: the Card layer was generated from the previous runtime state; "
+            "run `uv run kg load cards`"
+        )
     return 0
 
 
@@ -146,8 +166,9 @@ def write_snapshot(doc: dict, out: Path) -> None:
         )
 
 
-# Left out of fingerprints: content_hash is derived from the other properties
-FINGERPRINT_SKIP = ("content_hash",)
+# Left out of fingerprints: content_hash is derived from the other properties;
+# embedding floats can differ between machines (text_sha256 and tokens stay)
+FINGERPRINT_SKIP = ("content_hash", "embedding")
 
 
 def fingerprints(graph) -> dict[str, str]:
@@ -279,7 +300,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kg", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     load = sub.add_parser("load", help="load a source into Neo4j (idempotent)")
-    load.add_argument("what", choices=[*LOADERS, "runtime", "all"])
+    load.add_argument("what", choices=[*LOADERS, "runtime", "cards", "all"])
     load.add_argument(
         "--from-snapshot",
         type=Path,

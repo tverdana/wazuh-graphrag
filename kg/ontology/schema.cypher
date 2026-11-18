@@ -16,6 +16,8 @@ CREATE CONSTRAINT host_id IF NOT EXISTS FOR (n:Host) REQUIRE n.id IS UNIQUE;
 CREATE CONSTRAINT agent_id IF NOT EXISTS FOR (n:Agent) REQUIRE n.id IS UNIQUE;
 CREATE CONSTRAINT team_id IF NOT EXISTS FOR (n:Team) REQUIRE n.id IS UNIQUE;
 CREATE CONSTRAINT alert_id IF NOT EXISTS FOR (n:Alert) REQUIRE n.id IS UNIQUE;
+// Stage 2a: retrieval layer
+CREATE CONSTRAINT card_id IF NOT EXISTS FOR (n:Card) REQUIRE n.id IS UNIQUE;
 
 // Lookups by name ("Brute Force", "APT28") and range filters other than id
 CREATE INDEX technique_name IF NOT EXISTS FOR (n:Technique) ON (n.name);
@@ -23,3 +25,11 @@ CREATE INDEX threat_group_name IF NOT EXISTS FOR (n:ThreatGroup) ON (n.name);
 CREATE INDEX rule_level IF NOT EXISTS FOR (n:Rule) ON (n.level);
 CREATE INDEX agent_name IF NOT EXISTS FOR (n:Agent) ON (n.name);
 CREATE INDEX alert_timestamp IF NOT EXISTS FOR (n:Alert) ON (n.timestamp);
+
+// Stage 2a: vector index of the card embeddings (Ollama qwen3-embedding:0.6b, D3).
+// Community indexes vectors stored as LIST<FLOAT>; queried with the SEARCH clause.
+// No quantization (the 2026.08+ default is 'binary'): ~100 cards gain nothing from
+// it, and the baseline's ranking should not depend on it (D16).
+CREATE VECTOR INDEX card_embedding IF NOT EXISTS FOR (n:Card) ON n.embedding
+OPTIONS {indexConfig: {`vector.dimensions`: 1024, `vector.similarity_function`: 'cosine',
+                       `vector.quantization.type`: 'none'}};

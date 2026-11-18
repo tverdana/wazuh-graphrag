@@ -18,6 +18,9 @@ VALIDATIONS = {
     "detects_target_is_active_technique",
     "rule_child_of_acyclic",
     "alert_has_one_rule_and_one_host",
+    "card_text_and_embedding",
+    "card_describes_its_entity_ids",
+    "cards_cover_the_corpus_scope",
 }
 FINDINGS = {
     "monitored_host_without_agent",
@@ -33,6 +36,16 @@ def test_schema_has_one_uniqueness_constraint_per_label() -> None:
         if m := re.search(r"FOR \(n:(\w+)\) REQUIRE n\.id IS UNIQUE", stmt):
             constrained.append(m.group(1))
     assert sorted(constrained) == sorted(ontology.LABELS)
+
+
+def test_schema_has_the_card_vector_index() -> None:
+    [index] = [
+        s for s in ontology.statements(ontology.SCHEMA_FILE) if "VECTOR INDEX" in s
+    ]
+    assert "card_embedding" in index and "FOR (n:Card) ON n.embedding" in index
+    assert "`vector.dimensions`: 1024" in index
+    assert "`vector.similarity_function`: 'cosine'" in index
+    assert "`vector.quantization.type`: 'none'" in index
 
 
 def test_statements_drop_comments_and_semicolons(tmp_path) -> None:

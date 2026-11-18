@@ -1,5 +1,6 @@
 """Loaders of the knowledge graph: the static layer (ATT&CK, the Wazuh ruleset,
-OKF runbooks) and the lab's runtime layer (inventory, agents, alerts).
+OKF runbooks), the lab's runtime layer (inventory, agents, alerts) and the
+retrieval layer (text cards with embeddings).
 
 Each loader parses its source into GraphData (pure functions, unit-tested on
 fixtures) and writes it with GraphWriter: node sets first, then relationship
@@ -39,6 +40,7 @@ class LoadReport:
     source_version: str
     data: GraphData
     changes: list[tuple[str, int, Changes]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # printed under the report
 
     def counters(self) -> Counter:
         total = Counter(dict.fromkeys(COUNTERS, 0))

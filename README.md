@@ -182,12 +182,13 @@ The ETL CLI is the only writer (`kg.writer.GraphWriter`); loads are idempotent.
 cd kg
 uv run kg load all        # attack -> rules -> runbooks -> runtime (needs Neo4j + the lab)
 uv run kg load all --offline  # same without the lab: rules + runtime from the snapshots
-uv run kg load attack     # or one source: attack | rules | runbooks | runtime
+uv run kg load attack     # or one source: attack | rules | runbooks | runtime | cards
 uv run kg snapshot        # rule + runtime layer -> kg/data/snapshots/{rules-4.14.9,runtime-<date>}.json
 uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json  # no lab needed
 uv run kg stats           # nodes per label with source/version, relationships per type
-uv run kg validate        # 8 integrity rules, exit 1 on any violation
+uv run kg validate        # 11 integrity rules, exit 1 on any violation
 uv run kg findings        # security findings (coverage gaps), exit 0
+uv run kg corpus          # text corpus (cards) -> kg/data/corpus/cards.jsonl
 ```
 
 - ATT&CK: the STIX bundle is downloaded once into `kg/data/raw/` (gitignored) and
@@ -211,10 +212,12 @@ git clone https://github.com/tverdana/wazuh-assistant.git && cd wazuh-assistant
 kg/kg.sh up                         # Neo4j on 127.0.0.1:7687; first run writes kg/.env
 ollama pull qwen3-embedding:0.6b    # embedding model of the retrieval layer
 cd kg && uv run kg load all --offline
-uv run kg stats                     # 7151 nodes, 16640 relationships
+uv run kg stats                     # 7262 nodes, 17198 relationships (111 cards)
 ```
 
-`uv run kg validate` must report `0 of 8 rules violated` and `uv run kg findings` 11
+`kg load all --offline` ends by embedding the 111 text cards with Ollama (a few seconds;
+cached in `kg/data/cache/`). `uv run kg validate` must report `0 of 11 rules violated`
+and `uv run kg findings` 11
 findings (lab-backup-01 without an agent, lab-db-01 disconnected, 9 detected
 techniques without a runbook). `uv run kg stats --fingerprint` prints a hash per label
 and relationship type; two graphs with the same fingerprints hold the same data.

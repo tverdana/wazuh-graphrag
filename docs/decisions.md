@@ -313,3 +313,44 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
   model, Ollama `prompt_eval_count`): host 5 / 431, team 4 / 158, activity 9 / 4311,
   rule 38 / 3497, technique 17 / 6047, tactic 9 / 1286, mitigation 24 / 13 101, runbook 5
   / 3171. Largest card: 909 tokens.
+
+## D16. Card embeddings and the vector index
+
+- `kg load cards` (last step of `kg load all`) generates the corpus from the graph it
+  loads into, embeds every card text with Ollama `qwen3-embedding:0.6b` (D3) and writes
+  `(:Card)` nodes (`type`, `text`, `entity_ids`, `text_sha256`, `tokens`, `embedding`,
+  `embedding_model`) with `(:Card)-[:DESCRIBES]->(entity)` for every entity id: 111
+  cards, 558 edges. Cards are derived data, so a load replaces them (stale cards are
+  deleted); the report says whether the corpus equals the committed `cards.jsonl`.
+  After `kg load runtime` the CLI reminds to reload the cards.
+- Documents are embedded without an instruction; questions in the model card's query
+  format `Instruct: {task}\nQuery:{question}`, task "Given a question about a Wazuh
+  security lab, retrieve the knowledge cards that answer it". The card says "No need to
+  add instruction for retrieval documents" and that leaving the instruction out of
+  queries costs about 1–5 % retrieval performance.
+- `/api/embed` is called with `truncate: false`: an input longer than the context is an
+  error, not a silently truncated vector. Its `prompt_eval_count` is the card's token
+  count (`Card.tokens`, used for the context budget).
+- Cache: `kg/data/cache/embeddings-qwen3-embedding-0.6b.jsonl` (gitignored), keyed by
+  SHA-256 of model and text. First load: 111 cards embedded in ~5 s on the laptop GPU;
+  a second load embeds 0 and changes nothing (every Neo4j counter 0).
+- Vector index `card_embedding`: 1024 dimensions, cosine, `vector.quantization.type:
+  'none'`. Neo4j 2026.08+ defaults to binary quantization, rescored with full-precision
+  vectors when the search expansion factor is above 1 (default 3.0). Measured with the
+  default index: for 8 questions the top 10 equalled the exact cosine top 10, scores
+  within 3e-7. Quantization saves nothing on ~100 vectors, and the baseline's ranking
+  should not depend on the rescoring, so it is off.
+- Integrity rules for the retrieval layer (`validate.cypher`, now 11):
+  `card_text_and_embedding` (known type, text matching `text_sha256` via
+  `apoc.util.sha256`, tokens, 1024-d embedding), `card_describes_its_entity_ids`
+  (`DESCRIBES` edges = `entity_ids`, subject label fits the type) and
+  `cards_cover_the_corpus_scope` (when cards exist: every host, team, runbook, fired
+  rule, technique of a fired rule and host-day with alerts has its card). Each catches a
+  planted violation in the live tests. `kg stats --fingerprint` leaves the embedding
+  out (floats can differ between machines).
+- Sources: https://huggingface.co/Qwen/Qwen3-Embedding-0.6B (query format, documents
+  without instruction, 1–5 %), https://docs.ollama.com/api/embed (`truncate`,
+  `prompt_eval_count`),
+  https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/
+  (`vector.quantization.type` 'none' | 'scalar' | 'binary', default 'binary' since
+  2026.08; rescoring when `vector.default_search_expansion_factor` > 1).
