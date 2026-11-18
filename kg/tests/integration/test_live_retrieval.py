@@ -97,12 +97,15 @@ def vector(graph):
     ],
 )
 def test_vector_finds_the_obvious_card(vector, question, expected) -> None:
-    from kg.retrieval import retrieve
+    from kg.retrieval import block, retrieve
 
     run = retrieve(question, vector)
     ids = [item.id for item in run.items]
     assert expected <= set(ids), ids
-    assert len(ids) == 10 and run.context_tokens <= 5000
+    # equal budget: the cards fill it; no card left out would still fit
+    assert len(ids) > 10 and run.context_tokens <= 5000
+    assert all(block(d)[1] > 5000 - run.context_tokens for d in run.dropped)
+    assert len(run.items) + len(run.dropped) == 111
     scores = [item.score for item in run.items]
     assert scores == sorted(scores, reverse=True)
     assert all(item.tokens and item.entity_ids for item in run.items)

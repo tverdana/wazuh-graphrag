@@ -155,11 +155,14 @@ def test_result_row_and_summary() -> None:
         "total": 1030,
     }
     assert row["cost_usd"] == pytest.approx((1000 * 1.5 + 30 * 7.5) / 1e6, abs=1e-6)
-    summary = evaluation.summary([row, {**row, "correct": False, "recall_at_k": 1.0}])
+    summary = evaluation.summary(
+        [row, {**row, "correct": False, "recall_at_k": 1.0, "k": 4}]
+    )
     assert summary["correct"] == 1 and summary["correct_by_type"] == {
         "single-hop": "1/2"
     }
     assert summary["mean_recall_at_k"] == 0.5 and summary["tokens"] == 2060
+    assert summary["mean_k"] == (row["k"] + 4) / 2
 
 
 def test_smoke_set_is_the_template() -> None:

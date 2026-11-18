@@ -174,6 +174,7 @@ def summary(rows: list[dict]) -> dict:
         "questions": len(rows),
         "correct": sum(r["correct"] for r in rows),
         "correct_by_type": {t: f"{sum(v)}/{len(v)}" for t, v in by_type.items()},
+        "mean_k": round(sum(r["k"] for r in rows) / len(rows), 1) if rows else None,
         "mean_recall_at_k": round(sum(recalls) / len(recalls), 3) if recalls else None,
         "tokens": sum(r["tokens"]["total"] for r in rows),
         "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),

@@ -366,7 +366,10 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
   says "not found in the data", token usage and latency (retrieve / generate / total).
 - Budget: an item costs its measured `Card.tokens` (Qwen3 tokenizer) plus an estimate
   for its `<card …>` wrapper (characters / 3); items without a count are estimated the
-  same way. 5000 context tokens + the ~330-token system prompt + the question + up to
+  same way. Every strategy fills the same budget (stage 2b): a strategy ranks as many
+  items as it has, and the packer keeps them while they fit, skipping an item that does
+  not and trying the next ones, so the context ends full (no left-out item would still
+  fit). `kg eval` records k, the number of items that fit, per question and its mean. 5000 context tokens + the ~330-token system prompt + the question + up to
   1024 answer tokens fit the local model's 8192.
 - One answer prompt for every strategy and backend (`prompt.SYSTEM_PROMPT`): answer only
   from the context, cite entity ids in square brackets exactly as in the card's
@@ -404,12 +407,21 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
 - Strategy `vector` (`kg/kg/retrieval/vector.py`): neo4j-graphrag `VectorRetriever` over
   `card_embedding` with `QueryEmbedder` (the question in the Qwen3-Embedding query
   format, D16), `return_properties` id/type/text/entity_ids/tokens; it runs the Cypher
-  `SEARCH` clause in a READ transaction. The top `k = 10` cards by cosine similarity go
-  through the shared packing (D17). No graph traversal, no re-ranking, no query
-  rewriting: this is the baseline the graph strategies are compared with.
-- `k = 10` is the usual top-k; the 5000-token budget is a cap, and ten cards use about
-  1.2–2K tokens of it. Filling the budget would take ~30 of the 111 cards. `--top-k`
-  changes it.
+  `SEARCH` clause in a READ transaction. Every card is ranked by cosine similarity and
+  goes through the shared packing (D17), which keeps cards in rank order until the
+  5000-token budget is full. No graph traversal, no re-ranking, no query rewriting: this
+  is the baseline the graph strategies are compared with.
+- Equal budget (stage 2b): every strategy fills the same 5000 tokens, so the baseline is
+  not handicapped by a small top-k. On the smoke set k (the cards that fit) is 11–29,
+  mean 19.7, and the context 4947–5000 estimated tokens. Stage 2a used the top 10 (k = 10,
+  1.0–4.7K tokens, the budget only a cap); that run is kept as
+  `eval/results/smoke-vector-top10-*.json`. `--top-k N` ranks only the top N cards.
+- Re-run with the equal budget (Gemini, 10 questions): still 5/10, mean recall@k 0.68 →
+  0.83, $0.077 → $0.128 (dry-run estimate ≤ $0.155); local 2/3 again. More cards bring
+  more of the gold entities but not the ones the failures miss: `rule/5712` for a
+  question that names the rule by id, the owners' host cards for the multi-hop
+  questions, the other host-days for an aggregation
+  ([eval/results/RESULTS.md](../eval/results/RESULTS.md)).
 - `uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local] [--thinking
   low|medium|high] [--top-k N]` prints the answer, the cited ids (and any cited id that
   is in no context card), the retrieved card ids with scores, context size, prompt /

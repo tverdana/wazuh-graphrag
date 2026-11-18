@@ -329,9 +329,15 @@ def cmd_ask(
     retrieved = ", ".join(f"{i.id} {i.score:.3f}" for i in run.items)
     print(f"{'retrieved ids:':15} {retrieved or '-'}")
     if run.dropped:
-        print(f"{'':15} over the budget: {', '.join(i.id for i in run.dropped)}")
+        shown = ", ".join(i.id for i in run.dropped[:SHOW_ROWS])
+        more = (
+            f" … {len(run.dropped) - SHOW_ROWS} more"
+            if len(run.dropped) > SHOW_ROWS
+            else ""
+        )
+        print(f"{'':15} over the budget: {shown}{more}")
     print(
-        f"{'context:':15} {len(run.items)} cards, ~{run.context_tokens} tokens "
+        f"{'context:':15} {len(run.items)} items, ~{run.context_tokens} tokens "
         f"(budget {retrieval.CONTEXT_BUDGET})"
     )
     u = result.usage
@@ -407,7 +413,7 @@ def cmd_eval(
             rows.append(row)
             print(
                 f"{row['id']:6} {'ok ' if row['correct'] else 'NO '} "
-                f"recall {_fmt_recall(row['recall_at_k'])}  "
+                f"k {row['k']:3}  recall {_fmt_recall(row['recall_at_k'])}  "
                 f"{row['tokens']['total']:5} tok  {row['latency_s']['total_s']:5.1f} s"
             )
     summary = evaluation.summary(rows)
@@ -461,20 +467,21 @@ def _estimate(questions: list[dict], strat, backend: str) -> int:
 
 def _print_table(rows: list[dict], summary: dict, backend: str) -> None:
     print(
-        f"\n{'id':6} {'type':13} {'correct':7} {'recall@k':>8} {'prompt':>6} "
+        f"\n{'id':6} {'type':13} {'correct':7} {'k':>3} {'recall@k':>8} {'prompt':>6} "
         f"{'output':>6} {'think':>5} {'latency':>8}"
     )
     for r in rows:
         t = r["tokens"]
         print(
-            f"{r['id']:6} {r['type']:13} {'yes' if r['correct'] else 'no':7} "
+            f"{r['id']:6} {r['type']:13} {'yes' if r['correct'] else 'no':7} {r['k']:3} "
             f"{_fmt_recall(r['recall_at_k']):>8} {t['prompt']:6} {t['output']:6} "
             f"{t['thinking']:5} {r['latency_s']['total_s']:7.1f}s"
         )
     cost = f", ${summary['cost_usd']:.4f}" if backend == "gemini" else ""
     print(
         f"\ncorrect {summary['correct']}/{summary['questions']} "
-        f"{summary['correct_by_type']}, mean recall@k {summary['mean_recall_at_k']}, "
+        f"{summary['correct_by_type']}, mean k {summary['mean_k']}, "
+        f"mean recall@k {summary['mean_recall_at_k']}, "
         f"{summary['tokens']} tokens{cost}, mean latency {summary['mean_latency_s']} s"
     )
 
@@ -541,7 +548,11 @@ def main(argv: list[str] | None = None) -> int:
         choices=llm.THINKING_LEVELS,
         help="Gemini thinking level",
     )
-    ask.add_argument("--top-k", type=int, help="vector: cards to retrieve (default 10)")
+    ask.add_argument(
+        "--top-k",
+        type=int,
+        help="vector: rank only the top K cards (default: all; the budget decides k)",
+    )
     gold = sub.add_parser(
         "gold", help="gold answers of a question set from gold_cypher"
     )
