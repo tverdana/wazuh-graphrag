@@ -21,8 +21,6 @@ from pathlib import Path
 import httpx
 from neo4j_graphrag.embeddings.base import Embedder
 
-from kg.etl import LoadError
-
 MODEL = "qwen3-embedding:0.6b"
 DIMENSIONS = 1024
 QUERY_TASK = (
@@ -31,6 +29,10 @@ QUERY_TASK = (
 )
 CACHE_DIR = Path(__file__).resolve().parents[1] / "data" / "cache"
 DEFAULT_OLLAMA = "http://127.0.0.1:11434"
+
+
+class EmbeddingError(RuntimeError):
+    """Ollama cannot embed; the message says what to do."""
 
 
 def ollama_base() -> str:
@@ -66,22 +68,22 @@ class OllamaEmbedder:
                 json={"model": self.model, "input": text, "truncate": False},
             )
         except httpx.HTTPError as e:
-            raise LoadError(
+            raise EmbeddingError(
                 f"Ollama is not reachable at {self.base_url} ({e}); start it "
                 f"(`ollama serve`) and `ollama pull {self.model}`"
             ) from e
         if resp.status_code == 404:
-            raise LoadError(
+            raise EmbeddingError(
                 f"Ollama has no {self.model}; run `ollama pull {self.model}`"
             )
         if resp.status_code != 200:
-            raise LoadError(
+            raise EmbeddingError(
                 f"Ollama /api/embed: HTTP {resp.status_code} {resp.text[:200]}"
             )
         body = resp.json()
         [vector] = body["embeddings"]
         if len(vector) != DIMENSIONS:
-            raise LoadError(
+            raise EmbeddingError(
                 f"{self.model} returned {len(vector)} dimensions, not {DIMENSIONS}"
             )
         return Embedding(vector, int(body["prompt_eval_count"]))

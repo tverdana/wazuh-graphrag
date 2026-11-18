@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from kg import corpus, embeddings
-from kg.etl import LoadError, cards
+from kg.etl import cards
 
 
 def fake_ollama(requests: list, dims: int = embeddings.DIMENSIONS, status: int = 200):
@@ -51,9 +51,11 @@ def test_query_embedder_adds_the_instruction() -> None:
 
 
 def test_ollama_errors_are_clear() -> None:
-    with pytest.raises(LoadError, match=r"ollama pull qwen3-embedding:0\.6b"):
+    with pytest.raises(
+        embeddings.EmbeddingError, match=r"ollama pull qwen3-embedding:0\.6b"
+    ):
         fake_ollama([], status=404).embed("x")
-    with pytest.raises(LoadError, match="returned 8 dimensions"):
+    with pytest.raises(embeddings.EmbeddingError, match="returned 8 dimensions"):
         fake_ollama([], dims=8).embed("x")
 
     def refuse(request):
@@ -63,7 +65,7 @@ def test_ollama_errors_are_clear() -> None:
         base_url="http://ollama.test",
         client=httpx.Client(transport=httpx.MockTransport(refuse)),
     )
-    with pytest.raises(LoadError, match="Ollama is not reachable"):
+    with pytest.raises(embeddings.EmbeddingError, match="Ollama is not reachable"):
         down.embed("x")
 
 

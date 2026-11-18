@@ -26,6 +26,7 @@ from pathlib import Path
 from wazuh_mcp.knowledge import bundle_root, load_bundle, parse_document
 
 from kg.etl import LoadError, attack, runbooks
+from kg.ontology import DESCRIBED_LABELS
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS_FILE = Path(__file__).resolve().parents[1] / "data" / "corpus" / "cards.jsonl"
@@ -52,16 +53,7 @@ LABEL_OF_TYPE = {
     "mitigation": "Mitigation",
     "runbook": "Runbook",
 }
-ENTITY_LABELS = (
-    "Host",
-    "Team",
-    "Agent",
-    "Rule",
-    "Technique",
-    "Tactic",
-    "Mitigation",
-    "Runbook",
-)
+ENTITY_LABELS = DESCRIBED_LABELS  # what a card may describe
 
 
 @dataclass(frozen=True)

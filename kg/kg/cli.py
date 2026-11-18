@@ -31,6 +31,7 @@ from wazuh_mcp.settings import LabOnlyError
 
 from kg import corpus
 from kg.client import ReadOnlyGraph
+from kg.embeddings import EmbeddingError
 from kg.etl import (
     LoadError,
     LoadReport,
@@ -363,6 +364,7 @@ def main(argv: list[str] | None = None) -> int:
         return READ_COMMANDS[args.command]()
     except (
         LoadError,
+        EmbeddingError,
         WazuhError,
         LabOnlyError,
         OSError,

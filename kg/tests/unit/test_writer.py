@@ -2,6 +2,8 @@
 
 import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import neo4j
@@ -218,3 +220,19 @@ def test_writer_is_imported_only_by_the_etl_cli() -> None:
         f.relative_to(REPO).as_posix() for f in (REPO / "kg/kg/etl").glob("*.py")
     }
     assert importers <= allowed, importers - allowed
+
+
+def test_retrieval_does_not_load_the_writer() -> None:
+    """The read path (kg.retrieval) loads neither kg.writer nor the ETL package."""
+    code = (
+        "import sys, kg.retrieval, kg.retrieval.llm; "
+        "print(sorted(m for m in sys.modules if m in ('kg.writer', 'kg.etl')))"
+    )
+    out = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        check=True,
+        cwd=REPO / "kg",
+    ).stdout
+    assert out.strip() == "[]"

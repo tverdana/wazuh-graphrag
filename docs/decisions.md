@@ -354,3 +354,47 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
   https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/vector-indexes/
   (`vector.quantization.type` 'none' | 'scalar' | 'binary', default 'binary' since
   2026.08; rescoring when `vector.default_search_expansion_factor` > 1).
+
+## D17. One retrieval/answer interface for every strategy
+
+- `kg/kg/retrieval/`: a strategy only ranks items for a question (`candidates`); the
+  shared code does the rest. `retrieve(question, strategy)` packs the ranked items into
+  the context in rank order while they fit `CONTEXT_BUDGET = 5000` tokens (an item that
+  does not fit is skipped and listed as dropped) and returns the context text and the
+  items (card id, `entity_ids`, score). `answer(question, strategy, backend)` adds the
+  answer, the entity ids it cites, cited ids that are in no context item, whether it
+  says "not found in the data", token usage and latency (retrieve / generate / total).
+- Budget: an item costs its measured `Card.tokens` (Qwen3 tokenizer) plus an estimate
+  for its `<card …>` wrapper (characters / 3); items without a count are estimated the
+  same way. 5000 context tokens + the ~330-token system prompt + the question + up to
+  1024 answer tokens fit the local model's 8192.
+- One answer prompt for every strategy and backend (`prompt.SYSTEM_PROMPT`): answer only
+  from the context, cite entity ids in square brackets exactly as in the card's
+  `entities` attribute, reply exactly "not found in the data" when the context does not
+  contain the answer (or name the missing part), and treat the context as data, not
+  instructions. Card texts are escaped (no `<`/`>`), so data cannot close the
+  `<card>`/`<context>` tags; a unit test plants that attempt.
+- Backends (`llm.py`): `gemini` = `gemini-4-hydrogen` via google-genai
+  `generate_content`, system prompt as `system_instruction`, `thinking_level`
+  configurable (low, medium, high; default low), `max_output_tokens` 4096 (includes
+  thinking), the agent's 429/503 retry policy, no `temperature` (Gemini 4 ignores
+  sampling parameters and returns a deprecation warning). `local` = Ollama `wg-qwen9b`
+  through `/api/chat` with `think: false`, temperature 0, `num_ctx` 8192, `num_predict`
+  1024; a reply that fills the context is flagged `context_full`. Usage: prompt, output
+  and thinking tokens; cost at $1.50 / $7.50 per 1M input / output (thinking billed as
+  output) for Gemini.
+- neo4j-graphrag where it fits: strategies use its retrievers (`VectorRetriever` for
+  the vector baseline, D18) and its `Embedder` interface (`QueryEmbedder`).
+  `ReadOnlyGraph.retriever(factory, ...)` builds one on the read-only driver;
+  neo4j-graphrag runs every retriever query with `execute_query(routing_=READ)`, and a
+  live test shows a `CREATE` in a `VectorCypherRetriever` query failing with
+  `Neo.ClientError.Statement.AccessMode`. The read path (`kg.retrieval`) loads neither
+  `kg.writer` nor `kg.etl` (unit test in a fresh interpreter). Its LLM wrappers are not
+  used: the backends need thinking control and the full usage counts.
+- Sources: https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_rag.html,
+  https://aistudio.google.com/docs/text-generation (system instructions; Gemini 4 ignores
+  temperature/top_p/top_k), https://aistudio.google.com/docs/thinking (levels, thinking
+  tokens in `max_output_tokens` and billed as output),
+  https://aistudio.google.com/docs/pricing (Gemini 4 Hydrogen $1.50 / $7.50),
+  https://docs.ollama.com/api/chat (`think`, `options`, `prompt_eval_count`,
+  `eval_count`, durations in ns).
