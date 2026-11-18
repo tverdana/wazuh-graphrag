@@ -3,12 +3,14 @@
 Schema of the Neo4j graph behind the GraphRAG assistant. The static layer (stage 1a)
 holds MITRE ATT&CK Enterprise, the Wazuh ruleset of the lab manager and the OKF
 runbooks. The runtime layer (stage 1b) holds the lab's state: teams, hosts, agents and
-alerts, loaded from the lab or from a committed snapshot.
+alerts, loaded from the lab or from a committed snapshot. The retrieval layer (stage
+2a) holds text cards generated from the other two, with their embeddings.
 
 - Constraints and indexes: [`kg/ontology/schema.cypher`](../kg/ontology/schema.cypher)
 - Integrity rules Community cannot enforce: [`kg/ontology/validate.cypher`](../kg/ontology/validate.cypher)
 - Security findings (coverage gaps): [`kg/ontology/findings.cypher`](../kg/ontology/findings.cypher)
 - Labels and relationship triples in code: [`kg/kg/ontology.py`](../kg/kg/ontology.py)
+- Text corpus (cards): [`kg/kg/corpus.py`](../kg/kg/corpus.py), [`kg/data/corpus/cards.jsonl`](../kg/data/corpus/cards.jsonl)
 
 ```mermaid
 flowchart LR
@@ -29,6 +31,20 @@ flowchart LR
 ```
 
 Dashed: runtime layer, replaced on every load (see [Runtime layer](#runtime-layer)).
+The retrieval layer links each Card to the nodes it describes
+(see [Retrieval layer](#retrieval-layer)):
+
+```mermaid
+flowchart LR
+  Card -->|DESCRIBES| Host
+  Card -->|DESCRIBES| Team
+  Card -->|DESCRIBES| Agent
+  Card -->|DESCRIBES| Rule
+  Card -->|DESCRIBES| Technique
+  Card -->|DESCRIBES| Tactic
+  Card -->|DESCRIBES| Mitigation
+  Card -->|DESCRIBES| Runbook
+```
 
 ## Labels
 
@@ -48,6 +64,7 @@ when it changes).
 | Agent *(runtime)* | Wazuh agent id, `002` | `name`, `status`, `os`, `version`, `last_keep_alive` | Wazuh server API `GET /agents` (read-only identity); agent 000, the manager, is skipped | `wazuh-api/agents` / manager version, e.g. `4.14.9` |
 | Team *(runtime)* | owner name, `Database team` | `contact` | asset inventory file | `inventory/asset_agent` / `updated` date |
 | Alert *(runtime)* | indexer document `_id` | `timestamp` (UTC, `…Z`), `level`, `agent_id`, `decoder`; allowlisted, validated: `srcip`, `srcport`, `dstip`, `dstport`, `srcuser`, `dstuser`, `url` (path only), `http_method`, `http_status`, `file_path`, `fim_event` | Wazuh indexer `wazuh-alerts-*` (read-only indexer identity) | `wazuh-indexer/wazuh-alerts` / manager version |
+| Card *(retrieval)* | `rule/5712`, `activity/lab-web-01/2026-10-25` | `type`, `text`, `entity_ids` (`Label:id` of the described nodes, subject first), `text_sha256`, `tokens`, `embedding` (1024 floats), `embedding_model` | `kg corpus` cards generated from the graph, embedded with Ollama `qwen3-embedding:0.6b` | `kg/corpus` / `sha256:` + first 12 hex of the corpus file's hash |
 
 Notes:
 
@@ -85,6 +102,14 @@ Notes:
 | `(Host)-[:OWNED_BY]->(Team)` *(runtime)* | owning team | inventory `owner` |
 | `(Alert)-[:RAISED_ON]->(Host)` *(runtime)* | host of the alert | alert `agent.name` (must be an inventory host) |
 | `(Alert)-[:TRIGGERED_BY]->(Rule)` *(runtime)* | rule that fired | alert `rule.id` (a string in the indexer, converted to the integer `Rule.id`; must be in the graph) |
+| `(Card)-[:DESCRIBES]->(Host)` *(retrieval)* | the card states facts about the host (its own card, a team card, an activity card) | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Team)` *(retrieval)* | … about the owning team | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Agent)` *(retrieval)* | … about the host's Wazuh agent | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Rule)` *(retrieval)* | … about a rule (its own card, a fired rule in an activity card, a parent or covered rule) | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Technique)` *(retrieval)* | … about an ATT&CK technique | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Tactic)` *(retrieval)* | … about a tactic | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Mitigation)` *(retrieval)* | … about a mitigation | the card's `entity_ids` |
+| `(Card)-[:DESCRIBES]->(Runbook)` *(retrieval)* | … about a runbook | the card's `entity_ids` |
 
 ## Integrity rules
 
@@ -103,6 +128,9 @@ rows (`uv run kg validate`, exit 1 on any violation):
 | `detects_target_is_active_technique` | every `DETECTS` target is an ATT&CK Technique that is not revoked or deprecated |
 | `rule_child_of_acyclic` | no `CHILD_OF` cycles |
 | `alert_has_one_rule_and_one_host` | every Alert has exactly one Rule and one Host |
+| `card_text_and_embedding` | every Card has a known `type`, non-empty `text` whose SHA-256 (`apoc.util.sha256`) is `text_sha256`, `tokens` ≥ 1, a 1024-d `embedding` and `embedding_model` |
+| `card_describes_its_entity_ids` | a Card's `DESCRIBES` edges are exactly its `entity_ids`, and the first one (the subject) has the label of the card type |
+| `cards_cover_the_corpus_scope` | when any Card exists: every Host, Team and Runbook, every Rule that fired, every Technique such a rule detects and every host-day with alerts has its card |
 
 ## Findings
 
@@ -122,6 +150,8 @@ cd kg
 uv run kg load runtime                     # from the lab (read-only identities), needs the Rule nodes
 uv run kg snapshot                         # loaded layer -> kg/data/snapshots/runtime-<date>.json
 uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json   # without the lab
+uv run kg snapshot rules                   # rule layer -> kg/data/snapshots/rules-4.14.9.json
+uv run kg load all --offline               # whole graph without the lab (both snapshots)
 ```
 
 - Three parts, written in order: inventory (Team, Host, `OWNED_BY`), agents (Agent,
@@ -144,6 +174,37 @@ MATCH (team:Team)<-[:OWNED_BY]-(h:Host)<-[:RAISED_ON]-(:Alert)-[:TRIGGERED_BY]->
       -[:DETECTS]->(:Technique)-[:IN_TACTIC]->(:Tactic {shortname: 'credential-access'})
 RETURN DISTINCT h.id AS host, team.id AS team
 // lab-jump-01 / Infrastructure team, lab-web-01 / Web Platform team
+```
+
+## Retrieval layer
+
+```bash
+cd kg
+uv run kg corpus           # graph -> kg/data/corpus/cards.jsonl (read-only; --check: is it current?)
+uv run kg load cards       # corpus -> Card nodes + DESCRIBES + embeddings (needs Ollama)
+```
+
+- The cards are the text corpus every text-based strategy uses
+  ([D15](decisions.md#d15-text-corpus-deterministic-cards-generated-from-the-graph)):
+  111 cards, 32 002 tokens for the benchmark state.
+- `kg load cards` generates the corpus from the graph it loads into (so the Cards always
+  match that graph), embeds each card text with Ollama `qwen3-embedding:0.6b` (1024-d,
+  documents without an instruction) and replaces the layer: Cards the corpus no longer
+  has are deleted. Embeddings are cached by SHA-256 of model and text in
+  `kg/data/cache/` (gitignored), so a repeated load embeds nothing. The load report says
+  whether the corpus equals the committed `cards.jsonl`.
+- Vector index `card_embedding` on `Card.embedding`: 1024 dimensions, cosine
+  (`schema.cypher`). Questions are embedded with the model card's query instruction
+  ([D16](decisions.md#d16-card-embeddings-and-the-vector-index)).
+- `kg load all` ends with the cards. `kg stats --fingerprint` leaves the embedding out
+  (floats can differ between machines) and keeps `text_sha256` and `tokens`.
+
+Example (the three cards closest to a card's own embedding):
+
+```cypher
+MATCH (c:Card {id: 'host/lab-db-01'})
+MATCH (n:Card) SEARCH n IN (VECTOR INDEX card_embedding FOR c.embedding LIMIT 3) SCORE AS s
+RETURN n.id, round(s, 3)
 ```
 
 ## Counts

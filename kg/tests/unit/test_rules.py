@@ -169,3 +169,90 @@ def test_fetch_rules_pages_through_the_ruleset() -> None:
     pages = [p for path, p in api.calls if path == "/rules"]
     assert [p["offset"] for p in pages] == [0, 2, 4]
     assert all(p["sort"] == "+id" and p["limit"] == rules.PAGE for p in pages)
+
+
+# --- snapshot (kg snapshot rules / kg load rules --offline) ---------------------
+
+
+class LoadedGraph:
+    """Answers the snapshot export queries from parsed rules, as loaded."""
+
+    def __init__(self, data, attack_version: str = "20.1") -> None:
+        self.data = data
+        self.attack_version = attack_version
+
+    def query(self, cypher: str, params=None) -> list[dict]:
+        if "RETURN DISTINCT head(labels(n))" in cypher:
+            return [
+                {
+                    "label": "Technique",
+                    "source": attack.SOURCE,
+                    "version": self.attack_version,
+                }
+            ]
+        if "-[r:" in cypher:
+            rtype = cypher.split("-[r:")[1].split("]")[0]
+            [rels] = [r for r in self.data.rels if r.type == rtype]
+            rows = sorted(rels.rows, key=lambda r: (r[0], r[1]))
+            return [{"a": a, "b": b, "p": p} for a, b, p in rows]
+        props = [
+            {
+                **row,
+                "source": rules.SOURCE,
+                "source_version": "4.14.9",
+                "content_hash": "x",
+            }
+            for row in self.data.nodes[0].rows
+        ]
+        return [{"p": {k: v for k, v in p.items() if v is not None}} for p in props]
+
+
+def test_snapshot_round_trip_keeps_rules_and_edges(data) -> None:
+    doc = rules.export_snapshot(LoadedGraph(data))
+    text = rules.snapshot.dumps(doc)
+    assert "created" not in doc  # the ruleset version names the file
+    assert "content_hash" not in text and '"source": "wazuh-api/rules"' in text
+    part = rules.snapshot_part(json.loads(text))
+    assert (part.source, part.source_version) == (rules.SOURCE, "4.14.9")
+    assert not part.data.replace  # static layer: never deletes nodes
+    rows = {row["id"]: row for row in part.data.nodes[0].rows}
+    assert rows[5763]["frequency"] == 8 and "if_group" not in rows[5763]
+    before = {r.type: sorted(r.rows) for r in data.rels}
+    after = {r.type: sorted(r.rows) for r in part.data.rels}
+    assert after == before
+    assert after["DETECTS"]  # mapped_from / mapping survive the round trip
+    assert any(p.get("mapping") == "revoked-by" for _, _, p in after["DETECTS"])
+
+
+def test_snapshot_is_checked(data) -> None:
+    doc = rules.export_snapshot(LoadedGraph(data))
+    with pytest.raises(LoadError, match="not a wazuh-kg-rules/1 snapshot"):
+        rules.snapshot_part({**doc, "format": "wazuh-kg-runtime/1"})
+    doc["parts"][0]["nodes"]["Rule"][0]["id"] = "5763"
+    with pytest.raises(LoadError, match="integer id/level"):
+        rules.snapshot_part(doc)
+
+
+def test_snapshot_needs_the_attack_version_it_was_exported_against(data) -> None:
+    doc = rules.export_snapshot(LoadedGraph(data))
+    rules.snapshot.check_static_layer(LoadedGraph(data), doc, Path("rules.json"))
+    with pytest.raises(LoadError, match="exported against"):
+        rules.snapshot.check_static_layer(
+            LoadedGraph(data, attack_version="19.0"), doc, Path("rules.json")
+        )
+
+
+def test_committed_snapshot_is_the_4_14_9_ruleset() -> None:
+    doc = json.loads(rules.OFFLINE_SNAPSHOT.read_text())
+    part = rules.snapshot_part(doc)
+    assert doc["static_layer"] == {
+        "Technique": f"{attack.SOURCE} {attack.ATTACK_VERSION}"
+    }
+    assert part.source_version == "4.14.9"
+    [node_set] = part.data.nodes
+    assert len(node_set.rows) > 4000
+    allowed = {
+        "id", "level", "description", "groups", "mitre_ids", "status", "filename",
+        "relative_dirname", "if_group", "if_matched_group", "frequency", "timeframe",
+    }  # fmt: skip
+    assert set().union(*node_set.rows) <= allowed  # structured fields only

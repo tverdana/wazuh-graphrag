@@ -12,14 +12,21 @@ driver private, because session.execute_write would override the read mode.
 The Neo4j driver manual says read mode is not an access-control guarantee; it
 is the strongest guard Community offers (see docs/decisions.md). Writers (graph
 ingestion) use their own driver.
+
+retriever() builds a neo4j-graphrag retriever on the same driver: neo4j-graphrag
+runs every retriever query with driver.execute_query(..., routing_=READ), a READ
+transaction, so the guarantee holds (a live test runs a write through one and gets
+AccessMode). The retriever object holds the driver; callers use only its search.
 """
 
-from collections.abc import Mapping
-from typing import Any
+from collections.abc import Callable, Mapping
+from typing import Any, TypeVar
 
 import neo4j
 
 from kg.settings import Neo4jSettings, load_settings
+
+R = TypeVar("R")
 
 
 class ReadOnlyGraph:
@@ -43,6 +50,10 @@ class ReadOnlyGraph:
             database=self._database, default_access_mode=neo4j.READ_ACCESS
         ) as session:
             return session.execute_read(_fetch, cypher, dict(params or {}))
+
+    def retriever(self, factory: Callable[..., R], **kwargs: Any) -> R:
+        """A neo4j-graphrag retriever (VectorRetriever, ...) on this graph."""
+        return factory(self._driver, neo4j_database=self._database, **kwargs)
 
     def close(self) -> None:
         self._driver.close()

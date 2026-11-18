@@ -1,0 +1,189 @@
+{
+  "run": {
+    "questions_file": "smoke.jsonl",
+    "strategy": "vector",
+    "backend": "local",
+    "model": "wg-qwen9b",
+    "thinking": null,
+    "context_budget": 5000,
+    "ids": [
+      "sh-1",
+      "mh-1",
+      "un-2"
+    ]
+  },
+  "summary": {
+    "questions": 3,
+    "correct": 2,
+    "correct_by_type": {
+      "single-hop": "1/1",
+      "multi-hop": "0/1",
+      "unanswerable": "1/1"
+    },
+    "mean_recall_at_k": 0.875,
+    "tokens": 10676,
+    "cost_usd": 0.0,
+    "mean_latency_s": 4.13
+  },
+  "results": [
+    {
+      "id": "sh-1",
+      "type": "single-hop",
+      "question": "Which team owns the host lab-db-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 10,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "The Database team owns the host lab-db-01 [Team:Database team; Host:lab-db-01].",
+      "not_found": false,
+      "cited_ids": [
+        "Team:Database team",
+        "Host:lab-db-01"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "team/Database team",
+        "host/lab-db-01",
+        "team/Web Platform team",
+        "team/Infrastructure team",
+        "team/Facilities",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-db-01/2026-10-26",
+        "host/lab-web-01",
+        "host/lab-backup-01"
+      ],
+      "gold_answer": [
+        "Database team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-db-01",
+        "Team:Database team"
+      ],
+      "context_tokens": 1201,
+      "tokens": {
+        "prompt": 1583,
+        "output": 26,
+        "thinking": 0,
+        "total": 1609
+      },
+      "cost_usd": 0.0,
+      "latency_s": {
+        "retrieve_s": 0.116,
+        "generate_s": 7.145,
+        "total_s": 7.266
+      },
+      "finish_reason": "stop",
+      "model": "wg-qwen9b"
+    },
+    {
+      "id": "mh-1",
+      "type": "multi-hop",
+      "question": "Which teams own the hosts that raised alerts for techniques of the Credential Access tactic?",
+      "correct": false,
+      "missing_values": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "k": 10,
+      "recall_at_k": 0.75,
+      "gold_entities_missed": [
+        "Host:lab-jump-01",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "tactic/TA0006",
+        "tactic/TA0001",
+        "technique/T1078",
+        "tactic/TA0043",
+        "tactic/TA0004",
+        "technique/T1110",
+        "rule/510",
+        "tactic/TA0008",
+        "rule/501",
+        "activity/lab-web-01/2026-11-17"
+      ],
+      "gold_answer": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:40112",
+        "Rule:5710",
+        "Rule:5712",
+        "Rule:5760",
+        "Rule:5763",
+        "Tactic:TA0006",
+        "Team:Infrastructure team",
+        "Team:Web Platform team",
+        "Technique:T1110",
+        "Technique:T1110.001"
+      ],
+      "context_tokens": 2986,
+      "tokens": {
+        "prompt": 3562,
+        "output": 6,
+        "thinking": 0,
+        "total": 3568
+      },
+      "cost_usd": 0.0,
+      "latency_s": {
+        "retrieve_s": 1.078,
+        "generate_s": 1.612,
+        "total_s": 2.697
+      },
+      "finish_reason": "stop",
+      "model": "wg-qwen9b"
+    },
+    {
+      "id": "un-2",
+      "type": "unanswerable",
+      "question": "Which source IP addresses attacked lab-backup-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 9,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "host/lab-backup-01",
+        "team/Infrastructure team",
+        "runbook/runbooks/ssh-bruteforce",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-18",
+        "activity/lab-jump-01/2026-11-18",
+        "activity/lab-web-01/2026-10-25",
+        "host/lab-jump-01",
+        "team/Facilities"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4749,
+      "tokens": {
+        "prompt": 5493,
+        "output": 6,
+        "thinking": 0,
+        "total": 5499
+      },
+      "cost_usd": 0.0,
+      "latency_s": {
+        "retrieve_s": 0.024,
+        "generate_s": 2.396,
+        "total_s": 2.426
+      },
+      "finish_reason": "stop",
+      "model": "wg-qwen9b"
+    }
+  ]
+}

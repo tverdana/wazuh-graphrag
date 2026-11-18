@@ -73,8 +73,23 @@ def test_query_uses_read_session_and_read_transaction() -> None:
 
 
 def test_no_write_api() -> None:
+    # retriever(): neo4j-graphrag retrievers query in READ transactions only
+    # (tests/integration/test_live_retrieval.py writes through one: AccessMode)
     public = {name for name in dir(ReadOnlyGraph) if not name.startswith("_")}
-    assert public == {"connect", "query", "close"}
+    assert public == {"connect", "query", "retriever", "close"}
+
+
+def test_retriever_gets_the_driver_and_database() -> None:
+    driver = object()
+    graph = ReadOnlyGraph(driver, "kgdb")  # type: ignore[arg-type]
+
+    def factory(drv, **kwargs):
+        return drv, kwargs
+
+    assert graph.retriever(factory, index_name="card_embedding") == (
+        driver,
+        {"neo4j_database": "kgdb", "index_name": "card_embedding"},
+    )
 
 
 def test_settings_env_overrides_file(tmp_path) -> None:

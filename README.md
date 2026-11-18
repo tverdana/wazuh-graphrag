@@ -181,12 +181,14 @@ The ETL CLI is the only writer (`kg.writer.GraphWriter`); loads are idempotent.
 ```bash
 cd kg
 uv run kg load all        # attack -> rules -> runbooks -> runtime (needs Neo4j + the lab)
-uv run kg load attack     # or one source: attack | rules | runbooks | runtime
-uv run kg snapshot        # runtime layer -> kg/data/snapshots/runtime-<date>.json
+uv run kg load all --offline  # same without the lab: rules + runtime from the snapshots
+uv run kg load attack     # or one source: attack | rules | runbooks | runtime | cards
+uv run kg snapshot        # rule + runtime layer -> kg/data/snapshots/{rules-4.14.9,runtime-<date>}.json
 uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json  # no lab needed
 uv run kg stats           # nodes per label with source/version, relationships per type
-uv run kg validate        # 8 integrity rules, exit 1 on any violation
+uv run kg validate        # 11 integrity rules, exit 1 on any violation
 uv run kg findings        # security findings (coverage gaps), exit 0
+uv run kg corpus          # text corpus (cards) -> kg/data/corpus/cards.jsonl
 ```
 
 - ATT&CK: the STIX bundle is downloaded once into `kg/data/raw/` (gitignored) and
@@ -197,6 +199,39 @@ uv run kg findings        # security findings (coverage gaps), exit 0
 - Each load prints created / updated / deleted / stale per label and relationship, the
   Neo4j counters (all 0 on a repeated load), skipped objects, revoked ATT&CK ids
   remapped to their replacement, and unresolved ids.
+
+## Teammate setup (no lab)
+
+The whole graph builds without the Wazuh lab: ATT&CK is downloaded (pinned, SHA-256
+checked), the Wazuh 4.14.9 rule layer and the lab's runtime layer come from the
+committed snapshots in `kg/data/snapshots/`, the runbooks from `knowledge/`. Needs
+Docker, [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
+
+```bash
+git clone https://github.com/tverdana/wazuh-assistant.git && cd wazuh-assistant
+kg/kg.sh up                         # Neo4j on 127.0.0.1:7687; first run writes kg/.env
+ollama pull qwen3-embedding:0.6b    # embedding model of the retrieval layer
+cd kg && uv run kg load all --offline
+uv run kg stats                     # 7262 nodes, 17198 relationships (111 cards)
+```
+
+`kg load all --offline` ends by embedding the 111 text cards with Ollama (a few seconds;
+cached in `kg/data/cache/`). `uv run kg validate` must report `0 of 11 rules violated`
+and `uv run kg findings` 11
+findings (lab-backup-01 without an agent, lab-db-01 disconnected, 9 detected
+techniques without a runbook). `uv run kg stats --fingerprint` prints a hash per label
+and relationship type; two graphs with the same fingerprints hold the same data.
+
+Ask the graph (vector RAG baseline; read-only, one LLM call):
+
+```bash
+uv run kg ask "Which team owns lab-db-01?"                    # Gemini (GEMINI_API_KEY in .env)
+uv run kg ask "Which team owns lab-db-01?" --backend local    # Ollama wg-qwen9b (models/create.sh)
+```
+
+It prints the answer with the entity ids it cites, the retrieved cards, tokens and
+latency. Benchmark questions, gold answers from Cypher and the scored smoke run of the
+vector baseline (Gemini 5/10) are in [eval/](eval/README.md).
 
 ## Test sentences (playground, one session)
 
@@ -289,7 +324,7 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
 | agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
-| kg | `cd kg && uv run pytest` | 54 (+25 live against Neo4j and the lab, skipped when either is down) |
+| kg | `cd kg && uv run pytest tests/unit` | 181 (+59 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 

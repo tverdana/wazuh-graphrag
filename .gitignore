@@ -13,6 +13,8 @@ lab/.scenarios-last-run.json
 
 # Knowledge graph: downloaded source files (pinned in kg/data/sources.lock)
 kg/data/raw/
+# Knowledge graph: embedding cache (kg/kg/embeddings.py)
+kg/data/cache/
 
 # Python
 __pycache__/

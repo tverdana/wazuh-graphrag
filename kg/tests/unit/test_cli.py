@@ -32,7 +32,7 @@ def test_validate_passes_on_zero_rows(monkeypatch, capsys) -> None:
     assert cli.main(["validate"]) == 0
     out = capsys.readouterr().out
     assert "OK   technique_has_tactic: 0 violations" in out
-    assert "0 of 8 rules violated" in out
+    assert "0 of 11 rules violated" in out
 
 
 def test_validate_fails_and_shows_rows(monkeypatch, capsys) -> None:
@@ -41,7 +41,7 @@ def test_validate_fails_and_shows_rows(monkeypatch, capsys) -> None:
     out = capsys.readouterr().out
     assert "FAIL rule_child_of_acyclic: 1 violations" in out
     assert '{"rule": 91821}' in out
-    assert "1 of 8 rules violated" in out
+    assert "1 of 11 rules violated" in out
 
 
 def test_findings_are_shown_and_exit_zero(monkeypatch, capsys) -> None:
@@ -72,10 +72,70 @@ def test_load_choices_in_dependency_order() -> None:
         cli.main(["load", "alerts"])
 
 
-def test_from_snapshot_only_with_runtime(capsys) -> None:
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        (["load", "attack", "--from-snapshot", "x.json"], "load rules|runtime`"),
+        (["load", "all", "--from-snapshot", "x.json"], "load rules|runtime`"),
+        (["load", "runbooks", "--offline"], "load rules|runtime|all`"),
+        (["load", "rules", "--offline", "--from-snapshot", "x"], "exclude each other"),
+        (["snapshot", "--out", "x.json"], "needs `snapshot rules`"),
+    ],
+)
+def test_snapshot_options_are_checked(argv, error, capsys) -> None:
     with pytest.raises(SystemExit):
-        cli.main(["load", "rules", "--from-snapshot", "x.json"])
-    assert "only applies to `load runtime`" in capsys.readouterr().err
+        cli.main(argv)
+    assert error in capsys.readouterr().err
+
+
+class OfflineWriter:
+    """Records which snapshot each loader got; the static layer is loaded."""
+
+    def __init__(self) -> None:
+        self.loaded: list[tuple[str, object]] = []
+
+    def apply_schema(self, statements):
+        return {"constraints_added": 0, "indexes_added": 0}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+def test_offline_loads_the_committed_snapshots(monkeypatch) -> None:
+    writer = OfflineWriter()
+    monkeypatch.setattr(cli.GraphWriter, "connect", lambda: writer)
+    monkeypatch.setattr(cli, "print_report", lambda report: None)
+
+    def record(name):
+        def load(w, path=None):
+            writer.loaded.append((name, path))
+            return [] if name == "runtime" else FakeReport()
+
+        return load
+
+    for name in ("attack", "runbooks"):
+        monkeypatch.setitem(cli.LOADERS, name, record(name))
+    monkeypatch.setattr(cli.rules, "load", record("rules"))
+    monkeypatch.setattr(cli.runtime, "load", record("runtime"))
+    monkeypatch.setattr(cli.cards, "load", record("cards"))
+    assert cli.main(["load", "all", "--offline"]) == 0
+    assert writer.loaded == [
+        ("attack", None),
+        ("rules", cli.rules.OFFLINE_SNAPSHOT),
+        ("runbooks", None),
+        ("runtime", cli.runtime.BENCHMARK_SNAPSHOT),
+        ("cards", None),
+    ]
+    assert cli.rules.OFFLINE_SNAPSHOT.is_file()
+    assert cli.runtime.BENCHMARK_SNAPSHOT.is_file()
+
+
+class FakeReport:
+    def counters(self):
+        return {}
 
 
 def test_missing_snapshot_file_is_a_clear_error(monkeypatch, tmp_path, capsys) -> None:
@@ -96,3 +156,71 @@ def test_missing_snapshot_file_is_a_clear_error(monkeypatch, tmp_path, capsys) -
     missing = tmp_path / "nope.json"
     assert cli.main(["load", "runtime", "--from-snapshot", str(missing)]) == 1
     assert "nope.json" in capsys.readouterr().err
+
+
+class PropsGraph:
+    """Answers the fingerprint queries with one Host node."""
+
+    def __init__(self, host: dict) -> None:
+        self.host = host
+
+    def query(self, cypher: str, params=None) -> list[dict]:
+        return [{"p": self.host}] if "(n:Host)" in cypher else []
+
+
+def test_fingerprint_covers_properties_but_not_content_hash() -> None:
+    host = {"id": "lab-db-01", "criticality": "high", "content_hash": "a"}
+    same = cli.fingerprints(PropsGraph({**host, "content_hash": "b"}))
+    assert cli.fingerprints(PropsGraph(host)) == same
+    changed = cli.fingerprints(PropsGraph({**host, "criticality": "low"}))
+    assert changed["Host"] != same["Host"] and changed["Rule"] == same["Rule"]
+
+
+def test_ask_prints_answer_ids_tokens_and_latency(monkeypatch, capsys) -> None:
+    from kg import retrieval
+    from kg.retrieval import llm
+
+    item = retrieval.Item("host/lab-db-01", "host", ["Host:lab-db-01"], 0.83, "x", 40)
+    run = retrieval.Retrieval("q", "vector", "<context/>", [item], [], 60, 0.02)
+    answer = retrieval.Answer(
+        question="Who owns lab-db-01?",
+        strategy="vector",
+        backend="gemini",
+        model="gemini-4-hydrogen",
+        text="Database team [Team:Database team] [Host:lab-db-01]",
+        cited_ids=["Team:Database team", "Host:lab-db-01"],
+        cited_outside_context=["Team:Database team"],
+        not_found=False,
+        retrieval=run,
+        usage=llm.Usage(prompt_tokens=1500, output_tokens=20, thinking_tokens=100),
+        finish_reason="stop",
+        latency={"retrieve_s": 0.02, "generate_s": 1.5, "total_s": 1.52},
+    )
+    seen = {}
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(
+        cli.retrieval, "make_strategy", lambda name, graph, **o: seen.update(o) or name
+    )
+    monkeypatch.setattr(cli.retrieval, "answer", lambda *a: answer)
+    assert cli.main(["ask", "Who owns lab-db-01?", "--top-k", "5"]) == 0
+    out = capsys.readouterr().out
+    assert seen == {"top_k": 5}
+    assert "  Database team [Team:Database team] [Host:lab-db-01]" in out
+    assert "cited ids:      Team:Database team, Host:lab-db-01" in out
+    assert "! not in the context: Team:Database team" in out
+    assert "retrieved ids:  host/lab-db-01 0.830" in out
+    assert "prompt 1500, output 20, thinking 100, total 1620 (~$0.0032)" in out
+    assert "generate 1.50 s" in out and "thinking low" in out
+
+
+def test_ask_backend_error_is_clear(monkeypatch, capsys) -> None:
+    from kg.retrieval import llm
+
+    def fail(*args):
+        raise llm.AnswerError("GEMINI_API_KEY is not set")
+
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(cli.retrieval, "make_strategy", lambda *a, **o: None)
+    monkeypatch.setattr(cli.retrieval, "answer", fail)
+    assert cli.main(["ask", "x"]) == 1
+    assert "kg: error: GEMINI_API_KEY is not set" in capsys.readouterr().err

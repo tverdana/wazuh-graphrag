@@ -1,18 +1,30 @@
 """Command line of the knowledge graph ETL.
 
     uv run kg load attack|rules|runbooks       static layer (idempotent; schema first)
-    uv run kg load runtime [--from-snapshot F] runtime layer from the lab, or from a snapshot
-    uv run kg load all                         attack -> rules -> runbooks -> runtime
-    uv run kg snapshot [--out FILE]            runtime layer -> kg/data/snapshots/*.json
-    uv run kg stats                            nodes and relationships with their sources
+    uv run kg load runtime                     runtime layer from the lab
+    uv run kg load rules|runtime --from-snapshot F   ... from a `kg snapshot` file
+    uv run kg load cards                       retrieval layer: corpus + embeddings (Ollama)
+    uv run kg load all                         attack -> rules -> runbooks -> runtime -> cards
+    uv run kg load all --offline               same without the lab: rules and runtime
+                                               from the committed snapshots
+    uv run kg snapshot [rules|runtime]         rule / runtime layer -> kg/data/snapshots/
+    uv run kg stats [--fingerprint]            nodes and relationships with their sources
     uv run kg validate                         integrity rules; exit 1 on any violation
     uv run kg findings                         security findings (coverage gaps); exit 0
+    uv run kg corpus [--check]                 text corpus -> kg/data/corpus/cards.jsonl
+    uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local]
+                                               answer from the graph (read-only, LLM call)
+    uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
+    uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
+                                               answer and score a question set
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate` and `findings` read through kg.client.ReadOnlyGraph.
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
+kg.client.ReadOnlyGraph.
 """
 
 import argparse
+import hashlib
 import json
 import logging
 import sys
@@ -23,9 +35,21 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
+from kg import corpus, evaluation, retrieval
 from kg.client import ReadOnlyGraph
-from kg.etl import LoadError, LoadReport, attack, rules, runbooks, runtime
-from kg.ontology import FINDINGS_FILE, LABELS, named_queries, statements
+from kg.embeddings import EmbeddingError
+from kg.etl import (
+    LoadError,
+    LoadReport,
+    attack,
+    cards,
+    rules,
+    runbooks,
+    runtime,
+    snapshot,
+)
+from kg.ontology import FINDINGS_FILE, LABELS, RELATIONSHIPS, named_queries, statements
+from kg.retrieval import llm
 from kg.writer import COUNTERS, GraphWriter
 
 # Static layer in dependency order: rules need techniques, runbooks need rules
@@ -52,6 +76,8 @@ def print_report(report: LoadReport) -> None:
         if c.missing_endpoint:
             print(f"    ! {c.missing_endpoint} not created: start or end node missing")
     print("  neo4j:", format_counters(report.counters()))
+    for note in report.notes:
+        print(f"  {note}")
     data = report.data
     if data.skipped:
         print("  skipped:")
@@ -74,7 +100,9 @@ def print_report(report: LoadReport) -> None:
             print(f"    {ref:22} {why:28} referenced by {shown}")
 
 
-def cmd_load(what: str, snapshot: Path | None = None) -> int:
+def cmd_load(
+    what: str, from_snapshot: Path | None = None, offline: bool = False
+) -> int:
     total: Counter = Counter()
     with GraphWriter.connect() as writer:
         schema = writer.apply_schema(statements())
@@ -82,39 +110,103 @@ def cmd_load(what: str, snapshot: Path | None = None) -> int:
             f"schema: {schema['constraints_added']} constraints, "
             f"{schema['indexes_added']} indexes added"
         )
-        for name in [*LOADERS, "runtime"] if what == "all" else [what]:
-            if name == "runtime":
-                reports = runtime.load(writer, snapshot)
+        for name in [*LOADERS, "runtime", "cards"] if what == "all" else [what]:
+            if name == "cards":
+                reports = [cards.load(writer)]
+            elif name == "runtime":
+                path = from_snapshot or (
+                    runtime.BENCHMARK_SNAPSHOT if offline else None
+                )
+                reports = runtime.load(writer, path)
+            elif name == "rules":
+                path = from_snapshot or (rules.OFFLINE_SNAPSHOT if offline else None)
+                reports = [rules.load(writer, path)]
             else:
                 reports = [LOADERS[name](writer)]
             for report in reports:
                 print_report(report)
                 total.update(report.counters())
+        stale_cards = what == "runtime" and writer.ids("Card")
     if what in ("all", "runtime"):
         print("\n== total neo4j:", format_counters(total))
+    if stale_cards:
+        print(
+            "\nnote: the Card layer was generated from the previous runtime state; "
+            "run `uv run kg load cards`"
+        )
     return 0
 
 
-def cmd_snapshot(out: Path | None = None) -> int:
+def cmd_snapshot(what: str = "all", out: Path | None = None) -> int:
     with ReadOnlyGraph.connect() as graph:
-        snapshot = runtime.export_snapshot(graph)
-    if not any(part["nodes"].get("Host") for part in snapshot["parts"]):
-        raise LoadError("no runtime layer in the graph; run `uv run kg load runtime`")
-    out = out or runtime.SNAPSHOT_DIR / f"runtime-{snapshot['created'][:10]}.json"
+        if what in ("all", "rules"):
+            doc = rules.export_snapshot(graph)
+            [part] = doc["parts"]
+            if not part["nodes"]["Rule"]:
+                raise LoadError("no rules in the graph; run `uv run kg load rules`")
+            write_snapshot(
+                doc,
+                out or snapshot.SNAPSHOT_DIR / f"rules-{part['source_version']}.json",
+            )
+        if what in ("all", "runtime"):
+            doc = runtime.export_snapshot(graph)
+            if not any(part["nodes"].get("Host") for part in doc["parts"]):
+                raise LoadError(
+                    "no runtime layer in the graph; run `uv run kg load runtime`"
+                )
+            write_snapshot(
+                doc,
+                out or snapshot.SNAPSHOT_DIR / f"runtime-{doc['created'][:10]}.json",
+            )
+    return 0
+
+
+def write_snapshot(doc: dict, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(runtime.dumps(snapshot))
-    print(f"wrote {out} (static layer: {snapshot['static_layer']})")
-    for part in snapshot["parts"]:
+    out.write_text(snapshot.dumps(doc))
+    print(f"wrote {out} (static layer: {doc['static_layer']})")
+    for part in doc["parts"]:
         sizes = [f"{label} {len(rows)}" for label, rows in part["nodes"].items()]
         sizes += [f"{rel['type']} {len(rel['rows'])}" for rel in part["rels"]]
         print(
             f"  {part['name']:10} {part['source']} {part['source_version']}: "
             + ", ".join(sizes)
         )
-    return 0
 
 
-def cmd_stats() -> int:
+# Left out of fingerprints: content_hash is derived from the other properties;
+# embedding floats can differ between machines (text_sha256 and tokens stay)
+FINGERPRINT_SKIP = ("content_hash", "embedding")
+
+
+def fingerprints(graph) -> dict[str, str]:
+    """SHA-256 (first 12 hex) per label and relationship triple over ids and
+    properties: two graphs with the same fingerprints hold the same data."""
+    out = {}
+    for label in LABELS:
+        rows = graph.query(f"MATCH (n:{label}) RETURN properties(n) AS p ORDER BY n.id")
+        out[label] = _digest(
+            {k: v for k, v in r["p"].items() if k not in FINGERPRINT_SKIP} for r in rows
+        )
+    for start, rtype, end in RELATIONSHIPS:
+        rows = graph.query(
+            f"MATCH (a:{start})-[r:{rtype}]->(b:{end}) "
+            "RETURN a.id AS a, b.id AS b, properties(r) AS p ORDER BY a, b"
+        )
+        out[f"({start})-[:{rtype}]->({end})"] = _digest(
+            [r["a"], r["b"], r["p"]] for r in rows
+        )
+    return out
+
+
+def _digest(items) -> str:
+    digest = hashlib.sha256()
+    for item in items:
+        digest.update(json.dumps(item, sort_keys=True, default=str).encode() + b"\n")
+    return digest.hexdigest()[:12]
+
+
+def cmd_stats(fingerprint: bool = False) -> int:
     with ReadOnlyGraph.connect() as graph:
         nodes = graph.query(
             "MATCH (n) UNWIND labels(n) AS label "
@@ -126,6 +218,7 @@ def cmd_stats() -> int:
             "RETURN head(labels(a)) AS start, type(r) AS type, head(labels(b)) AS end, "
             "count(*) AS n"
         )
+        prints = fingerprints(graph) if fingerprint else {}
     order = {label: i for i, label in enumerate(LABELS)}
     print(f"{'label':14} {'nodes':>7}  source")
     for row in sorted(
@@ -140,6 +233,10 @@ def cmd_stats() -> int:
         what = f"({row['start']})-[:{row['type']}]->({row['end']})"
         print(f"{what:48} {row['n']:7}")
     print(f"{'total':48} {sum(r['n'] for r in rels):7}")
+    if fingerprint:
+        print(f"\n{'fingerprint':48} {'sha256':>12}")
+        for what, digest in prints.items():
+            print(f"{what:48} {digest}")
     return 0
 
 
@@ -174,7 +271,215 @@ def cmd_findings() -> int:
     return 0
 
 
-READ_COMMANDS = {"stats": cmd_stats, "validate": cmd_validate, "findings": cmd_findings}
+def cmd_corpus(check: bool = False) -> int:
+    with ReadOnlyGraph.connect() as graph:
+        cards = corpus.generate(graph)
+    text = corpus.dumps(cards)
+    by_type: dict[str, list] = {}
+    for card in cards:
+        by_type.setdefault(card.type, []).append(card)
+    print(f"{'type':12} {'cards':>6} {'chars':>8} {'entity ids':>11}")
+    for kind, group in by_type.items():
+        chars = sum(len(c.text) for c in group)
+        ids = sum(len(c.entity_ids) for c in group)
+        print(f"{kind:12} {len(group):6} {chars:8} {ids:11}")
+    chars = sum(len(c.text) for c in cards)
+    print(f"{'total':12} {len(cards):6} {chars:8}  version {corpus.version(text)}")
+    path = corpus.CORPUS_FILE
+    if check:
+        current = path.read_text(encoding="utf-8") if path.is_file() else ""
+        if current != text:
+            print(f"\n{path} differs from the graph's corpus; run `uv run kg corpus`")
+            return 1
+        print(f"\n{path} is up to date")
+        return 0
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    print(f"\nwrote {path}")
+    return 0
+
+
+def cmd_ask(
+    question: str,
+    strategy: str = "vector",
+    backend: str = "gemini",
+    thinking: str = llm.DEFAULT_THINKING,
+    top_k: int | None = None,
+) -> int:
+    options = {} if top_k is None else {"top_k": top_k}
+    with ReadOnlyGraph.connect() as graph:
+        result = retrieval.answer(
+            question,
+            retrieval.make_strategy(strategy, graph, **options),
+            backend,
+            thinking,
+        )
+    run = result.retrieval
+    model = result.model + (f", thinking {thinking}" if backend == "gemini" else "")
+    print(f"question:  {question}")
+    print(f"strategy:  {strategy}    backend: {backend} ({model})")
+    print("\nanswer:")
+    for line in result.text.strip().splitlines() or [""]:
+        print(f"  {line}")
+    print(f"\n{'cited ids:':15} {', '.join(result.cited_ids) or '-'}")
+    if result.cited_outside_context:
+        print(
+            f"{'':15} ! not in the context: {', '.join(result.cited_outside_context)}"
+        )
+    retrieved = ", ".join(f"{i.id} {i.score:.3f}" for i in run.items)
+    print(f"{'retrieved ids:':15} {retrieved or '-'}")
+    if run.dropped:
+        print(f"{'':15} over the budget: {', '.join(i.id for i in run.dropped)}")
+    print(
+        f"{'context:':15} {len(run.items)} cards, ~{run.context_tokens} tokens "
+        f"(budget {retrieval.CONTEXT_BUDGET})"
+    )
+    u = result.usage
+    cost = f" (~${u.cost_usd(backend):.4f})" if backend == "gemini" else ""
+    print(
+        f"{'tokens:':15} prompt {u.prompt_tokens}, output {u.output_tokens}, "
+        f"thinking {u.thinking_tokens}, total {u.total_tokens}{cost}"
+    )
+    lat = result.latency
+    print(
+        f"{'latency:':15} retrieve {lat['retrieve_s']:.2f} s, generate "
+        f"{lat['generate_s']:.2f} s, total {lat['total_s']:.2f} s"
+    )
+    if result.finish_reason not in (None, "stop"):
+        print(f"{'':15} ! finish reason: {result.finish_reason}")
+    return 0
+
+
+def cmd_gold(path: Path, check: bool = False) -> int:
+    questions = evaluation.load_questions(path)
+    with ReadOnlyGraph.connect() as graph:
+        filled = evaluation.fill_gold(graph, questions)
+    for q in filled:
+        shown = json.dumps(q["gold_answer"], ensure_ascii=False)
+        shown = shown if len(shown) <= 70 else shown[:67] + "..."
+        print(f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}")
+    text = evaluation.dumps_questions(filled)
+    if check:
+        if path.read_text(encoding="utf-8") != text:
+            print(f"\n{path} has stale gold answers; run `uv run kg gold {path}`")
+            return 1
+        print(f"\n{path}: gold answers are current")
+        return 0
+    path.write_text(text, encoding="utf-8")
+    print(f"\nwrote {path}")
+    return 0
+
+
+# Upper bound for the dry-run cost estimate: answer + thinking tokens per question
+ESTIMATE_OUTPUT_TOKENS = 1000
+
+
+def cmd_eval(
+    path: Path,
+    strategy: str = "vector",
+    backend: str = "gemini",
+    thinking: str = llm.DEFAULT_THINKING,
+    ids: list[str] | None = None,
+    out: Path | None = None,
+    dry_run: bool = False,
+) -> int:
+    questions = evaluation.load_questions(path)
+    if ids:
+        unknown = set(ids) - {q["id"] for q in questions}
+        if unknown:
+            raise evaluation.QuestionError(f"unknown question ids {sorted(unknown)}")
+        questions = [q for q in questions if q["id"] in ids]
+    stale = [
+        q["id"]
+        for q in questions
+        if q["type"] != "unanswerable" and not q["gold_answer"]
+    ]
+    if stale:
+        raise evaluation.QuestionError(f"no gold answers for {stale}; run `kg gold`")
+    rows = []
+    with ReadOnlyGraph.connect() as graph:
+        strat = retrieval.make_strategy(strategy, graph)
+        if dry_run:
+            return _estimate(questions, strat, backend)
+        for q in questions:
+            result = retrieval.answer(q["question"], strat, backend, thinking)
+            row = evaluation.result_row(q, result)
+            rows.append(row)
+            print(
+                f"{row['id']:6} {'ok ' if row['correct'] else 'NO '} "
+                f"recall {_fmt_recall(row['recall_at_k'])}  "
+                f"{row['tokens']['total']:5} tok  {row['latency_s']['total_s']:5.1f} s"
+            )
+    summary = evaluation.summary(rows)
+    _print_table(rows, summary, backend)
+    out = out or evaluation.RESULTS_DIR / f"{path.stem}-{strategy}-{backend}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run = {
+        "questions_file": path.name,
+        "strategy": strategy,
+        "backend": backend,
+        "model": rows[0]["model"] if rows else None,
+        "thinking": thinking if backend == "gemini" else None,
+        "context_budget": retrieval.CONTEXT_BUDGET,
+        "ids": [q["id"] for q in questions],
+    }
+    doc = {"run": run, "summary": summary, "results": rows}
+    out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    print(f"\nwrote {out}")
+    return 0
+
+
+def _fmt_recall(value) -> str:
+    return "  - " if value is None else f"{value:.2f}"
+
+
+def _estimate(questions: list[dict], strat, backend: str) -> int:
+    from kg.retrieval import prompt
+
+    system = retrieval.estimate_tokens(prompt.SYSTEM_PROMPT)
+    total_in = 0
+    for q in questions:
+        run = retrieval.retrieve(q["question"], strat)
+        tokens = run.context_tokens + system + retrieval.estimate_tokens(q["question"])
+        total_in += tokens
+        print(
+            f"{q['id']:6} {len(run.items):2} items  context ~{run.context_tokens:5}  prompt ~{tokens:5}"
+        )
+    total_out = ESTIMATE_OUTPUT_TOKENS * len(questions)
+    usage = llm.Usage(prompt_tokens=total_in, output_tokens=total_out)
+    print(
+        f"\n{len(questions)} questions: ~{total_in} prompt tokens, at most ~{total_out} "
+        f"answer + thinking tokens"
+        + (
+            f": ~${usage.cost_usd('gemini'):.3f} on Gemini"
+            if backend == "gemini"
+            else ""
+        )
+    )
+    return 0
+
+
+def _print_table(rows: list[dict], summary: dict, backend: str) -> None:
+    print(
+        f"\n{'id':6} {'type':13} {'correct':7} {'recall@k':>8} {'prompt':>6} "
+        f"{'output':>6} {'think':>5} {'latency':>8}"
+    )
+    for r in rows:
+        t = r["tokens"]
+        print(
+            f"{r['id']:6} {r['type']:13} {'yes' if r['correct'] else 'no':7} "
+            f"{_fmt_recall(r['recall_at_k']):>8} {t['prompt']:6} {t['output']:6} "
+            f"{t['thinking']:5} {r['latency_s']['total_s']:7.1f}s"
+        )
+    cost = f", ${summary['cost_usd']:.4f}" if backend == "gemini" else ""
+    print(
+        f"\ncorrect {summary['correct']}/{summary['questions']} "
+        f"{summary['correct_by_type']}, mean recall@k {summary['mean_recall_at_k']}, "
+        f"{summary['tokens']} tokens{cost}, mean latency {summary['mean_latency_s']} s"
+    )
+
+
+READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -183,33 +488,123 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kg", description=__doc__.split("\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     load = sub.add_parser("load", help="load a source into Neo4j (idempotent)")
-    load.add_argument("what", choices=[*LOADERS, "runtime", "all"])
+    load.add_argument("what", choices=[*LOADERS, "runtime", "cards", "all"])
     load.add_argument(
         "--from-snapshot",
         type=Path,
         metavar="FILE",
-        help="runtime only: rebuild the runtime layer from a `kg snapshot` file",
+        help="rules or runtime: rebuild the layer from a `kg snapshot` file",
     )
-    snapshot = sub.add_parser(
-        "snapshot", help="export the runtime layer to JSON (read-only)"
+    load.add_argument(
+        "--offline",
+        action="store_true",
+        help="rules, runtime or all: no lab, load the committed snapshots "
+        f"({rules.OFFLINE_SNAPSHOT.name}, {runtime.BENCHMARK_SNAPSHOT.name})",
     )
-    snapshot.add_argument(
-        "--out", type=Path, help="default: kg/data/snapshots/runtime-<date>.json"
+    snap = sub.add_parser(
+        "snapshot", help="export the rule and/or runtime layer to JSON (read-only)"
     )
-    sub.add_parser("stats", help="node and relationship counts (read-only)")
+    snap.add_argument(
+        "what", nargs="?", default="all", choices=["all", "rules", "runtime"]
+    )
+    snap.add_argument(
+        "--out",
+        type=Path,
+        help="rules or runtime only; default kg/data/snapshots/rules-<version>.json "
+        "or runtime-<date>.json",
+    )
+    stats = sub.add_parser("stats", help="node and relationship counts (read-only)")
+    stats.add_argument(
+        "--fingerprint",
+        action="store_true",
+        help="also a SHA-256 per label and relationship over ids and properties",
+    )
     sub.add_parser("validate", help="run the integrity rules (read-only)")
     sub.add_parser("findings", help="security findings, e.g. coverage gaps (read-only)")
+    corpus_cmd = sub.add_parser(
+        "corpus", help="text corpus (cards) from the graph -> cards.jsonl (read-only)"
+    )
+    corpus_cmd.add_argument(
+        "--check",
+        action="store_true",
+        help="exit 1 if cards.jsonl differs from the graph's corpus; write nothing",
+    )
+    ask = sub.add_parser(
+        "ask", help="answer a question from the graph (read-only; calls an LLM)"
+    )
+    ask.add_argument("question")
+    ask.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())
+    ask.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
+    ask.add_argument(
+        "--thinking",
+        default=llm.DEFAULT_THINKING,
+        choices=llm.THINKING_LEVELS,
+        help="Gemini thinking level",
+    )
+    ask.add_argument("--top-k", type=int, help="vector: cards to retrieve (default 10)")
+    gold = sub.add_parser(
+        "gold", help="gold answers of a question set from gold_cypher"
+    )
+    gold.add_argument("file", type=Path)
+    gold.add_argument("--check", action="store_true", help="exit 1 if stale")
+    ev = sub.add_parser("eval", help="answer and score a question set (LLM calls)")
+    ev.add_argument("file", type=Path)
+    ev.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())
+    ev.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
+    ev.add_argument(
+        "--thinking", default=llm.DEFAULT_THINKING, choices=llm.THINKING_LEVELS
+    )
+    ev.add_argument("--ids", help="comma-separated question ids (default: all)")
+    ev.add_argument(
+        "--out", type=Path, help="default eval/results/<set>-<strategy>-<backend>.json"
+    )
+    ev.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="retrieve only, no LLM call: context sizes and a cost estimate",
+    )
     args = parser.parse_args(argv)
-    if args.command == "load" and args.from_snapshot and args.what != "runtime":
-        parser.error("--from-snapshot only applies to `load runtime`")
+    if args.command == "load":
+        if args.from_snapshot and args.what not in ("rules", "runtime"):
+            parser.error("--from-snapshot only applies to `load rules|runtime`")
+        if args.offline and args.what not in ("rules", "runtime", "all"):
+            parser.error("--offline only applies to `load rules|runtime|all`")
+        if args.offline and args.from_snapshot:
+            parser.error("--offline and --from-snapshot exclude each other")
+    if args.command == "snapshot" and args.out and args.what == "all":
+        parser.error("--out needs `snapshot rules` or `snapshot runtime`")
     try:
         if args.command == "load":
-            return cmd_load(args.what, args.from_snapshot)
+            return cmd_load(args.what, args.from_snapshot, args.offline)
         if args.command == "snapshot":
-            return cmd_snapshot(args.out)
+            return cmd_snapshot(args.what, args.out)
+        if args.command == "stats":
+            return cmd_stats(args.fingerprint)
+        if args.command == "corpus":
+            return cmd_corpus(args.check)
+        if args.command == "gold":
+            return cmd_gold(args.file, args.check)
+        if args.command == "eval":
+            ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
+            return cmd_eval(
+                args.file,
+                args.strategy,
+                args.backend,
+                args.thinking,
+                ids,
+                args.out,
+                args.dry_run,
+            )
+        if args.command == "ask":
+            return cmd_ask(
+                args.question, args.strategy, args.backend, args.thinking, args.top_k
+            )
         return READ_COMMANDS[args.command]()
     except (
         LoadError,
+        EmbeddingError,
+        llm.AnswerError,
+        evaluation.QuestionError,
         WazuhError,
         LabOnlyError,
         OSError,
