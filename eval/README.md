@@ -115,13 +115,16 @@ uv run kg gold ../eval/questions/smoke.jsonl --check    # exit 1 if stale or a g
 uv run kg eval ../eval/questions/smoke.jsonl --dry-run  # retrieval only: context sizes, cost estimate
 uv run kg eval ../eval/questions/smoke.jsonl                       # Gemini, strategy vector
 uv run kg eval ../eval/questions/smoke.jsonl --backend local --ids sh-1,mh-1,un-2
+uv run kg eval ../eval/questions/smoke.jsonl --strategy hybrid     # + --no-text2cypher / --no-expansion
 ```
 
-`kg eval` makes one LLM call per question (Gemini: about $0.01 per question with the
-vector baseline; run `--dry-run` first) and writes
-`eval/results/<set>-<strategy>-<backend>.json`: the run settings, a summary and one row
-per question (answer, cited ids, retrieved card ids, gold, scores, tokens, cost,
-latency).
+`kg eval` makes one LLM call per question with `vector` (Gemini ≈ $0.013 per question at
+the full budget) and two with `hybrid` (the Cypher, then the answer; ≈ $0.015); run
+`--dry-run` first. It writes `eval/results/<set>-<variant>-<backend>.json` (variant:
+`vector`, `hybrid`, `hybrid-no-t2c`, `hybrid-no-expansion`): the run settings, a summary
+and one row per question (answer, cited ids, retrieved item ids, gold, scores, tokens
+with the Text2Cypher share, cost, latency, and for `hybrid` a `trace` with the linked
+entities and the generated Cypher, its status and the reason for a rejection).
 
 ## Scores
 

@@ -183,14 +183,19 @@ question.
 
    ```bash
    uv run kg ask "Which team owns lab-db-01?"                     # one Gemini call
+   uv run kg ask "Which rules fired most often on lab-jump-01?" --strategy hybrid   # two calls
    uv run kg eval ../eval/questions/smoke.jsonl --dry-run          # retrieval only: sizes + cost estimate, no LLM call
    uv run kg eval ../eval/questions/smoke.jsonl --ids sh-1,un-1    # answer and score two questions
    ```
 
 `kg ask` prints the answer, the entity ids it cites, the retrieved context, tokens and
-latency. `kg eval` writes `eval/results/<set>-<strategy>-<backend>.json`; run
-`--dry-run` before a full set. Without a key, `--backend local` uses the local model
-(`models/create.sh` pulls qwen3.5:9b, ~6.6 GB; a GPU with 8 GB helps).
+latency. Strategies: `vector` (default; the vector RAG baseline) and `hybrid` (links the
+entities a question names, expands along the ontology, and lets the LLM write one
+read-only Cypher query, which a guard checks before it runs; `kg ask` shows the query).
+`kg eval` writes `eval/results/<set>-<strategy>-<backend>.json`; run `--dry-run` before a
+full set (vector ≈ $0.013, hybrid ≈ $0.015 per question on Gemini). Without a key,
+`--backend local` uses the local model (`models/create.sh` pulls qwen3.5:9b, ~6.6 GB; a
+GPU with 8 GB helps).
 
 ## Appendix (optional): running the full Wazuh lab
 

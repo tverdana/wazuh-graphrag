@@ -226,16 +226,20 @@ findings (lab-backup-01 without an agent, lab-db-01 disconnected, 9 detected
 techniques without a runbook). `uv run kg stats --fingerprint` prints a hash per label
 and relationship type; two graphs with the same fingerprints hold the same data.
 
-Ask the graph (vector RAG baseline; read-only, one LLM call):
+Ask the graph (read-only; `vector` = vector RAG baseline, one LLM call; `hybrid` = entity
+linking + schema-aware expansion + guarded Text2Cypher, two LLM calls):
 
 ```bash
 uv run kg ask "Which team owns lab-db-01?"                    # Gemini (GEMINI_API_KEY in .env)
 uv run kg ask "Which team owns lab-db-01?" --backend local    # Ollama wg-qwen9b (models/create.sh)
+uv run kg ask "Which rules fired most often on lab-jump-01?" --strategy hybrid
 ```
 
-It prints the answer with the entity ids it cites, the retrieved cards, tokens and
-latency. Benchmark questions, gold answers from Cypher and the scored smoke run of the
-vector baseline (Gemini 5/10) are in [eval/](eval/README.md).
+It prints the answer with the entity ids it cites, the retrieved context, tokens and
+latency; `hybrid` also prints the linked entities and the generated Cypher with what the
+guard did with it. Benchmark questions, gold answers from Cypher and the scored smoke
+runs (same 5000-token budget: vector 5/10, hybrid 10/10) are in [eval/](eval/README.md);
+the design is in [docs/decisions.md](docs/decisions.md) (D20–D23).
 
 ## Test sentences (playground, one session)
 
@@ -328,7 +332,7 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
 | agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
-| kg | `cd kg && uv run pytest tests/unit` | 300 (+101 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
+| kg | `cd kg && uv run pytest tests/unit` | 301 (+101 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 

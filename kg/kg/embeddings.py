@@ -137,6 +137,21 @@ def embed_documents(
     return out, new
 
 
+class TokenCounter:
+    """Qwen3 token counts of texts (Ollama's prompt_eval_count), the count Card.tokens
+    holds: text built at question time is budgeted the same way as the cards.
+    Cached in memory by text; the vectors are thrown away."""
+
+    def __init__(self, embedder: OllamaEmbedder | None = None) -> None:
+        self.embedder = embedder or OllamaEmbedder()
+        self._counts: dict[str, int] = {}
+
+    def __call__(self, text: str) -> int:
+        if text not in self._counts:
+            self._counts[text] = self.embedder.embed(text).tokens
+        return self._counts[text]
+
+
 class QueryEmbedder(Embedder):
     """neo4j-graphrag Embedder for questions: the model card's query instruction."""
 

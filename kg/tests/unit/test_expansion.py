@@ -191,6 +191,7 @@ def strategy(result: CypherResult | None) -> hybrid.HybridStrategy:
     strat.text2cypher = FakeText2Cypher(result) if result else None
     strat.dry_run, strat.variant = False, "hybrid"
     strat.trace, strat.usage = {}, llm.Usage()
+    strat.count_tokens = lambda text: len(text.split())  # a fake tokenizer
     return strat
 
 
@@ -218,4 +219,6 @@ def test_hybrid_puts_valid_rows_first_and_falls_back_otherwise() -> None:
 def test_hybrid_context_fills_the_same_budget() -> None:
     run = retrieval.retrieve("q", strategy(None), budget=600)
     assert run.context_tokens <= 600 and run.dropped
+    # every item carries a measured count, like Card.tokens
+    assert all(i.tokens == len(i.text.split()) for i in run.items + run.dropped)
     assert all(retrieval.block(d)[1] > 600 - run.context_tokens for d in run.dropped)

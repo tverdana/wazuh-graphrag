@@ -9,16 +9,20 @@
     the context when the query passed and returned rows; on rejection, error or no
     rows the context is (a)+(b) alone.
 
-Same context budget and answer prompt as every strategy (kg.retrieval). For
+Same context budget and answer prompt as every strategy (kg.retrieval): every item
+is measured with the Qwen3 tokenizer the cards' `tokens` come from (TokenCounter), so
+5000 tokens of facts are 5000 tokens of cards. For
 ablations, `text2cypher=False` drops (c) and `expansion=False` keeps 0 hops (only
 the linked entities' own facts). `trace` keeps the links, the generated Cypher and
 what happened to it; `usage` the Text2Cypher tokens. Reads only through ReadOnlyGraph.
 """
 
 import time
+from collections.abc import Callable
+from dataclasses import replace
 
 from kg.client import ReadOnlyGraph
-from kg.embeddings import QueryEmbedder
+from kg.embeddings import OllamaEmbedder, QueryEmbedder, TokenCounter
 from kg.retrieval import Item, llm
 from kg.retrieval.expansion import MAX_HOPS, Expander
 from kg.retrieval.linking import Linker
@@ -36,9 +40,12 @@ class HybridStrategy:
         text2cypher: bool = True,
         expansion: bool = True,
         dry_run: bool = False,
-        embedder: QueryEmbedder | None = None,
+        embedder: OllamaEmbedder | None = None,
+        count_tokens: Callable[[str], int] | None = None,
     ) -> None:
-        self.linker = Linker(graph, embedder)
+        embedder = embedder or OllamaEmbedder()
+        self.linker = Linker(graph, QueryEmbedder(embedder))
+        self.count_tokens = count_tokens or TokenCounter(embedder)
         self.expander = Expander(graph, MAX_HOPS if expansion else 0)
         self.text2cypher = (
             Text2Cypher(graph, backend, thinking) if text2cypher else None
@@ -85,4 +92,5 @@ class HybridStrategy:
                 "text2cypher": round(result.seconds, 3) if result else 0.0,
             },
         }
-        return ([result.item] if result and result.item else []) + facts
+        items = ([result.item] if result and result.item else []) + facts
+        return [replace(item, tokens=self.count_tokens(item.text)) for item in items]
