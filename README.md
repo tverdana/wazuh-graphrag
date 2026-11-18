@@ -230,7 +230,8 @@ uv run kg ask "Which team owns lab-db-01?" --backend local    # Ollama wg-qwen9b
 ```
 
 It prints the answer with the entity ids it cites, the retrieved cards, tokens and
-latency.
+latency. Benchmark questions, gold answers from Cypher and the scored smoke run of the
+vector baseline (Gemini 5/10) are in [eval/](eval/README.md).
 
 ## Test sentences (playground, one session)
 

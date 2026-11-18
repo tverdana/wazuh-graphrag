@@ -26,7 +26,7 @@ from pathlib import Path
 from wazuh_mcp.knowledge import bundle_root, load_bundle, parse_document
 
 from kg.etl import LoadError, attack, runbooks
-from kg.ontology import DESCRIBED_LABELS
+from kg.ontology import DESCRIBED_LABELS, entity_id, parse_entity_id  # noqa: F401
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS_FILE = Path(__file__).resolve().parents[1] / "data" / "corpus" / "cards.jsonl"
@@ -62,19 +62,6 @@ class Card:
     type: str
     entity_ids: list[str]
     text: str
-
-
-def entity_id(label: str, node_id) -> str:
-    """Typed graph id: `id` is unique per label only (Rule 5712, Host lab-db-01)."""
-    return f"{label}:{node_id}"
-
-
-def parse_entity_id(eid: str) -> tuple[str, object]:
-    """`Rule:5712` -> ("Rule", 5712); Rule ids are integers in the graph."""
-    label, sep, node_id = eid.partition(":")
-    if not sep or label not in ENTITY_LABELS or not node_id:
-        raise ValueError(f"not an entity id: {eid!r}")
-    return label, int(node_id) if label == "Rule" else node_id
 
 
 # --- graph -> tables (read-only queries) -------------------------------------------

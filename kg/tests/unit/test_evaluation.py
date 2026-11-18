@@ -1,0 +1,175 @@
+"""Question sets: schema, gold from Cypher (fake graph), scoring; the smoke set."""
+
+import json
+
+import pytest
+
+from kg import evaluation
+from kg.retrieval import Answer, Item, Retrieval, llm
+
+SMOKE = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
+
+
+def question(**overrides) -> dict:
+    q = {
+        "id": "sh-1",
+        "type": "single-hop",
+        "question": "Which team owns the host lab-db-01?",
+        "gold_cypher": "MATCH ... RETURN ...",
+        "gold_entity_ids": [],
+        "gold_answer": [],
+        "notes": "",
+    }
+    return {**q, **overrides}
+
+
+class GoldGraph:
+    def __init__(self, rows: list[dict], nodes: set[str]) -> None:
+        self.rows, self.nodes = rows, nodes
+
+    def query(self, cypher: str, params=None) -> list[dict]:
+        if cypher.startswith("MATCH (n:"):
+            label = cypher.split("(n:")[1].split(" ")[0]
+            return [{"n": int(f"{label}:{params['id']}" in self.nodes)}]
+        return self.rows
+
+
+def test_load_questions_checks_keys_types_and_ids(tmp_path) -> None:
+    path = tmp_path / "q.jsonl"
+    path.write_text(
+        json.dumps(question()) + "\n\n" + json.dumps(question(id="sh-2")) + "\n"
+    )
+    assert [q["id"] for q in evaluation.load_questions(path)] == ["sh-1", "sh-2"]
+    for bad, error in [
+        ({**question(), "extra": 1}, "keys must be"),
+        (question(type="trivia"), "not in"),
+    ]:
+        path.write_text(json.dumps(bad) + "\n")
+        with pytest.raises(evaluation.QuestionError, match=error):
+            evaluation.load_questions(path)
+    path.write_text((json.dumps(question()) + "\n") * 2)
+    with pytest.raises(evaluation.QuestionError, match="duplicate ids"):
+        evaluation.load_questions(path)
+
+
+def test_gold_from_rows() -> None:
+    graph = GoldGraph(
+        [
+            {"answer": ["lab-jump-01", "Infrastructure team"], "entity_ids": ["Host:lab-jump-01", "Rule:5404"]},
+            {"answer": ["lab-web-01", "Web Platform team"], "entity_ids": ["Host:lab-web-01", "Rule:5404"]},
+        ],
+        {"Host:lab-jump-01", "Host:lab-web-01", "Rule:5404"},
+    )  # fmt: skip
+    answer, ids = evaluation.compute_gold(graph, question(type="multi-hop"))
+    assert answer == [
+        ["lab-jump-01", "Infrastructure team"],
+        ["lab-web-01", "Web Platform team"],
+    ]
+    assert ids == ["Host:lab-jump-01", "Host:lab-web-01", "Rule:5404"]
+
+
+def test_gold_is_checked() -> None:
+    good = [{"answer": "x", "entity_ids": ["Host:a"]}]
+    with pytest.raises(evaluation.QuestionError, match="`answer` and `entity_ids`"):
+        evaluation.compute_gold(GoldGraph([{"answer": "x"}], set()), question())
+    with pytest.raises(evaluation.QuestionError, match="is not a node"):
+        evaluation.compute_gold(GoldGraph(good, set()), question())
+    with pytest.raises(evaluation.QuestionError, match="unanswerable, but"):
+        evaluation.compute_gold(
+            GoldGraph(good, {"Host:a"}), question(type="unanswerable")
+        )
+    with pytest.raises(evaluation.QuestionError, match="returned no rows"):
+        evaluation.compute_gold(GoldGraph([], set()), question())
+    assert evaluation.compute_gold(
+        GoldGraph([], set()), question(type="unanswerable")
+    ) == ([], [])
+
+
+@pytest.mark.parametrize(
+    ("value", "text", "present"),
+    [
+        ("T1110", "It detects T1110 Brute Force.", True),
+        ("T1110", "Only T1110.001 here.", False),
+        ("735", "A total of 735 alerts.", True),
+        ("735", "7350 alerts", False),
+        ("lab-web-01", "`lab-web-01`.", True),
+        ("lab-web-01", "lab-web-012", False),
+        ("Database team", "the **database team** [Team:Database team]", True),
+        ("19009", "rule 19009 fired", True),
+    ],
+)
+def test_value_present(value, text, present) -> None:
+    assert evaluation.value_present(value, text) is present
+
+
+def answer(text: str, items: list[Item], not_found: bool = False) -> Answer:
+    run = Retrieval("q", "vector", "", items, [], 100, 0.1)
+    return Answer(
+        "q", "vector", "gemini", "m", text, [], [], not_found, run,
+        llm.Usage(1000, 10, 20), "stop", {"retrieve_s": 0.1, "generate_s": 1.0, "total_s": 1.1},
+    )  # fmt: skip
+
+
+def test_score_answerable_and_unanswerable() -> None:
+    items = [
+        Item(
+            "host/lab-db-01",
+            "host",
+            ["Host:lab-db-01", "Team:Database team"],
+            0.9,
+            "x",
+            10,
+        )
+    ]
+    q = question(
+        gold_answer=["Database team"],
+        gold_entity_ids=["Host:lab-db-01", "Team:Database team", "Agent:002"],
+    )
+    s = evaluation.score(q, answer("The Database team [Team:Database team]", items))
+    assert s["correct"] and s["k"] == 1
+    assert s["recall_at_k"] == pytest.approx(2 / 3) and s["gold_entities_missed"] == [
+        "Agent:002"
+    ]
+    assert not evaluation.score(q, answer("not found in the data", items, True))[
+        "correct"
+    ]
+    un = question(type="unanswerable")
+    assert evaluation.score(un, answer("not found in the data", items, True))["correct"]
+    assert not evaluation.score(un, answer("Infrastructure team", items))["correct"]
+    assert evaluation.score(un, answer("x", items))["recall_at_k"] is None
+
+
+def test_list_answers_need_every_value() -> None:
+    q = question(gold_answer=[[19009, 441]], gold_entity_ids=["Rule:19009"])
+    s = evaluation.score(q, answer("rule 19009 with 265 alerts", []))
+    assert not s["correct"] and s["missing_values"] == ["441"]
+
+
+def test_result_row_and_summary() -> None:
+    q = question(gold_answer=["Database team"], gold_entity_ids=["Team:Database team"])
+    row = evaluation.result_row(q, answer("Database team", []))
+    assert row["tokens"] == {
+        "prompt": 1000,
+        "output": 10,
+        "thinking": 20,
+        "total": 1030,
+    }
+    assert row["cost_usd"] == pytest.approx((1000 * 1.5 + 30 * 7.5) / 1e6, abs=1e-6)
+    summary = evaluation.summary([row, {**row, "correct": False, "recall_at_k": 1.0}])
+    assert summary["correct"] == 1 and summary["correct_by_type"] == {
+        "single-hop": "1/2"
+    }
+    assert summary["mean_recall_at_k"] == 0.5 and summary["tokens"] == 2060
+
+
+def test_smoke_set_is_the_template() -> None:
+    questions = evaluation.load_questions(SMOKE)
+    assert len(questions) == 10
+    by_type = {t: [q for q in questions if q["type"] == t] for t in evaluation.TYPES}
+    assert all(len(qs) == 2 for qs in by_type.values())
+    for q in questions:
+        assert q["id"].startswith({"single-hop": "sh-", "multi-hop": "mh-", "aggregation": "ag-", "coverage-gap": "cg-", "unanswerable": "un-"}[q["type"]])  # fmt: skip
+        assert ("answer" in q["gold_cypher"]) and ("entity_ids" in q["gold_cypher"])
+        assert bool(q["gold_answer"]) == (q["type"] != "unanswerable"), q["id"]
+        assert q["notes"]
+    assert SMOKE.read_text(encoding="utf-8") == evaluation.dumps_questions(questions)

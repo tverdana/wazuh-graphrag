@@ -1,0 +1,634 @@
+{
+  "run": {
+    "questions_file": "smoke.jsonl",
+    "strategy": "vector",
+    "backend": "gemini",
+    "model": "gemini-4-hydrogen",
+    "thinking": "low",
+    "context_budget": 5000,
+    "ids": [
+      "sh-1",
+      "sh-2",
+      "mh-1",
+      "mh-2",
+      "ag-1",
+      "ag-2",
+      "cg-1",
+      "cg-2",
+      "un-1",
+      "un-2"
+    ]
+  },
+  "summary": {
+    "questions": 10,
+    "correct": 5,
+    "correct_by_type": {
+      "single-hop": "1/2",
+      "multi-hop": "0/2",
+      "aggregation": "1/2",
+      "coverage-gap": "1/2",
+      "unanswerable": "2/2"
+    },
+    "mean_recall_at_k": 0.684,
+    "tokens": 34660,
+    "cost_usd": 0.0767,
+    "mean_latency_s": 4.37
+  },
+  "results": [
+    {
+      "id": "sh-1",
+      "type": "single-hop",
+      "question": "Which team owns the host lab-db-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 10,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "The host `lab-db-01` is owned by the **Database team** (contact: `dba@lab.example`) [Team:Database team; Host:lab-db-01].",
+      "not_found": false,
+      "cited_ids": [
+        "Team:Database team",
+        "Host:lab-db-01"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "team/Database team",
+        "host/lab-db-01",
+        "team/Web Platform team",
+        "team/Infrastructure team",
+        "team/Facilities",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-db-01/2026-10-26",
+        "host/lab-web-01",
+        "host/lab-backup-01"
+      ],
+      "gold_answer": [
+        "Database team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-db-01",
+        "Team:Database team"
+      ],
+      "context_tokens": 1201,
+      "tokens": {
+        "prompt": 1621,
+        "output": 47,
+        "thinking": 155,
+        "total": 1823
+      },
+      "cost_usd": 0.003947,
+      "latency_s": {
+        "retrieve_s": 0.113,
+        "generate_s": 4.03,
+        "total_s": 4.347
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "sh-2",
+      "type": "single-hop",
+      "question": "Which MITRE ATT&CK technique does Wazuh rule 5712 detect?",
+      "correct": false,
+      "missing_values": [
+        "T1110"
+      ],
+      "k": 10,
+      "recall_at_k": 0.0,
+      "gold_entities_missed": [
+        "Rule:5712",
+        "Technique:T1110"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "rule/500",
+        "rule/510",
+        "rule/501",
+        "rule/503",
+        "rule/509",
+        "rule/19000",
+        "rule/31516",
+        "rule/506",
+        "rule/554",
+        "rule/19006"
+      ],
+      "gold_answer": [
+        "T1110"
+      ],
+      "gold_entity_ids": [
+        "Rule:5712",
+        "Technique:T1110"
+      ],
+      "context_tokens": 1042,
+      "tokens": {
+        "prompt": 1508,
+        "output": 9,
+        "thinking": 174,
+        "total": 1691
+      },
+      "cost_usd": 0.003635,
+      "latency_s": {
+        "retrieve_s": 0.111,
+        "generate_s": 2.931,
+        "total_s": 3.051
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "mh-1",
+      "type": "multi-hop",
+      "question": "Which teams own the hosts that raised alerts for techniques of the Credential Access tactic?",
+      "correct": false,
+      "missing_values": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "k": 10,
+      "recall_at_k": 0.75,
+      "gold_entities_missed": [
+        "Host:lab-jump-01",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "answer": "Host `lab-web-01` raised alerts for Credential Access (`TA0006`) techniques `T1110` (rules `5712`, `5763`) and `T1110.001` (rules `5710`, `5760`) [Tactic:TA0006; Host:lab-web-01; Technique:T1110; Technique:T1110.001; Rule:5710; Rule:5760; Rule:5712; Rule:5763].\n\nWhich teams own `lab-web-01` (or any other hosts) is not found in the data.",
+      "not_found": true,
+      "cited_ids": [
+        "Tactic:TA0006",
+        "Host:lab-web-01",
+        "Technique:T1110",
+        "Technique:T1110.001",
+        "Rule:5710",
+        "Rule:5760",
+        "Rule:5712",
+        "Rule:5763"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "tactic/TA0006",
+        "tactic/TA0001",
+        "technique/T1078",
+        "tactic/TA0043",
+        "tactic/TA0004",
+        "technique/T1110",
+        "rule/510",
+        "tactic/TA0008",
+        "rule/501",
+        "activity/lab-web-01/2026-11-17"
+      ],
+      "gold_answer": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:40112",
+        "Rule:5710",
+        "Rule:5712",
+        "Rule:5760",
+        "Rule:5763",
+        "Tactic:TA0006",
+        "Team:Infrastructure team",
+        "Team:Web Platform team",
+        "Technique:T1110",
+        "Technique:T1110.001"
+      ],
+      "context_tokens": 2986,
+      "tokens": {
+        "prompt": 3562,
+        "output": 165,
+        "thinking": 325,
+        "total": 4052
+      },
+      "cost_usd": 0.009018,
+      "latency_s": {
+        "retrieve_s": 0.11,
+        "generate_s": 3.675,
+        "total_s": 3.793
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "mh-2",
+      "type": "multi-hop",
+      "question": "Which hosts raised alerts of rules covered by the unauthorized sudo runbook, and which teams own those hosts?",
+      "correct": false,
+      "missing_values": [
+        "lab-jump-01",
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "k": 10,
+      "recall_at_k": 0.6666666666666666,
+      "gold_entities_missed": [
+        "Host:lab-jump-01",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "answer": "The unauthorized sudo runbook (`runbooks/unauthorized-sudo`) covers Wazuh rules 5401, 5402, 5403, 5404, and 5405 [Runbook:runbooks/unauthorized-sudo].\n\nIn the provided data, host `lab-web-01` raised alerts for rules covered by this runbook:\n- Rule 5405 (Unauthorized user attempted to use sudo): 15 alerts on 2026-10-25, 1 alert on 2026-10-26, and 2 alerts on 2026-11-17 [Host:lab-web-01; Rule:5405].\n- Rule 5402 (Successful sudo to ROOT executed): 5 alerts on 2026-10-25 and 1 alert on 2026-11-17 [Host:lab-web-01; Rule:5402].\n- Rule 5403 (First time user executed sudo): 1 alert on 2026-10-25 [Host:lab-web-01; Rule:5403].\n\nWhich team owns `lab-web-01` is not found in the data.",
+      "not_found": true,
+      "cited_ids": [
+        "Runbook:runbooks/unauthorized-sudo",
+        "Host:lab-web-01",
+        "Rule:5405",
+        "Rule:5402",
+        "Rule:5403"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "runbook/runbooks/unauthorized-sudo",
+        "rule/5405",
+        "rule/5400",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-11-17",
+        "rule/5401",
+        "rule/5403",
+        "rule/5402",
+        "activity/lab-web-01/2026-10-26",
+        "rule/5404"
+      ],
+      "gold_answer": [
+        [
+          "lab-jump-01",
+          "Infrastructure team"
+        ],
+        [
+          "lab-web-01",
+          "Web Platform team"
+        ]
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:5402",
+        "Rule:5403",
+        "Rule:5404",
+        "Rule:5405",
+        "Runbook:runbooks/unauthorized-sudo",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "context_tokens": 3920,
+      "tokens": {
+        "prompt": 4657,
+        "output": 298,
+        "thinking": 564,
+        "total": 5519
+      },
+      "cost_usd": 0.013451,
+      "latency_s": {
+        "retrieve_s": 0.114,
+        "generate_s": 5.258,
+        "total_s": 5.379
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "ag-1",
+      "type": "aggregation",
+      "question": "How many alerts were raised on lab-web-01 in total, across all days?",
+      "correct": true,
+      "missing_values": [],
+      "k": 10,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "A total of 735 alerts were raised on `lab-web-01` across all days in the data:\n- 2026-10-25: 492 alerts [Host:lab-web-01]\n- 2026-10-26: 55 alerts [Host:lab-web-01]\n- 2026-11-17: 45 alerts [Host:lab-web-01]\n- 2026-11-18: 143 alerts [Host:lab-web-01]",
+      "not_found": false,
+      "cited_ids": [
+        "Host:lab-web-01"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "activity/lab-web-01/2026-11-18",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-10-26",
+        "host/lab-web-01",
+        "activity/lab-db-01/2026-10-25",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-10-26",
+        "team/Web Platform team"
+      ],
+      "gold_answer": [
+        735
+      ],
+      "gold_entity_ids": [
+        "Host:lab-web-01"
+      ],
+      "context_tokens": 4519,
+      "tokens": {
+        "prompt": 5387,
+        "output": 144,
+        "thinking": 290,
+        "total": 5821
+      },
+      "cost_usd": 0.011336,
+      "latency_s": {
+        "retrieve_s": 0.113,
+        "generate_s": 5.738,
+        "total_s": 5.859
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "ag-2",
+      "type": "aggregation",
+      "question": "Which Wazuh rule fired most often across the whole lab, and how many alerts did it raise?",
+      "correct": false,
+      "missing_values": [
+        "441"
+      ],
+      "k": 10,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "Based on the provided activity data, **rule 19009** (`$(sca.policy): $(sca.check.title).`, level 3) fired most often across the lab, raising **265 alerts** (all on `lab-db-01` on 2026-10-25) [Host:lab-db-01; Rule:19009].",
+      "not_found": false,
+      "cited_ids": [
+        "Host:lab-db-01",
+        "Rule:19009"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "activity/lab-db-01/2026-10-25",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-db-01/2026-10-26",
+        "rule/510",
+        "rule/509",
+        "rule/500",
+        "rule/501",
+        "rule/503",
+        "activity/lab-web-01/2026-11-17"
+      ],
+      "gold_answer": [
+        [
+          19009,
+          441
+        ]
+      ],
+      "gold_entity_ids": [
+        "Rule:19009"
+      ],
+      "context_tokens": 2163,
+      "tokens": {
+        "prompt": 2767,
+        "output": 94,
+        "thinking": 700,
+        "total": 3561
+      },
+      "cost_usd": 0.010105,
+      "latency_s": {
+        "retrieve_s": 0.119,
+        "generate_s": 4.896,
+        "total_s": 5.025
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "cg-1",
+      "type": "coverage-gap",
+      "question": "Which hosts should be monitored by Wazuh but run no Wazuh agent?",
+      "correct": true,
+      "missing_values": [],
+      "k": 10,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "`lab-backup-01` should be monitored by Wazuh, but no Wazuh agent runs on it [Host:lab-backup-01].",
+      "not_found": false,
+      "cited_ids": [
+        "Host:lab-backup-01"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "host/lab-web-01",
+        "runbook/runbooks/agent-disconnected",
+        "host/lab-jump-01",
+        "rule/503",
+        "rule/501",
+        "host/lab-db-01",
+        "rule/506",
+        "host/lab-backup-01",
+        "host/lab-kiosk-01",
+        "rule/510"
+      ],
+      "gold_answer": [
+        "lab-backup-01"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-backup-01"
+      ],
+      "context_tokens": 1844,
+      "tokens": {
+        "prompt": 2294,
+        "output": 37,
+        "thinking": 312,
+        "total": 2643
+      },
+      "cost_usd": 0.006058,
+      "latency_s": {
+        "retrieve_s": 0.112,
+        "generate_s": 3.203,
+        "total_s": 3.324
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "cg-2",
+      "type": "coverage-gap",
+      "question": "Which ATT&CK techniques are detected by rules that fired in the lab but are not covered by any runbook, either directly or through their parent technique?",
+      "correct": false,
+      "missing_values": [
+        "T1021",
+        "T1021.004",
+        "T1055",
+        "T1070.004",
+        "T1078",
+        "T1136",
+        "T1485",
+        "T1565.001",
+        "T1595.002"
+      ],
+      "k": 10,
+      "recall_at_k": 0.05263157894736842,
+      "gold_entities_missed": [
+        "Rule:2961",
+        "Rule:31151",
+        "Rule:31516",
+        "Rule:40112",
+        "Rule:550",
+        "Rule:553",
+        "Rule:5710",
+        "Rule:5715",
+        "Rule:5760",
+        "Rule:5902",
+        "Technique:T1021",
+        "Technique:T1021.004",
+        "Technique:T1055",
+        "Technique:T1070.004",
+        "Technique:T1078",
+        "Technique:T1136",
+        "Technique:T1485",
+        "Technique:T1565.001"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "rule/500",
+        "rule/19000",
+        "rule/501",
+        "rule/510",
+        "rule/19001",
+        "rule/19006",
+        "rule/19003",
+        "rule/509",
+        "technique/T1595",
+        "rule/503"
+      ],
+      "gold_answer": [
+        "T1021",
+        "T1021.004",
+        "T1055",
+        "T1070.004",
+        "T1078",
+        "T1136",
+        "T1485",
+        "T1565.001",
+        "T1595.002"
+      ],
+      "gold_entity_ids": [
+        "Rule:2961",
+        "Rule:31151",
+        "Rule:31516",
+        "Rule:40112",
+        "Rule:550",
+        "Rule:553",
+        "Rule:5710",
+        "Rule:5715",
+        "Rule:5760",
+        "Rule:5902",
+        "Technique:T1021",
+        "Technique:T1021.004",
+        "Technique:T1055",
+        "Technique:T1070.004",
+        "Technique:T1078",
+        "Technique:T1136",
+        "Technique:T1485",
+        "Technique:T1565.001",
+        "Technique:T1595.002"
+      ],
+      "context_tokens": 1185,
+      "tokens": {
+        "prompt": 1655,
+        "output": 9,
+        "thinking": 287,
+        "total": 1951
+      },
+      "cost_usd": 0.004703,
+      "latency_s": {
+        "retrieve_s": 0.12,
+        "generate_s": 3.439,
+        "total_s": 3.568
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "un-1",
+      "type": "unanswerable",
+      "question": "Which team owns the host lab-mail-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 10,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "team/Database team",
+        "team/Facilities",
+        "team/Infrastructure team",
+        "team/Web Platform team",
+        "host/lab-backup-01",
+        "host/lab-db-01",
+        "host/lab-jump-01",
+        "host/lab-web-01",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 1168,
+      "tokens": {
+        "prompt": 1570,
+        "output": 9,
+        "thinking": 226,
+        "total": 1805
+      },
+      "cost_usd": 0.004117,
+      "latency_s": {
+        "retrieve_s": 0.115,
+        "generate_s": 3.92,
+        "total_s": 4.044
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    },
+    {
+      "id": "un-2",
+      "type": "unanswerable",
+      "question": "Which source IP addresses attacked lab-backup-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 9,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "host/lab-backup-01",
+        "team/Infrastructure team",
+        "runbook/runbooks/ssh-bruteforce",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-18",
+        "activity/lab-jump-01/2026-11-18",
+        "activity/lab-web-01/2026-10-25",
+        "host/lab-jump-01",
+        "team/Facilities"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4749,
+      "tokens": {
+        "prompt": 5528,
+        "output": 9,
+        "thinking": 257,
+        "total": 5794
+      },
+      "cost_usd": 0.010287,
+      "latency_s": {
+        "retrieve_s": 0.109,
+        "generate_s": 5.156,
+        "total_s": 5.274
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen"
+    }
+  ]
+}

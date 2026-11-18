@@ -115,3 +115,12 @@ def test_vector_context_respects_a_small_budget(vector) -> None:
     run = retrieve("Which mitigations apply to brute force?", vector, budget=600)
     assert run.items and run.dropped
     assert run.context_tokens <= 600
+
+
+def test_smoke_gold_answers_are_current(graph) -> None:
+    """eval/questions/smoke.jsonl holds the gold its gold_cypher gives on this graph."""
+    from kg import evaluation
+
+    path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
+    questions = evaluation.load_questions(path)
+    assert evaluation.fill_gold(graph, questions) == questions

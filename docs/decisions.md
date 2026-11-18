@@ -424,3 +424,29 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
   the model into the GPU.
 - Source: https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_rag.html
   (VectorRetriever, Embedder interface).
+
+## D19. Benchmark question schema and the smoke run
+
+- `eval/README.md` is the template for the question sets: JSONL with `id`, `type`
+  (single-hop, multi-hop, aggregation, coverage-gap, unanswerable), `question`,
+  `gold_cypher`, `gold_entity_ids`, `gold_answer`, `notes`. `gold_cypher` is read-only
+  Cypher on the snapshot graph whose rows return `answer` and `entity_ids` (the path's
+  nodes, alerts excluded); `uv run kg gold FILE` runs it and writes the gold fields
+  (`--check`: stale?). No rows = unanswerable, and `kg gold` enforces that per type.
+  `eval/questions/smoke.jsonl`: 10 questions, 2 per type; the main graph and the offline
+  build give the same gold.
+- `uv run kg eval FILE [--strategy] [--backend] [--ids] [--dry-run]` answers and scores
+  a set and writes `eval/results/<set>-<strategy>-<backend>.json`. Correct (automatic):
+  every gold value appears in the answer as a whole token, or "not found in the data"
+  for an unanswerable question. recall@k: the share of gold entity ids in the k context
+  cards. `--dry-run` retrieves only and estimates the cost.
+- Smoke run of the vector baseline ([eval/results/RESULTS.md](../eval/results/RESULTS.md)):
+  Gemini 5/10 correct (single-hop 1/2, multi-hop 0/2, aggregation 1/2, coverage-gap
+  1/2, unanswerable 2/2), mean recall@10 0.68, 34 660 tokens, $0.077 (dry-run estimate
+  ≤ $0.117), 4.4 s mean latency; local `wg-qwen9b` 2/3 on sh-1, mh-1, un-2, largest
+  prompt 5493 tokens (the 8K window holds). Reading the 13 answers confirms every
+  automatic verdict. Every failure is a retrieval miss answered faithfully (no cited id
+  outside the context, no invented fact); the unanswerable traps were not taken.
+- The packer's estimate ran 6–9 % below the backends' prompt counts (un-2: estimated
+  ~5080 prompt tokens, Gemini 5528, Ollama 5493); the 8K local window still leaves
+  ~1.6K tokens of margin above a full 5000-token context and 1024 answer tokens.

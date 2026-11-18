@@ -51,6 +51,20 @@ RELATIONSHIPS = (
     *(("Card", "DESCRIBES", label) for label in DESCRIBED_LABELS),
 )
 
+
+def entity_id(label: str, node_id) -> str:
+    """Typed graph id: `id` is unique per label only (Rule 5712, Host lab-db-01)."""
+    return f"{label}:{node_id}"
+
+
+def parse_entity_id(eid: str) -> tuple[str, object]:
+    """`Rule:5712` -> ("Rule", 5712); Rule ids are integers in the graph."""
+    label, sep, node_id = eid.partition(":")
+    if not sep or label not in DESCRIBED_LABELS or not node_id:
+        raise ValueError(f"not an entity id: {eid!r}")
+    return label, int(node_id) if label == "Rule" else node_id
+
+
 _NAME = re.compile(r"^//\s*name:\s*([a-z0-9_]+)\s*$")
 
 

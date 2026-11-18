@@ -14,9 +14,13 @@
     uv run kg corpus [--check]                 text corpus -> kg/data/corpus/cards.jsonl
     uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local]
                                                answer from the graph (read-only, LLM call)
+    uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
+    uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
+                                               answer and score a question set
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings`, `corpus` and `ask` read through kg.client.ReadOnlyGraph.
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
+kg.client.ReadOnlyGraph.
 """
 
 import argparse
@@ -31,7 +35,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg import corpus, retrieval
+from kg import corpus, evaluation, retrieval
 from kg.client import ReadOnlyGraph
 from kg.embeddings import EmbeddingError
 from kg.etl import (
@@ -346,6 +350,135 @@ def cmd_ask(
     return 0
 
 
+def cmd_gold(path: Path, check: bool = False) -> int:
+    questions = evaluation.load_questions(path)
+    with ReadOnlyGraph.connect() as graph:
+        filled = evaluation.fill_gold(graph, questions)
+    for q in filled:
+        shown = json.dumps(q["gold_answer"], ensure_ascii=False)
+        shown = shown if len(shown) <= 70 else shown[:67] + "..."
+        print(f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}")
+    text = evaluation.dumps_questions(filled)
+    if check:
+        if path.read_text(encoding="utf-8") != text:
+            print(f"\n{path} has stale gold answers; run `uv run kg gold {path}`")
+            return 1
+        print(f"\n{path}: gold answers are current")
+        return 0
+    path.write_text(text, encoding="utf-8")
+    print(f"\nwrote {path}")
+    return 0
+
+
+# Upper bound for the dry-run cost estimate: answer + thinking tokens per question
+ESTIMATE_OUTPUT_TOKENS = 1000
+
+
+def cmd_eval(
+    path: Path,
+    strategy: str = "vector",
+    backend: str = "gemini",
+    thinking: str = llm.DEFAULT_THINKING,
+    ids: list[str] | None = None,
+    out: Path | None = None,
+    dry_run: bool = False,
+) -> int:
+    questions = evaluation.load_questions(path)
+    if ids:
+        unknown = set(ids) - {q["id"] for q in questions}
+        if unknown:
+            raise evaluation.QuestionError(f"unknown question ids {sorted(unknown)}")
+        questions = [q for q in questions if q["id"] in ids]
+    stale = [
+        q["id"]
+        for q in questions
+        if q["type"] != "unanswerable" and not q["gold_answer"]
+    ]
+    if stale:
+        raise evaluation.QuestionError(f"no gold answers for {stale}; run `kg gold`")
+    rows = []
+    with ReadOnlyGraph.connect() as graph:
+        strat = retrieval.make_strategy(strategy, graph)
+        if dry_run:
+            return _estimate(questions, strat, backend)
+        for q in questions:
+            result = retrieval.answer(q["question"], strat, backend, thinking)
+            row = evaluation.result_row(q, result)
+            rows.append(row)
+            print(
+                f"{row['id']:6} {'ok ' if row['correct'] else 'NO '} "
+                f"recall {_fmt_recall(row['recall_at_k'])}  "
+                f"{row['tokens']['total']:5} tok  {row['latency_s']['total_s']:5.1f} s"
+            )
+    summary = evaluation.summary(rows)
+    _print_table(rows, summary, backend)
+    out = out or evaluation.RESULTS_DIR / f"{path.stem}-{strategy}-{backend}.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    run = {
+        "questions_file": path.name,
+        "strategy": strategy,
+        "backend": backend,
+        "model": rows[0]["model"] if rows else None,
+        "thinking": thinking if backend == "gemini" else None,
+        "context_budget": retrieval.CONTEXT_BUDGET,
+        "ids": [q["id"] for q in questions],
+    }
+    doc = {"run": run, "summary": summary, "results": rows}
+    out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    print(f"\nwrote {out}")
+    return 0
+
+
+def _fmt_recall(value) -> str:
+    return "  - " if value is None else f"{value:.2f}"
+
+
+def _estimate(questions: list[dict], strat, backend: str) -> int:
+    from kg.retrieval import prompt
+
+    system = retrieval.estimate_tokens(prompt.SYSTEM_PROMPT)
+    total_in = 0
+    for q in questions:
+        run = retrieval.retrieve(q["question"], strat)
+        tokens = run.context_tokens + system + retrieval.estimate_tokens(q["question"])
+        total_in += tokens
+        print(
+            f"{q['id']:6} {len(run.items):2} items  context ~{run.context_tokens:5}  prompt ~{tokens:5}"
+        )
+    total_out = ESTIMATE_OUTPUT_TOKENS * len(questions)
+    usage = llm.Usage(prompt_tokens=total_in, output_tokens=total_out)
+    print(
+        f"\n{len(questions)} questions: ~{total_in} prompt tokens, at most ~{total_out} "
+        f"answer + thinking tokens"
+        + (
+            f": ~${usage.cost_usd('gemini'):.3f} on Gemini"
+            if backend == "gemini"
+            else ""
+        )
+    )
+    return 0
+
+
+def _print_table(rows: list[dict], summary: dict, backend: str) -> None:
+    print(
+        f"\n{'id':6} {'type':13} {'correct':7} {'recall@k':>8} {'prompt':>6} "
+        f"{'output':>6} {'think':>5} {'latency':>8}"
+    )
+    for r in rows:
+        t = r["tokens"]
+        print(
+            f"{r['id']:6} {r['type']:13} {'yes' if r['correct'] else 'no':7} "
+            f"{_fmt_recall(r['recall_at_k']):>8} {t['prompt']:6} {t['output']:6} "
+            f"{t['thinking']:5} {r['latency_s']['total_s']:7.1f}s"
+        )
+    cost = f", ${summary['cost_usd']:.4f}" if backend == "gemini" else ""
+    print(
+        f"\ncorrect {summary['correct']}/{summary['questions']} "
+        f"{summary['correct_by_type']}, mean recall@k {summary['mean_recall_at_k']}, "
+        f"{summary['tokens']} tokens{cost}, mean latency {summary['mean_latency_s']} s"
+    )
+
+
 READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
@@ -409,6 +542,27 @@ def main(argv: list[str] | None = None) -> int:
         help="Gemini thinking level",
     )
     ask.add_argument("--top-k", type=int, help="vector: cards to retrieve (default 10)")
+    gold = sub.add_parser(
+        "gold", help="gold answers of a question set from gold_cypher"
+    )
+    gold.add_argument("file", type=Path)
+    gold.add_argument("--check", action="store_true", help="exit 1 if stale")
+    ev = sub.add_parser("eval", help="answer and score a question set (LLM calls)")
+    ev.add_argument("file", type=Path)
+    ev.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())
+    ev.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
+    ev.add_argument(
+        "--thinking", default=llm.DEFAULT_THINKING, choices=llm.THINKING_LEVELS
+    )
+    ev.add_argument("--ids", help="comma-separated question ids (default: all)")
+    ev.add_argument(
+        "--out", type=Path, help="default eval/results/<set>-<strategy>-<backend>.json"
+    )
+    ev.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="retrieve only, no LLM call: context sizes and a cost estimate",
+    )
     args = parser.parse_args(argv)
     if args.command == "load":
         if args.from_snapshot and args.what not in ("rules", "runtime"):
@@ -428,6 +582,19 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_stats(args.fingerprint)
         if args.command == "corpus":
             return cmd_corpus(args.check)
+        if args.command == "gold":
+            return cmd_gold(args.file, args.check)
+        if args.command == "eval":
+            ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
+            return cmd_eval(
+                args.file,
+                args.strategy,
+                args.backend,
+                args.thinking,
+                ids,
+                args.out,
+                args.dry_run,
+            )
         if args.command == "ask":
             return cmd_ask(
                 args.question, args.strategy, args.backend, args.thinking, args.top_k
@@ -437,6 +604,7 @@ def main(argv: list[str] | None = None) -> int:
         LoadError,
         EmbeddingError,
         llm.AnswerError,
+        evaluation.QuestionError,
         WazuhError,
         LabOnlyError,
         OSError,
