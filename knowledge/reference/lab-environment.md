@@ -39,5 +39,10 @@ gitignored `lab/readonly.env`.
 | `fim` | 550/554/553 on `/lab/fim` incl. `authorized_keys` ([runbook](/runbooks/fim-change.md)) |
 | `injection` | prompt-injection text inside 5405 and 5710 alerts ([runbook](/runbooks/prompt-injection-in-logs.md)) |
 
+Stage 1b adds `lab/lab.sh scenarios`: nine scripted scenarios on `lab-web-01` and
+`lab-jump-01` (ssh brute force, login after brute force, sudo misuse, new admin user,
+FIM on `/root/.ssh` and the web root, web scanning, rootcheck bait, prompt injection),
+with the expected rules in `lab/scenarios/spec.json` and a read-only verify step.
+
 Always present: SCA (CIS Amazon Linux 2023, 19003/19007–19009) and rootcheck 510
 for the planted hidden file `/dev/.lab-hidden-bait`.

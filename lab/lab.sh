@@ -6,6 +6,7 @@
 #   ./lab.sh users    create the read-only API + indexer identities -> readonly.env
 #   ./lab.sh verify   curl demo: read-only users can read, writes are denied
 #   ./lab.sh alerts [ssh|fim|sudo|injection|all]   generate real alerts
+#   ./lab.sh scenarios [run|verify|list] [ID...]  scripted scenarios (scenarios/spec.json), then verify
 #   ./lab.sh status   containers + agent list
 #   ./lab.sh down     stop the containers (keeps containers + data);  ./lab.sh nuke  removes everything
 set -euo pipefail
@@ -149,9 +150,10 @@ case "${1:-}" in
   users)  python3 -I "$LAB_DIR/scripts/bootstrap_readonly.py" ;;
   verify) bash "$LAB_DIR/scripts/verify_readonly.sh" ;;
   alerts) bash "$LAB_DIR/scripts/gen_alerts.sh" "${2:-all}" ;;
+  scenarios) shift; python3 -I "$LAB_DIR/scripts/scenarios.py" "$@" ;;
   status) cmd_status ;;
   down)   compose stop ;;
   nuke)   compose down -v ;;
   _token) api_admin_token ;;
-  *) sed -n '2,12p' "$0"; exit 1 ;;
+  *) sed -n '2,13p' "$0"; exit 1 ;;
 esac

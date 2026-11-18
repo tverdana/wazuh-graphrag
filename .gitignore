@@ -9,6 +9,7 @@
 lab/wazuh-docker/
 lab/certs/
 lab/.agent-keys/
+lab/.scenarios-last-run.json
 
 # Knowledge graph: downloaded source files (pinned in kg/data/sources.lock)
 kg/data/raw/
