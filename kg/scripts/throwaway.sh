@@ -23,11 +23,13 @@ cmd_up() {
     return 0
   fi
   (
-    umask 077
-    echo "# Throwaway Neo4j ($NAME, kg/scripts/throwaway.sh). Never commit."
-    echo "NEO4J_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
-    echo "NEO4J_URI=bolt://127.0.0.1:17687"
-  ) > "$ENV_FILE"
+    umask 077  # before the redirection creates the file
+    {
+      echo "# Throwaway Neo4j ($NAME, kg/scripts/throwaway.sh). Never commit."
+      echo "NEO4J_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+      echo "NEO4J_URI=bolt://127.0.0.1:17687"
+    } > "$ENV_FILE"
+  )
   (
     set -a; . "$ENV_FILE"; set +a
     export NEO4J_AUTH="neo4j/$NEO4J_PASSWORD"
@@ -56,8 +58,22 @@ cmd_up() {
   return 1
 }
 
+# --rm removes the container after `docker stop` returns; wait until it is gone
+cmd_down() {
+  docker stop "$NAME" >/dev/null
+  for _ in $(seq 1 30); do
+    docker ps -a --format '{{.Names}}' | grep -qx "$NAME" || {
+      log "stopped and removed $NAME"
+      return 0
+    }
+    sleep 1
+  done
+  echo "$NAME is still there (docker ps -a)" >&2
+  return 1
+}
+
 case "${1:-}" in
   up)   cmd_up ;;
-  down) docker stop "$NAME" >/dev/null && log "stopped and removed $NAME" ;;
+  down) cmd_down ;;
   *)    sed -n '2,12p' "$0"; exit 1 ;;
 esac

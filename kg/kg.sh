@@ -17,10 +17,12 @@ log() { printf '\033[1;35m[kg]\033[0m %s\n' "$*"; }
 ensure_env() {
   [ -f "$KG_DIR/.env" ] && return 0
   (
-    umask 077
-    echo "# Neo4j password for kg/compose.yaml and the kg package. Never commit."
-    echo "NEO4J_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
-  ) > "$KG_DIR/.env"
+    umask 077  # before the redirection creates the file
+    {
+      echo "# Neo4j password for kg/compose.yaml and the kg package. Never commit."
+      echo "NEO4J_PASSWORD=$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+    } > "$KG_DIR/.env"
+  )
   log "wrote kg/.env (gitignored, mode 600)"
 }
 
