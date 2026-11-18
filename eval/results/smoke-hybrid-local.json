@@ -1,0 +1,338 @@
+{
+  "run": {
+    "questions_file": "smoke.jsonl",
+    "strategy": "hybrid",
+    "variant": "hybrid",
+    "backend": "local",
+    "model": "wg-qwen9b",
+    "thinking": null,
+    "context_budget": 5000,
+    "ids": [
+      "sh-1",
+      "mh-1",
+      "un-2"
+    ]
+  },
+  "summary": {
+    "questions": 3,
+    "correct": 2,
+    "correct_by_type": {
+      "single-hop": "1/1",
+      "multi-hop": "0/1",
+      "unanswerable": "1/1"
+    },
+    "mean_k": 26.7,
+    "mean_recall_at_k": 0.833,
+    "tokens": 22377,
+    "cost_usd": 0.0,
+    "mean_latency_s": 8.68
+  },
+  "results": [
+    {
+      "id": "sh-1",
+      "type": "single-hop",
+      "question": "Which team owns the host lab-db-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 27,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "The host `lab-db-01` is owned by the **Database team** [Team:Database team].",
+      "not_found": false,
+      "cited_ids": [
+        "Team:Database team"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Host:lab-db-01",
+        "facts/Agent:002",
+        "facts/Team:Database team",
+        "facts/Rule:19009",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:510",
+        "facts/Rule:503",
+        "facts/Rule:506",
+        "facts/Rule:19003",
+        "facts/Rule:501",
+        "facts/Host:lab-web-01",
+        "facts/Host:lab-jump-01",
+        "facts/Runbook:runbooks/agent-disconnected",
+        "facts/Technique:T1685",
+        "facts/Rule:19001",
+        "facts/Rule:19006",
+        "facts/Rule:19010",
+        "facts/Rule:19011",
+        "facts/Rule:19012",
+        "facts/Rule:19013",
+        "facts/Rule:19014",
+        "facts/Rule:19015",
+        "facts/Rule:500",
+        "facts/Rule:509",
+        "facts/Rule:511"
+      ],
+      "gold_answer": [
+        "Database team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-db-01",
+        "Team:Database team"
+      ],
+      "context_tokens": 4974,
+      "tokens": {
+        "prompt": 7481,
+        "output": 68,
+        "thinking": 0,
+        "total": 7549,
+        "retrieval": 1929
+      },
+      "cost_usd": 0.0,
+      "latency_s": {
+        "retrieve_s": 11.56,
+        "generate_s": 2.853,
+        "total_s": 14.417
+      },
+      "finish_reason": "stop",
+      "model": "wg-qwen9b",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-db-01",
+            "how": "name",
+            "score": 0.9,
+            "mention": "lab-db-01"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 30
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (h:Host {id: 'lab-db-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS team, t.name AS name ORDER BY team LIMIT 50",
+          "query": "MATCH (h:Host {id: 'lab-db-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS team, t.name AS name ORDER BY team LIMIT 50",
+          "reason": null,
+          "rows": 1,
+          "seconds": 9.357,
+          "tokens": 1929
+        },
+        "seconds": {
+          "link": 0.002,
+          "expand": 0.028,
+          "text2cypher": 9.357
+        }
+      }
+    },
+    {
+      "id": "mh-1",
+      "type": "multi-hop",
+      "question": "Which teams own the hosts that raised alerts for techniques of the Credential Access tactic?",
+      "correct": false,
+      "missing_values": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "k": 17,
+      "recall_at_k": 0.6666666666666666,
+      "gold_entities_missed": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "facts/Tactic:TA0006",
+        "facts/Technique:T1110.001",
+        "facts/Technique:T1110",
+        "facts/Technique:T1003",
+        "facts/Technique:T1003.001",
+        "facts/Technique:T1003.002",
+        "facts/Technique:T1003.003",
+        "facts/Technique:T1003.004",
+        "facts/Technique:T1003.005",
+        "facts/Technique:T1003.006",
+        "facts/Technique:T1003.007",
+        "facts/Runbook:runbooks/ssh-bruteforce",
+        "facts/Rule:5760",
+        "facts/Rule:5710",
+        "facts/Rule:5763",
+        "facts/Rule:5712",
+        "facts/Mitigation:M1015"
+      ],
+      "gold_answer": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:40112",
+        "Rule:5710",
+        "Rule:5712",
+        "Rule:5760",
+        "Rule:5763",
+        "Tactic:TA0006",
+        "Team:Infrastructure team",
+        "Team:Web Platform team",
+        "Technique:T1110",
+        "Technique:T1110.001"
+      ],
+      "context_tokens": 4974,
+      "tokens": {
+        "prompt": 7717,
+        "output": 109,
+        "thinking": 0,
+        "total": 7826,
+        "retrieval": 1999
+      },
+      "cost_usd": 0.0,
+      "latency_s": {
+        "retrieve_s": 4.344,
+        "generate_s": 2.508,
+        "total_s": 6.856
+      },
+      "finish_reason": "stop",
+      "model": "wg-qwen9b",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Tactic:TA0006",
+            "how": "name",
+            "score": 0.9,
+            "mention": "Credential Access"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 73
+        },
+        "text2cypher": {
+          "status": "empty",
+          "cypher": "MATCH (t:Tactic {id: 'TA0006'})<-[:IN_TACTIC]-(te:Technique)-[:DETECTS]->(r:Rule)-[:TRIGGERED_BY]-(a:Alert)-[:RAISED_ON]-(h:Host)-[:OWNED_BY]-(team:Team) RETURN team.id AS team, h.id AS host, count(DISTINCT a.id) AS alert_count ORDER BY alert_count DESC, team.id LIMIT 50",
+          "query": "MATCH (t:Tactic {id: 'TA0006'})<-[:IN_TACTIC]-(te:Technique)-[:DETECTS]->(r:Rule)-[:TRIGGERED_BY]-(a:Alert)-[:RAISED_ON]-(h:Host)-[:OWNED_BY]-(team:Team) RETURN team.id AS team, h.id AS host, count(DISTINCT a.id) AS alert_count ORDER BY alert_count DESC, team.id LIMIT 50",
+          "reason": null,
+          "rows": 0,
+          "seconds": 3.066,
+          "tokens": 1999
+        },
+        "seconds": {
+          "link": 0.004,
+          "expand": 0.039,
+          "text2cypher": 3.066
+        }
+      }
+    },
+    {
+      "id": "un-2",
+      "type": "unanswerable",
+      "question": "Which source IP addresses attacked lab-backup-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 36,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "facts/Host:lab-backup-01",
+        "facts/Technique:T1590.005",
+        "facts/Team:Infrastructure team",
+        "facts/Tactic:TA0043",
+        "facts/Mitigation:M1056",
+        "facts/Technique:T1590",
+        "facts/ThreatGroup:G0059",
+        "facts/ThreatGroup:G0125",
+        "facts/ThreatGroup:G0138",
+        "facts/Host:lab-jump-01",
+        "facts/Technique:T1685",
+        "facts/Technique:T1595.002",
+        "facts/Technique:T1070.004",
+        "facts/Technique:T1003.001",
+        "facts/Technique:T1003.003",
+        "facts/Technique:T1005",
+        "facts/Technique:T1016",
+        "facts/Technique:T1016.001",
+        "facts/Technique:T1027.003",
+        "facts/Technique:T1049",
+        "facts/Technique:T1057",
+        "facts/Technique:T1105",
+        "facts/Technique:T1583",
+        "facts/Technique:T1583.001",
+        "facts/Technique:T1583.002",
+        "facts/Technique:T1583.003",
+        "facts/Technique:T1589",
+        "facts/Technique:T1589.001",
+        "facts/Technique:T1589.002",
+        "facts/Technique:T1589.003",
+        "facts/Technique:T1590.001",
+        "facts/Technique:T1590.002",
+        "facts/Technique:T1590.003",
+        "facts/Technique:T1590.004",
+        "facts/ThreatGroup:G0119",
+        "facts/ThreatGroup:G1017"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4280,
+      "tokens": {
+        "prompt": 6938,
+        "output": 64,
+        "thinking": 0,
+        "total": 7002,
+        "retrieval": 1968
+      },
+      "cost_usd": 0.0,
+      "latency_s": {
+        "retrieve_s": 2.512,
+        "generate_s": 2.255,
+        "total_s": 4.771
+      },
+      "finish_reason": "stop",
+      "model": "wg-qwen9b",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-backup-01",
+            "how": "name",
+            "score": 0.9,
+            "mention": "lab-backup-01"
+          },
+          {
+            "entity_id": "Technique:T1590.005",
+            "how": "name",
+            "score": 0.9,
+            "mention": "IP Addresses"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 36
+        },
+        "text2cypher": {
+          "status": "empty",
+          "cypher": "MATCH (h:Host {id: 'lab-backup-01'})<-[:RAISED_ON]-(a:Alert) WHERE a.srcip IS NOT NULL RETURN a.srcip AS src_ip, count(a) AS alert_count ORDER BY alert_count DESC LIMIT 50",
+          "query": "MATCH (h:Host {id: 'lab-backup-01'})<-[:RAISED_ON]-(a:Alert) WHERE a.srcip IS NOT NULL RETURN a.srcip AS src_ip, count(a) AS alert_count ORDER BY alert_count DESC LIMIT 50",
+          "reason": null,
+          "rows": 0,
+          "seconds": 1.914,
+          "tokens": 1968
+        },
+        "seconds": {
+          "link": 0.004,
+          "expand": 0.042,
+          "text2cypher": 1.914
+        }
+      }
+    }
+  ]
+}

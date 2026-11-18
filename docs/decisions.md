@@ -366,7 +366,11 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
   says "not found in the data", token usage and latency (retrieve / generate / total).
 - Budget: an item costs its measured `Card.tokens` (Qwen3 tokenizer) plus an estimate
   for its `<card …>` wrapper (characters / 3); items without a count are estimated the
-  same way. 5000 context tokens + the ~330-token system prompt + the question + up to
+  same way. Every strategy fills the same budget (stage 2b): a strategy ranks as many
+  items as it has, and the packer keeps them while they fit, skipping an item that does
+  not and trying the next ones, so the context ends full (no left-out item would still
+  fit). `kg eval` records k, the number of items that fit, per question and its mean. The
+  hybrid strategy measures its items with the cards' tokenizer too (D23). 5000 context tokens + the ~330-token system prompt + the question + up to
   1024 answer tokens fit the local model's 8192.
 - One answer prompt for every strategy and backend (`prompt.SYSTEM_PROMPT`): answer only
   from the context, cite entity ids in square brackets exactly as in the card's
@@ -404,12 +408,21 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
 - Strategy `vector` (`kg/kg/retrieval/vector.py`): neo4j-graphrag `VectorRetriever` over
   `card_embedding` with `QueryEmbedder` (the question in the Qwen3-Embedding query
   format, D16), `return_properties` id/type/text/entity_ids/tokens; it runs the Cypher
-  `SEARCH` clause in a READ transaction. The top `k = 10` cards by cosine similarity go
-  through the shared packing (D17). No graph traversal, no re-ranking, no query
-  rewriting: this is the baseline the graph strategies are compared with.
-- `k = 10` is the usual top-k; the 5000-token budget is a cap, and ten cards use about
-  1.2–2K tokens of it. Filling the budget would take ~30 of the 111 cards. `--top-k`
-  changes it.
+  `SEARCH` clause in a READ transaction. Every card is ranked by cosine similarity and
+  goes through the shared packing (D17), which keeps cards in rank order until the
+  5000-token budget is full. No graph traversal, no re-ranking, no query rewriting: this
+  is the baseline the graph strategies are compared with.
+- Equal budget (stage 2b): every strategy fills the same 5000 tokens, so the baseline is
+  not handicapped by a small top-k. On the smoke set k (the cards that fit) is 11–29,
+  mean 19.7, and the context 4947–5000 estimated tokens. Stage 2a used the top 10 (k = 10,
+  1.0–4.7K tokens, the budget only a cap); that run is kept as
+  `eval/results/smoke-vector-top10-*.json`. `--top-k N` ranks only the top N cards.
+- Re-run with the equal budget (Gemini, 10 questions): still 5/10, mean recall@k 0.68 →
+  0.83, $0.077 → $0.128 (dry-run estimate ≤ $0.155); local 2/3 again. More cards bring
+  more of the gold entities but not the ones the failures miss: `rule/5712` for a
+  question that names the rule by id, the owners' host cards for the multi-hop
+  questions, the other host-days for an aggregation
+  ([eval/results/RESULTS.md](../eval/results/RESULTS.md)).
 - `uv run kg ask "QUESTION" [--strategy vector] [--backend gemini|local] [--thinking
   low|medium|high] [--top-k N]` prints the answer, the cited ids (and any cited id that
   is in no context card), the retrieved card ids with scores, context size, prompt /
@@ -450,3 +463,146 @@ APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
 - The packer's estimate ran 6–9 % below the backends' prompt counts (un-2: estimated
   ~5080 prompt tokens, Gemini 5528, Ollama 5493); the 8K local window still leaves
   ~1.6K tokens of margin above a full 5000-token context and 1024 answer tokens.
+- Fairness (stage 2b): every gold entity must be described by a card (`DESCRIBES`), so
+  a question is answerable from the data the shared corpus covers and measures
+  retrieval, not the corpus scope. `kg gold` marks a question that breaks the rule and
+  `kg gold --check` exits 1 (`evaluation.undescribed`: one query per label of the gold
+  ids). The smoke set passes; a planted question needing T1003 (no fired rule detects
+  it, so it has no card) is flagged in the live test. Rule stated in
+  [eval/README.md](../eval/README.md#fairness-answerable-from-the-corpus).
+
+# Stage 2b — onboarding, equal budget, hybrid retriever
+
+Numbers measured on 2026-11-18 on the throwaway Neo4j with the snapshot graph (`kg load
+all --offline`; fingerprints identical to the main graph's, which was only read).
+Teammate onboarding: [onboarding.md](onboarding.md). Equal budget and fairness: D17–D19.
+
+## D20. Entity linking without an LLM
+
+- `kg/kg/retrieval/linking.py`, step (a) of the hybrid strategy. Exact ids anywhere in the
+  question: technique (`T1110`, `T1110.001`), tactic (`TA0006`), mitigation (`M1036`);
+  rule ids only after "rule(s)" or "sid" ("rules 5710 and 5712"), agent ids only after
+  "agent", so levels, counts and dates are never linked. Each id must be a node.
+- Exact names as a whole phrase of the question (lower case, punctuation ignored): host
+  and team names and runbook ids, titles and slugs (read once); technique, tactic and
+  mitigation names through the new full-text index `entity_names`. The question's words
+  (stopwords dropped) go to the index OR'ed, it proposes up to 100 names, and only a name
+  that occurs as a whole phrase is linked. An ATT&CK name inside a longer linked ATT&CK
+  name is dropped ("Execution" inside "User Execution"), but not inside a runbook title
+  ("SSH brute force" links the runbook, T1110 *Brute Force* and T1021.004 *SSH*).
+- The index is queried with the Cypher 25 `SEARCH` clause: `db.index.fulltext.queryNodes`
+  is deprecated as of Neo4j 2026.10 (the server says so in a notification).
+- Fallback only when nothing is named: the top 3 cards by vector similarity, then
+  `(:Card)-[:DESCRIBES]->(entity)` in the same READ query (neo4j-graphrag
+  `VectorCypherRetriever`); the card's subject gets the card's score, its other entities
+  half of it, at most 6 seeds. Scores: 1.0 exact id, 0.9 exact name. These numbers were
+  set before the smoke run and not tuned.
+- Smoke questions: sh-1, ag-1 → the host; sh-2 → `Rule:5712` (the vector miss of D18);
+  mh-1 → `Tactic:TA0006` ("Credential Access"); mh-2 → the runbook (title "Unauthorized
+  sudo"); un-2 → lab-backup-01 and T1590.005 (*IP Addresses* is a technique name:
+  lexical noise, harmless). ag-2, cg-1, cg-2 and un-1 name nothing and use the fallback.
+  Linking takes ≤ 0.1 s; no LLM call.
+- Source: https://neo4j.com/docs/cypher-manual/current/indexes/semantic-indexes/full-text-indexes/
+  (multi-label `ON EACH`, `standard-no-stop-words` analyzer, `SEARCH` preferred as of
+  2026.09).
+
+## D21. Schema-aware expansion
+
+- `kg/kg/retrieval/expansion.py`, step (b). From the linked entities it follows only the
+  ontology's relationship types (`IN_TACTIC`, `SUBTECHNIQUE_OF`, `MITIGATED_BY`, `USES`,
+  `CHILD_OF`, `DETECTS`, `COVERS`, `RUNS_AGENT`, `OWNED_BY`) in both directions, up to 2
+  hops. Alerts are never listed: `(Rule)<-[:TRIGGERED_BY]-(Alert)-[:RAISED_ON]->(Host)` is
+  one aggregated `ALERTS` edge per rule and host (count, first and last time, top source
+  IPs and users) and counts as one hop. Cards and `DESCRIBES` are left out.
+- Fan-out: per node, type and direction the neighbours that alerts touch most come
+  first (then by id), 10 when expanding a seed and 5 at hop 1; the line gives the total
+  (`techniques in this tactic (IN_TACTIC ←, 68, top 10 by alerts)`), so counts stay honest.
+- One fact block per node: its own properties (to-one relationships, a host's owner and
+  agent and a sub-technique's parent, written as properties), the alerts that touch it,
+  then one line per relationship group it expanded. Entities appear as typed ids
+  (`Rule:5712`), the ids the answer prompt asks to cite; ATT&CK descriptions are cut to
+  their first sentence (the cleaning is shared with the corpus in `kg/text.py`).
+- Ranking: link score × 0.5^hop, × 1.5 when alerts touch the node; the shared packer
+  keeps that order. Every block is measured with the Qwen3 tokenizer (D23).
+- `--no-expansion` keeps 0 hops: only the linked entities' own blocks.
+- Limit seen in the smoke run: 2 hops from a tactic reach techniques and their rules, not
+  the hosts and owners (mh-1 needs 5 hops); such questions rely on Text2Cypher (D22).
+
+## D22. Text2Cypher and the Cypher guard
+
+- `kg/kg/retrieval/text2cypher.py`, step (c): one generated query for counts, lists and
+  filters. The prompt is neo4j-graphrag's `Text2CypherTemplate` with our own text; the
+  call goes to the answer backend (`llm.generate`). Not `Text2CypherRetriever`: it runs
+  the query right after its own EXPLAIN check (`query_type != "r"` in the 1.24.0 source),
+  and our guard must run first; the backends also need thinking control and token
+  counts (D17). Not its `extract_cypher` either: it back-quotes multi-word labels by
+  regex, which can rewrite a valid query; we take the first code fence or the text.
+- Schema from the ontology, not `apoc.meta`: `SCHEMA_PROPERTIES` and
+  `SCHEMA_REL_PROPERTIES` in `kg/kg/ontology.py` (types and value formats, e.g.
+  `Alert.timestamp: STRING (UTC 'YYYY-MM-DDTHH:MM:SS.mmmZ')`), with the relationship
+  triples; Card, provenance and STIX ids are left out (~880 tokens). A live test checks
+  every entry against the graph's `valueType()`.
+- Few-shot: 10 examples in `kg/ontology/text2cypher_examples.jsonl`. `load_examples()`
+  refuses an example whose question equals or nearly equals (word Jaccard ≥ 0.5) a
+  question in `eval/questions/*.jsonl`, or whose Cypher equals a `gold_cypher`; a unit
+  test runs that check, and a live test runs every example through the guard (all
+  return rows). The linked entities (by id or name, not the vector guesses) go into the
+  prompt as patterns, `(:Rule {id: 5712})`.
+- Guard (`kg/kg/retrieval/guard.py`), before anything runs:
+  1. text, with strings and comments masked: one statement; no CREATE, MERGE, SET,
+     DELETE, REMOVE, DROP, FOREACH, LOAD CSV, USE, SHOW, GRANT, …; CALL only for
+     `db.labels`, `db.relationshipTypes`, `db.propertyKeys` (so no CALL subquery and no
+     `CALL {…} IN TRANSACTIONS`); no `apoc.*`, `dbms.*`, `gds.*`; no EXPLAIN / PROFILE /
+     CYPHER prefix; a RETURN; a final `LIMIT`, appended when missing and lowered to 50;
+  2. `EXPLAIN` (planned, not run): query type `"r"`, and no procedure outside the
+     allowlist, `LoadCSV` operator or apoc/dbms function in the plan. On Neo4j 2026.10.2
+     `LOAD CSV` and APOC functions plan as `"r"`, so the query type alone is not enough.
+  Then it runs through `ReadOnlyGraph.records()`: a READ transaction (the server rejects
+  writes anyway, D4), `unit_of_work` timeout 5 s (a live test sees
+  `TransactionTimedOut`), at most 50 rows fetched. Unit tests reject 39 write and
+  malicious queries in the text layer and 9 in the plan layer; live tests check that
+  writes leave the graph unchanged and that the plan layer alone catches LOAD CSV,
+  APOC and procedures.
+- On rejection, error (syntax, timeout, backend) or no rows the context is linking +
+  expansion. The trace keeps the Cypher as generated and as run, the status, reason,
+  rows, tokens and time; `kg ask` prints it, `kg eval` stores it per question.
+- Rows become one context item: the query, then one JSON object per row (≤ 2000 tokens;
+  nodes without embedding or provenance); its entity ids come from nodes, typed ids and
+  columns named after a label (`host`, `rules`, …), each checked in the graph.
+- Smoke: all 10 Gemini queries passed the guard (8 with rows, the 2 traps empty); the
+  local model reversed `DETECTS` once (valid Cypher, no rows, fallback).
+- Limits: the text layer is a deny list over Cypher keywords and fails closed (a column
+  alias `use` is refused); read-only transactions stay the backstop.
+- Sources: https://neo4j.com/docs/neo4j-graphrag-python/current/user_guide_rag.html
+  (Text2CypherRetriever, "not guaranteed to be syntactically correct"),
+  https://neo4j.com/docs/cypher-manual/current/planning-and-tuning/execution-plans/
+  ("EXPLAIN: plans the query but does not run it"),
+  https://neo4j.com/docs/python-manual/current/transactions/ (`unit_of_work(timeout=…)`;
+  read mode is not access control), the neo4j 6.4.1 driver source for
+  `ResultSummary.query_type` (`"r"`, `"rw"`, `"w"`, `"s"`; the API page could not be read
+  in full) and the neo4j-graphrag 1.24.0 source of `Text2CypherRetriever`.
+
+## D23. Hybrid strategy and the smoke comparison
+
+- `kg/kg/retrieval/hybrid.py`: context = the Text2Cypher rows item (when valid) + the
+  fact blocks, in that order, same 5000-token budget and answer prompt as `vector`.
+  `kg ask|eval --strategy hybrid [--no-text2cypher] [--no-expansion]`; result files are
+  named by variant (`smoke-hybrid-no-t2c-gemini.json`) for the ablations later.
+  `--dry-run` counts both LLM calls (≤ $0.261 for the smoke set).
+- Equal budget, measured: every hybrid item is counted with the Qwen3 tokenizer that
+  `Card.tokens` comes from (`kg.embeddings.TokenCounter`, Ollama `prompt_eval_count`,
+  ~22 ms per item, cached by text). The first smoke run counted characters / 3, and the
+  check with the tokenizer showed the fact text 23 % larger than counted (up to 42 %),
+  i.e. more context than the baseline. That run is kept as
+  `eval/results/smoke-hybrid-estimated-budget-*.json` (same verdicts).
+- Smoke run ([eval/results/RESULTS.md](../eval/results/RESULTS.md#vector-vs-hybrid-stage-2b)),
+  Gemini, 10 questions: vector 5/10, hybrid 10/10 (every type 2/2); mean recall@k 0.83 →
+  0.93; 63 865 → 79 568 tokens (Text2Cypher 22 719); $0.128 → $0.154; mean latency
+  4.6 → 15.1 s, median 3.9 → 11.4 s (the Text2Cypher call; two outliers on Gemini's side,
+  41.9 s and 16.0 s). Local `wg-qwen9b` on sh-1, mh-1, un-2: 2/3 for both. All answers
+  read: the verdicts hold, no id cited outside the context.
+- The 10 smoke questions were in view while the hybrid was built; the teammates' set is
+  the real comparison, with the ablation flags.
+- Cost of the stage: $0.495 on Gemini (onboarding checks $0.011 + $0.021 for the hybrid
+  `kg ask`, vector re-run $0.128, one calibration `kg ask` $0.014, hybrid $0.166 +
+  $0.154 after the budget fix).

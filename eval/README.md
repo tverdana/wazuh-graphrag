@@ -66,6 +66,23 @@ answers cite them in square brackets, and every card lists the ids it describes.
 - Use the property values of the graph (`docs/ontology.md`): `Host.should_be_monitored`,
   `Agent.status`, `Alert.timestamp` (UTC, `…Z`), `Rule.level`, `Tactic.name`, …
 
+## Fairness: answerable from the corpus
+
+Every gold entity id must be described by at least one card
+(`(:Card)-[:DESCRIBES]->(entity)`, i.e. it is in some card's `entity_ids`). The cards are
+the text corpus every text-based strategy shares (111 cards: the lab's hosts, teams,
+agents and alert activity, the rules that fired and their parents, the techniques they
+detect with their tactics and mitigations, the runbooks;
+[D15](../docs/decisions.md#d15-text-corpus-deterministic-cards-generated-from-the-graph)).
+A question about a node outside that scope (a technique no fired rule detects, a threat
+group) would measure the corpus, not retrieval, so it is not fair to the vector
+baseline.
+
+`kg gold` prints `! described by no card` under such a question, and `kg gold --check`
+exits 1 and names it. Unanswerable questions have no gold entities and always pass.
+Aggregations over alerts pass when their host or rule is described (the activity cards
+hold the counts per host and day).
+
 ## Question types
 
 | Type | What it needs | Smoke examples |
@@ -94,17 +111,20 @@ From `kg/`, with the snapshot graph loaded (`uv run kg load all --offline`):
 
 ```bash
 uv run kg gold ../eval/questions/smoke.jsonl            # run gold_cypher, write the gold fields
-uv run kg gold ../eval/questions/smoke.jsonl --check    # exit 1 if the gold fields are stale
+uv run kg gold ../eval/questions/smoke.jsonl --check    # exit 1 if stale or a gold entity has no card
 uv run kg eval ../eval/questions/smoke.jsonl --dry-run  # retrieval only: context sizes, cost estimate
 uv run kg eval ../eval/questions/smoke.jsonl                       # Gemini, strategy vector
 uv run kg eval ../eval/questions/smoke.jsonl --backend local --ids sh-1,mh-1,un-2
+uv run kg eval ../eval/questions/smoke.jsonl --strategy hybrid     # + --no-text2cypher / --no-expansion
 ```
 
-`kg eval` makes one LLM call per question (Gemini: about $0.01 per question with the
-vector baseline; run `--dry-run` first) and writes
-`eval/results/<set>-<strategy>-<backend>.json`: the run settings, a summary and one row
-per question (answer, cited ids, retrieved card ids, gold, scores, tokens, cost,
-latency).
+`kg eval` makes one LLM call per question with `vector` (Gemini ≈ $0.013 per question at
+the full budget) and two with `hybrid` (the Cypher, then the answer; ≈ $0.015); run
+`--dry-run` first. It writes `eval/results/<set>-<variant>-<backend>.json` (variant:
+`vector`, `hybrid`, `hybrid-no-t2c`, `hybrid-no-expansion`): the run settings, a summary
+and one row per question (answer, cited ids, retrieved item ids, gold, scores, tokens
+with the Text2Cypher share, cost, latency, and for `hybrid` a `trace` with the linked
+entities and the generated Cypher, its status and the reason for a rejection).
 
 ## Scores
 

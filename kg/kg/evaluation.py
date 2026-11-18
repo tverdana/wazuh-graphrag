@@ -13,6 +13,9 @@ Scoring, per answer:
   (case-insensitive, as a whole token: T1110 does not match T1110.001);
 - recall@k: the share of gold_entity_ids found in the entity ids of the k
   context items (none for unanswerable questions).
+
+Fairness: every gold entity must be described by a card (undescribed()), so a
+question is answerable from the data the shared text corpus covers.
 """
 
 import json
@@ -21,7 +24,7 @@ from collections import Counter
 from pathlib import Path
 
 from kg.client import ReadOnlyGraph
-from kg.ontology import parse_entity_id
+from kg.ontology import entity_id, parse_entity_id
 from kg.retrieval import Answer
 
 QUESTION_KEYS = (
@@ -102,6 +105,26 @@ def fill_gold(graph: ReadOnlyGraph, questions: list[dict]) -> list[dict]:
     return filled
 
 
+def undescribed(graph: ReadOnlyGraph, question: dict) -> list[str]:
+    """Gold entity ids that no Card DESCRIBES: the corpus cannot reach them, so the
+    question would measure the corpus scope instead of retrieval (eval/README.md)."""
+    if graph.query("MATCH (c:Card) RETURN count(c) AS n")[0]["n"] == 0:
+        raise QuestionError("no Card layer in the graph; run `uv run kg load cards`")
+    by_label: dict[str, list] = {}
+    for eid in question["gold_entity_ids"]:
+        label, node_id = parse_entity_id(eid)
+        by_label.setdefault(label, []).append(node_id)
+    missing = []
+    for label, ids in by_label.items():
+        rows = graph.query(
+            f"UNWIND $ids AS id MATCH (n:{label} {{id: id}}) "
+            "WHERE NOT EXISTS { (:Card)-[:DESCRIBES]->(n) } RETURN n.id AS id",
+            {"ids": ids},
+        )
+        missing += [entity_id(label, r["id"]) for r in rows]
+    return sorted(missing)
+
+
 def gold_values(gold_answer: list) -> list[str]:
     values = []
     for item in gold_answer:
@@ -157,11 +180,13 @@ def result_row(question: dict, answer: Answer) -> dict:
             "output": u.output_tokens,
             "thinking": u.thinking_tokens,
             "total": u.total_tokens,
+            "retrieval": answer.retrieval.usage.total_tokens,  # Text2Cypher
         },
         "cost_usd": round(u.cost_usd(answer.backend), 6),
         "latency_s": {k: round(v, 3) for k, v in answer.latency.items()},
         "finish_reason": answer.finish_reason,
         "model": answer.model,
+        "trace": answer.retrieval.trace,  # hybrid: links and the generated Cypher
     }
 
 
@@ -174,6 +199,7 @@ def summary(rows: list[dict]) -> dict:
         "questions": len(rows),
         "correct": sum(r["correct"] for r in rows),
         "correct_by_type": {t: f"{sum(v)}/{len(v)}" for t, v in by_type.items()},
+        "mean_k": round(sum(r["k"] for r in rows) / len(rows), 1) if rows else None,
         "mean_recall_at_k": round(sum(recalls) / len(recalls), 3) if recalls else None,
         "tokens": sum(r["tokens"]["total"] for r in rows),
         "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),

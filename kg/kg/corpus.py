@@ -18,7 +18,6 @@ those techniques' tactics and mitigations, and the runbooks.
 
 import hashlib
 import json
-import re
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
@@ -27,6 +26,7 @@ from wazuh_mcp.knowledge import bundle_root, load_bundle, parse_document
 
 from kg.etl import LoadError, attack, runbooks
 from kg.ontology import DESCRIBED_LABELS, entity_id, parse_entity_id  # noqa: F401
+from kg.text import clean_attack_text
 
 ROOT = Path(__file__).resolve().parents[2]
 CORPUS_FILE = Path(__file__).resolve().parents[1] / "data" / "corpus" / "cards.jsonl"
@@ -227,19 +227,6 @@ def _check_runbook_files(rows: list[dict]) -> None:
 
 
 # --- tables -> cards (pure) --------------------------------------------------------
-
-CITATION = re.compile(r"\s*\(Citation:[^)]*\)")
-MD_LINK = re.compile(r"\[([^\]]+)\]\([^)]*\)")
-HTML_TAG = re.compile(r"</?[A-Za-z][^>]*>")
-
-
-def clean_attack_text(text: str | None) -> str:
-    """ATT&CK prose without citation markers, markdown links and HTML tags."""
-    text = CITATION.sub("", text or "")
-    text = MD_LINK.sub(r"\1", text)
-    text = HTML_TAG.sub("", text)
-    lines = [line.rstrip() for line in text.strip().splitlines()]
-    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
 
 
 def _sentence(text: str | None) -> str:

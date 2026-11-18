@@ -10,7 +10,8 @@ while they fit the budget (~5K tokens, so the local model's 8K context has room
 for the prompt and the answer) and wraps each one as data, not instructions.
 Every strategy shares the answer prompt (kg.retrieval.prompt) and the backends
 (kg.retrieval.llm: Gemini or the local Ollama model). The graph is read through
-kg.client.ReadOnlyGraph only.
+kg.client.ReadOnlyGraph only. Strategies: `vector` (the baseline, D18) and
+`hybrid` (linking, expansion and Text2Cypher, kg.retrieval.hybrid).
 """
 
 import math
@@ -45,6 +46,8 @@ class Retrieval:
     dropped: list[Item]  # ranked, but over the budget
     context_tokens: int  # estimate: item tokens + wrapper estimate
     seconds: float
+    usage: llm.Usage = field(default_factory=llm.Usage)  # LLM calls while retrieving
+    trace: dict = field(default_factory=dict)  # strategy details (links, Cypher, ...)
 
 
 @dataclass
@@ -58,7 +61,7 @@ class Answer:
     cited_outside_context: list[str]  # cited, but in no context item
     not_found: bool  # the answer says "not found in the data"
     retrieval: Retrieval
-    usage: llm.Usage
+    usage: llm.Usage  # every LLM call: retrieval (Text2Cypher) + answer
     finish_reason: str | None
     latency: dict[str, float] = field(default_factory=dict)  # retrieve/generate/total s
 
@@ -74,6 +77,9 @@ class Answer:
 
 
 class Strategy(Protocol):
+    """Ranks items for a question. Optional attributes, about the last call:
+    `usage` (llm.Usage of LLM calls made while retrieving) and `trace` (a dict)."""
+
     name: str
 
     def candidates(self, question: str) -> list[Item]:
@@ -145,6 +151,8 @@ def retrieve(
         dropped,
         tokens,
         time.perf_counter() - start,
+        getattr(strategy, "usage", None) or llm.Usage(),
+        dict(getattr(strategy, "trace", None) or {}),
     )
 
 
@@ -175,7 +183,7 @@ def answer(
         cited_outside_context=[e for e in cited if e not in in_context],
         not_found=prompt.is_not_found(generation.text),
         retrieval=retrieval,
-        usage=generation.usage,
+        usage=retrieval.usage + generation.usage,
         finish_reason=generation.finish_reason,
         latency={
             "retrieve_s": retrieval.seconds,
@@ -191,5 +199,11 @@ def _vector(graph: ReadOnlyGraph, **options) -> Strategy:
     return VectorStrategy(graph, **options)
 
 
+def _hybrid(graph: ReadOnlyGraph, **options) -> Strategy:
+    from kg.retrieval.hybrid import HybridStrategy
+
+    return HybridStrategy(graph, **options)
+
+
 # name -> factory(graph, **options)
-_STRATEGIES = {"vector": _vector}
+_STRATEGIES = {"vector": _vector, "hybrid": _hybrid}

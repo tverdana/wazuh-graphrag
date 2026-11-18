@@ -97,12 +97,15 @@ def vector(graph):
     ],
 )
 def test_vector_finds_the_obvious_card(vector, question, expected) -> None:
-    from kg.retrieval import retrieve
+    from kg.retrieval import block, retrieve
 
     run = retrieve(question, vector)
     ids = [item.id for item in run.items]
     assert expected <= set(ids), ids
-    assert len(ids) == 10 and run.context_tokens <= 5000
+    # equal budget: the cards fill it; no card left out would still fit
+    assert len(ids) > 10 and run.context_tokens <= 5000
+    assert all(block(d)[1] > 5000 - run.context_tokens for d in run.dropped)
+    assert len(run.items) + len(run.dropped) == 111
     scores = [item.score for item in run.items]
     assert scores == sorted(scores, reverse=True)
     assert all(item.tokens and item.entity_ids for item in run.items)
@@ -124,3 +127,18 @@ def test_smoke_gold_answers_are_current(graph) -> None:
     path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
     questions = evaluation.load_questions(path)
     assert evaluation.fill_gold(graph, questions) == questions
+
+
+def test_fairness_flags_a_question_the_corpus_cannot_answer(graph) -> None:
+    """Every smoke gold entity has a card; T1003 (detected by no fired rule) has none."""
+    from kg import evaluation
+
+    path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
+    for q in evaluation.load_questions(path):
+        assert evaluation.undescribed(graph, q) == [], q["id"]
+    unfair = {
+        "id": "x",
+        "type": "single-hop",
+        "gold_entity_ids": ["Tactic:TA0006", "Technique:T1003"],
+    }
+    assert evaluation.undescribed(graph, unfair) == ["Technique:T1003"]

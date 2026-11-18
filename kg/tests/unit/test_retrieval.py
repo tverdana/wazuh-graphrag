@@ -134,6 +134,46 @@ def test_answer_uses_the_shared_prompt_and_reports_everything(monkeypatch) -> No
     assert result.strategy == "fake" and result.model == "fake-model"
 
 
+def test_pack_fills_the_budget() -> None:
+    """Equal budget: a skipped item is followed by smaller ones that still fit, so
+    no left-out item would fit at the end."""
+    items = [item(i, tokens) for i, tokens in enumerate([300, 900, 250, 600, 40, 30])]
+    _, kept, dropped, used = retrieval.pack(items, budget=1000)
+    assert [i.id for i in kept] == ["card/0", "card/2", "card/4", "card/5"]
+    assert all(retrieval.block(d)[1] > 1000 - used for d in dropped)
+
+
+def test_vector_ranks_every_card_by_default() -> None:
+    from kg.retrieval import vector
+
+    searched = []
+
+    class Graph:
+        def query(self, cypher, params=None):
+            assert cypher == "MATCH (c:Card) RETURN count(c) AS n"
+            return [{"n": 111}]
+
+        def retriever(self, factory, **kwargs):
+            def search(query_text, top_k):
+                searched.append(top_k)
+                return SimpleNamespace(items=[])
+
+            return SimpleNamespace(search=search)
+
+    vector.VectorStrategy(Graph(), embedder=object()).candidates("q")  # type: ignore[arg-type]
+    vector.VectorStrategy(Graph(), top_k=5, embedder=object()).candidates("q")  # type: ignore[arg-type]
+    assert searched == [111, 5]
+
+
+def test_usage_adds_up() -> None:
+    total = llm.Usage(100, 10, 5) + llm.Usage(2000, 30, 50)
+    assert (total.prompt_tokens, total.output_tokens, total.thinking_tokens) == (
+        2100,
+        40,
+        55,
+    )
+
+
 def test_make_strategy_rejects_unknown_names() -> None:
     with pytest.raises(ValueError, match="unknown strategy"):
         retrieval.make_strategy("nope", graph=None)  # type: ignore[arg-type]

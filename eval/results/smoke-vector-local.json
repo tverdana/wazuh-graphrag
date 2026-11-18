@@ -20,10 +20,11 @@
       "multi-hop": "0/1",
       "unanswerable": "1/1"
     },
-    "mean_recall_at_k": 0.875,
-    "tokens": 10676,
+    "mean_k": 16.7,
+    "mean_recall_at_k": 0.917,
+    "tokens": 17249,
     "cost_usd": 0.0,
-    "mean_latency_s": 4.13
+    "mean_latency_s": 6.33
   },
   "results": [
     {
@@ -32,10 +33,10 @@
       "question": "Which team owns the host lab-db-01?",
       "correct": true,
       "missing_values": [],
-      "k": 10,
+      "k": 22,
       "recall_at_k": 1.0,
       "gold_entities_missed": [],
-      "answer": "The Database team owns the host lab-db-01 [Team:Database team; Host:lab-db-01].",
+      "answer": "The **Database team** owns the host `lab-db-01` [Team:Database team; Host:lab-db-01].",
       "not_found": false,
       "cited_ids": [
         "Team:Database team",
@@ -52,7 +53,19 @@
         "activity/lab-db-01/2026-11-18",
         "activity/lab-db-01/2026-10-26",
         "host/lab-web-01",
-        "host/lab-backup-01"
+        "host/lab-backup-01",
+        "host/lab-jump-01",
+        "rule/510",
+        "host/lab-kiosk-01",
+        "activity/lab-db-01/2026-10-25",
+        "rule/503",
+        "rule/501",
+        "rule/509",
+        "rule/500",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-11-18",
+        "runbook/runbooks/agent-disconnected",
+        "rule/506"
       ],
       "gold_answer": [
         "Database team"
@@ -61,18 +74,18 @@
         "Host:lab-db-01",
         "Team:Database team"
       ],
-      "context_tokens": 1201,
+      "context_tokens": 4987,
       "tokens": {
-        "prompt": 1583,
-        "output": 26,
+        "prompt": 5738,
+        "output": 30,
         "thinking": 0,
-        "total": 1609
+        "total": 5768
       },
       "cost_usd": 0.0,
       "latency_s": {
-        "retrieve_s": 0.116,
-        "generate_s": 7.145,
-        "total_s": 7.266
+        "retrieve_s": 0.117,
+        "generate_s": 9.816,
+        "total_s": 9.937
       },
       "finish_reason": "stop",
       "model": "wg-qwen9b"
@@ -86,10 +99,9 @@
         "Infrastructure team",
         "Web Platform team"
       ],
-      "k": 10,
-      "recall_at_k": 0.75,
+      "k": 17,
+      "recall_at_k": 0.8333333333333334,
       "gold_entities_missed": [
-        "Host:lab-jump-01",
         "Team:Infrastructure team",
         "Team:Web Platform team"
       ],
@@ -107,7 +119,14 @@
         "rule/510",
         "tactic/TA0008",
         "rule/501",
-        "activity/lab-web-01/2026-11-17"
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-jump-01/2026-11-18",
+        "rule/500",
+        "runbook/runbooks/prompt-injection-in-logs",
+        "technique/T1136",
+        "rule/19000",
+        "rule/509",
+        "team/Database team"
       ],
       "gold_answer": [
         "Infrastructure team",
@@ -127,18 +146,18 @@
         "Technique:T1110",
         "Technique:T1110.001"
       ],
-      "context_tokens": 2986,
+      "context_tokens": 4999,
       "tokens": {
-        "prompt": 3562,
+        "prompt": 5758,
         "output": 6,
         "thinking": 0,
-        "total": 3568
+        "total": 5764
       },
       "cost_usd": 0.0,
       "latency_s": {
-        "retrieve_s": 1.078,
-        "generate_s": 1.612,
-        "total_s": 2.697
+        "retrieve_s": 1.341,
+        "generate_s": 3.8,
+        "total_s": 5.144
       },
       "finish_reason": "stop",
       "model": "wg-qwen9b"
@@ -149,7 +168,7 @@
       "question": "Which source IP addresses attacked lab-backup-01?",
       "correct": true,
       "missing_values": [],
-      "k": 9,
+      "k": 11,
       "recall_at_k": null,
       "gold_entities_missed": [],
       "answer": "not found in the data",
@@ -165,22 +184,24 @@
         "activity/lab-jump-01/2026-11-18",
         "activity/lab-web-01/2026-10-25",
         "host/lab-jump-01",
-        "team/Facilities"
+        "team/Facilities",
+        "host/lab-web-01",
+        "team/Web Platform team"
       ],
       "gold_answer": [],
       "gold_entity_ids": [],
-      "context_tokens": 4749,
+      "context_tokens": 4957,
       "tokens": {
-        "prompt": 5493,
+        "prompt": 5711,
         "output": 6,
         "thinking": 0,
-        "total": 5499
+        "total": 5717
       },
       "cost_usd": 0.0,
       "latency_s": {
-        "retrieve_s": 0.024,
-        "generate_s": 2.396,
-        "total_s": 2.426
+        "retrieve_s": 0.028,
+        "generate_s": 3.866,
+        "total_s": 3.897
       },
       "finish_reason": "stop",
       "model": "wg-qwen9b"

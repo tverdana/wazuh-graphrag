@@ -52,6 +52,105 @@ RELATIONSHIPS = (
 )
 
 
+# Stage 2b: the properties a generated query may use (the Text2Cypher schema,
+# kg.retrieval.text2cypher), per label: name -> type and the value format. Provenance
+# (source, source_version, content_hash), STIX ids and urls are left out, and so are
+# Alert.dstip/dstport (no alert has them); Card is retrieval-only. A live test checks
+# every entry against the graph's valueType().
+SCHEMA_PROPERTIES: dict[str, dict[str, str]] = {
+    "Technique": {
+        "id": "STRING, 'T1110', sub-technique 'T1110.001'",
+        "name": "STRING, 'Brute Force'",
+        "description": "STRING",
+        "platforms": "LIST<STRING>",
+        "is_subtechnique": "BOOLEAN",
+    },
+    "Tactic": {
+        "id": "STRING, 'TA0006'",
+        "name": "STRING, 'Credential Access'",
+        "shortname": "STRING, 'credential-access'",
+        "description": "STRING",
+        "matrix_order": "INTEGER",
+    },
+    "Mitigation": {
+        "id": "STRING, 'M1036'",
+        "name": "STRING, 'Account Use Policies'",
+        "description": "STRING",
+    },
+    "ThreatGroup": {
+        "id": "STRING, 'G0007'",
+        "name": "STRING, 'APT28'",
+        "aliases": "LIST<STRING>",
+        "description": "STRING",
+    },
+    "Rule": {
+        "id": "INTEGER, 5712",
+        "level": "INTEGER, 0-16",
+        "description": "STRING",
+        "groups": "LIST<STRING>, e.g. 'sshd', 'authentication_failures'",
+        "mitre_ids": "LIST<STRING>, ATT&CK ids as the ruleset names them",
+        "status": "STRING, 'enabled' or 'disabled'",
+        "filename": "STRING, '0095-sshd_rules.xml'",
+        "frequency": "INTEGER, matches needed (correlation rules only)",
+        "timeframe": "INTEGER, seconds (correlation rules only)",
+        "if_group": "STRING, a rule group",
+        "if_matched_group": "STRING, a rule group",
+    },
+    "Runbook": {
+        "id": "STRING, 'runbooks/ssh-bruteforce'",
+        "title": "STRING, 'SSH brute force'",
+        "description": "STRING",
+        "path": "STRING",
+        "tags": "LIST<STRING>",
+        "status": "STRING",
+        "trust": "STRING",
+    },
+    "Host": {
+        "id": "STRING, hostname 'lab-db-01'",
+        "role": "STRING",
+        "criticality": "STRING, 'high', 'medium' or 'low'",
+        "should_be_monitored": "BOOLEAN",
+    },
+    "Agent": {
+        "id": "STRING, Wazuh agent id '002'",
+        "name": "STRING, the hostname",
+        "status": "STRING, 'active' or 'disconnected'",
+        "os": "STRING",
+        "version": "STRING",
+        "last_keep_alive": "STRING, ISO time",
+    },
+    "Team": {
+        "id": "STRING, the team name 'Database team'",
+        "contact": "STRING",
+    },
+    "Alert": {
+        "id": "STRING",
+        "timestamp": "STRING, UTC 'YYYY-MM-DDTHH:MM:SS.mmmZ' (string order = time order)",
+        "level": "INTEGER, the rule level",
+        "agent_id": "STRING, '001'",
+        "decoder": "STRING, 'sshd', 'sca', 'sudo', 'web-accesslog', ...",
+        "srcip": "STRING",
+        "srcport": "INTEGER",
+        "srcuser": "STRING",
+        "dstuser": "STRING",
+        "url": "STRING, path only",
+        "http_method": "STRING",
+        "http_status": "INTEGER",
+        "file_path": "STRING",
+        "fim_event": "STRING, 'added', 'modified' or 'deleted'",
+    },
+}
+SCHEMA_REL_PROPERTIES: dict[str, dict[str, str]] = {
+    "MITIGATED_BY": {"description": "STRING, how the mitigation applies"},
+    "USES": {"description": "STRING, the procedure example"},
+    "CHILD_OF": {"via": "LIST<STRING>, 'if_sid' and/or 'if_matched_sid'"},
+    "DETECTS": {
+        "mapped_from": "STRING, the revoked id the rule names",
+        "mapping": "STRING, 'revoked-by'",
+    },
+}
+
+
 def entity_id(label: str, node_id) -> str:
     """Typed graph id: `id` is unique per label only (Rule 5712, Host lab-db-01)."""
     return f"{label}:{node_id}"

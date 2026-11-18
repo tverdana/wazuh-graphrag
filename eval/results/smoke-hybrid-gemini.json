@@ -1,0 +1,1125 @@
+{
+  "run": {
+    "questions_file": "smoke.jsonl",
+    "strategy": "hybrid",
+    "variant": "hybrid",
+    "backend": "gemini",
+    "model": "gemini-4-hydrogen",
+    "thinking": "low",
+    "context_budget": 5000,
+    "ids": [
+      "sh-1",
+      "sh-2",
+      "mh-1",
+      "mh-2",
+      "ag-1",
+      "ag-2",
+      "cg-1",
+      "cg-2",
+      "un-1",
+      "un-2"
+    ]
+  },
+  "summary": {
+    "questions": 10,
+    "correct": 10,
+    "correct_by_type": {
+      "single-hop": "2/2",
+      "multi-hop": "2/2",
+      "aggregation": "2/2",
+      "coverage-gap": "2/2",
+      "unanswerable": "2/2"
+    },
+    "mean_k": 21.2,
+    "mean_recall_at_k": 0.927,
+    "tokens": 79568,
+    "cost_usd": 0.1538,
+    "mean_latency_s": 15.11
+  },
+  "results": [
+    {
+      "id": "sh-1",
+      "type": "single-hop",
+      "question": "Which team owns the host lab-db-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 27,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "Host `lab-db-01` is owned by the Database team (`dba@lab.example`) [Host:lab-db-01; Team:Database team].",
+      "not_found": false,
+      "cited_ids": [
+        "Host:lab-db-01",
+        "Team:Database team"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Host:lab-db-01",
+        "facts/Agent:002",
+        "facts/Team:Database team",
+        "facts/Rule:19009",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:510",
+        "facts/Rule:503",
+        "facts/Rule:506",
+        "facts/Rule:19003",
+        "facts/Rule:501",
+        "facts/Host:lab-web-01",
+        "facts/Host:lab-jump-01",
+        "facts/Runbook:runbooks/agent-disconnected",
+        "facts/Technique:T1685",
+        "facts/Rule:19001",
+        "facts/Rule:19006",
+        "facts/Rule:19010",
+        "facts/Rule:19011",
+        "facts/Rule:19012",
+        "facts/Rule:19013",
+        "facts/Rule:19014",
+        "facts/Rule:19015",
+        "facts/Rule:500",
+        "facts/Rule:509",
+        "facts/Rule:511"
+      ],
+      "gold_answer": [
+        "Database team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-db-01",
+        "Team:Database team"
+      ],
+      "context_tokens": 4976,
+      "tokens": {
+        "prompt": 7617,
+        "output": 90,
+        "thinking": 323,
+        "total": 8030,
+        "retrieval": 2186
+      },
+      "cost_usd": 0.014523,
+      "latency_s": {
+        "retrieve_s": 14.756,
+        "generate_s": 2.519,
+        "total_s": 17.283
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-db-01",
+            "how": "name",
+            "score": 0.9,
+            "mention": "lab-db-01"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 30
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (:Host {id: 'lab-db-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS team, t.contact AS contact ORDER BY team LIMIT 50",
+          "query": "MATCH (:Host {id: 'lab-db-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS team, t.contact AS contact ORDER BY team LIMIT 50",
+          "reason": null,
+          "rows": 1,
+          "seconds": 13.861,
+          "tokens": 2186
+        },
+        "seconds": {
+          "link": 0.003,
+          "expand": 0.035,
+          "text2cypher": 13.861
+        }
+      }
+    },
+    {
+      "id": "sh-2",
+      "type": "single-hop",
+      "question": "Which MITRE ATT&CK technique does Wazuh rule 5712 detect?",
+      "correct": true,
+      "missing_values": [],
+      "k": 30,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "Wazuh rule 5712 detects MITRE ATT&CK technique **T1110 (Brute Force)** [Rule:5712; Technique:T1110].",
+      "not_found": false,
+      "cited_ids": [
+        "Rule:5712",
+        "Technique:T1110"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Rule:5712",
+        "facts/Host:lab-web-01",
+        "facts/Runbook:runbooks/ssh-bruteforce",
+        "facts/Host:lab-jump-01",
+        "facts/Rule:5710",
+        "facts/Technique:T1110",
+        "facts/Agent:001",
+        "facts/Team:Web Platform team",
+        "facts/Rule:19009",
+        "facts/Tactic:TA0006",
+        "facts/Agent:003",
+        "facts/Team:Infrastructure team",
+        "facts/Technique:T1021.004",
+        "facts/Technique:T1110.001",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:510",
+        "facts/Rule:5760",
+        "facts/Rule:31101",
+        "facts/Rule:5763",
+        "facts/Rule:40112",
+        "facts/Mitigation:M1018",
+        "facts/Mitigation:M1027",
+        "facts/Mitigation:M1032",
+        "facts/Mitigation:M1036",
+        "facts/Rule:11109",
+        "facts/Rule:11111",
+        "facts/Rule:5700",
+        "facts/Rule:5758"
+      ],
+      "gold_answer": [
+        "T1110"
+      ],
+      "gold_entity_ids": [
+        "Rule:5712",
+        "Technique:T1110"
+      ],
+      "context_tokens": 4964,
+      "tokens": {
+        "prompt": 7630,
+        "output": 92,
+        "thinking": 216,
+        "total": 7938,
+        "retrieval": 2089
+      },
+      "cost_usd": 0.013755,
+      "latency_s": {
+        "retrieve_s": 3.167,
+        "generate_s": 3.058,
+        "total_s": 6.234
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Rule:5712",
+            "how": "id",
+            "score": 1.0,
+            "mention": "5712"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 37
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (:Rule {id: 5712})-[:DETECTS]->(t:Technique) RETURN t.id AS technique, t.name AS name ORDER BY technique LIMIT 50",
+          "query": "MATCH (:Rule {id: 5712})-[:DETECTS]->(t:Technique) RETURN t.id AS technique, t.name AS name ORDER BY technique LIMIT 50",
+          "reason": null,
+          "rows": 1,
+          "seconds": 2.285,
+          "tokens": 2089
+        },
+        "seconds": {
+          "link": 0.007,
+          "expand": 0.041,
+          "text2cypher": 2.285
+        }
+      }
+    },
+    {
+      "id": "mh-1",
+      "type": "multi-hop",
+      "question": "Which teams own the hosts that raised alerts for techniques of the Credential Access tactic?",
+      "correct": true,
+      "missing_values": [],
+      "k": 17,
+      "recall_at_k": 0.8333333333333334,
+      "gold_entities_missed": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01"
+      ],
+      "answer": "The teams that own the hosts that raised alerts for techniques of the Credential Access tactic (`Tactic:TA0006`) are [Tactic:TA0006]:\n\n- Infrastructure team [Team:Infrastructure team]\n- Web Platform team [Team:Web Platform team]",
+      "not_found": false,
+      "cited_ids": [
+        "Tactic:TA0006",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Tactic:TA0006",
+        "facts/Technique:T1110.001",
+        "facts/Technique:T1110",
+        "facts/Technique:T1003",
+        "facts/Technique:T1003.001",
+        "facts/Technique:T1003.002",
+        "facts/Technique:T1003.003",
+        "facts/Technique:T1003.004",
+        "facts/Technique:T1003.005",
+        "facts/Technique:T1003.006",
+        "facts/Technique:T1003.007",
+        "facts/Runbook:runbooks/ssh-bruteforce",
+        "facts/Rule:5760",
+        "facts/Rule:5710",
+        "facts/Rule:5763",
+        "facts/Mitigation:M1015"
+      ],
+      "gold_answer": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:40112",
+        "Rule:5710",
+        "Rule:5712",
+        "Rule:5760",
+        "Rule:5763",
+        "Tactic:TA0006",
+        "Team:Infrastructure team",
+        "Team:Web Platform team",
+        "Technique:T1110",
+        "Technique:T1110.001"
+      ],
+      "context_tokens": 4993,
+      "tokens": {
+        "prompt": 7865,
+        "output": 143,
+        "thinking": 404,
+        "total": 8412,
+        "retrieval": 2266
+      },
+      "cost_usd": 0.0159,
+      "latency_s": {
+        "retrieve_s": 43.311,
+        "generate_s": 3.046,
+        "total_s": 46.367
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Tactic:TA0006",
+            "how": "name",
+            "score": 0.9,
+            "mention": "Credential Access"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 73
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (t:Team)<-[:OWNED_BY]-(:Host)<-[:RAISED_ON]-(:Alert)-[:TRIGGERED_BY]->(:Rule)-[:DETECTS]->(:Technique)-[:IN_TACTIC]->(:Tactic {id: 'TA0006'}) RETURN DISTINCT t.id AS team ORDER BY team LIMIT 50",
+          "query": "MATCH (t:Team)<-[:OWNED_BY]-(:Host)<-[:RAISED_ON]-(:Alert)-[:TRIGGERED_BY]->(:Rule)-[:DETECTS]->(:Technique)-[:IN_TACTIC]->(:Tactic {id: 'TA0006'}) RETURN DISTINCT t.id AS team ORDER BY team LIMIT 50",
+          "reason": null,
+          "rows": 2,
+          "seconds": 41.946,
+          "tokens": 2266
+        },
+        "seconds": {
+          "link": 0.004,
+          "expand": 0.029,
+          "text2cypher": 41.946
+        }
+      }
+    },
+    {
+      "id": "mh-2",
+      "type": "multi-hop",
+      "question": "Which hosts raised alerts of rules covered by the unauthorized sudo runbook, and which teams own those hosts?",
+      "correct": true,
+      "missing_values": [],
+      "k": 19,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "Two hosts raised alerts for rules covered by `Runbook:runbooks/unauthorized-sudo` (\"Unauthorized sudo\") [Runbook:runbooks/unauthorized-sudo]:\n\n- **Host:lab-web-01**: 29 alerts, owned by **Team:Web Platform team** [Host:lab-web-01; Team:Web Platform team]\n- **Host:lab-jump-01**: 6 alerts, owned by **Team:Infrastructure team** [Host:lab-jump-01; Team:Infrastructure team]",
+      "not_found": false,
+      "cited_ids": [
+        "Runbook:runbooks/unauthorized-sudo",
+        "Host:lab-web-01",
+        "Team:Web Platform team",
+        "Host:lab-jump-01",
+        "Team:Infrastructure team"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Runbook:runbooks/unauthorized-sudo",
+        "facts/Technique:T1548.003",
+        "facts/Rule:5405",
+        "facts/Rule:5402",
+        "facts/Rule:5404",
+        "facts/Rule:5403",
+        "facts/Rule:5401",
+        "facts/Host:lab-web-01",
+        "facts/Host:lab-jump-01",
+        "facts/Tactic:TA0004",
+        "facts/Mitigation:M1022",
+        "facts/Mitigation:M1026",
+        "facts/Mitigation:M1028",
+        "facts/Rule:2504",
+        "facts/Rule:5400",
+        "facts/Technique:T1548",
+        "facts/ThreatGroup:G0082",
+        "facts/ThreatGroup:G1045"
+      ],
+      "gold_answer": [
+        [
+          "lab-jump-01",
+          "Infrastructure team"
+        ],
+        [
+          "lab-web-01",
+          "Web Platform team"
+        ]
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:5402",
+        "Rule:5403",
+        "Rule:5404",
+        "Rule:5405",
+        "Runbook:runbooks/unauthorized-sudo",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "context_tokens": 3093,
+      "tokens": {
+        "prompt": 5605,
+        "output": 213,
+        "thinking": 449,
+        "total": 6267,
+        "retrieval": 2331
+      },
+      "cost_usd": 0.013373,
+      "latency_s": {
+        "retrieve_s": 9.153,
+        "generate_s": 3.566,
+        "total_s": 12.728
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Runbook:runbooks/unauthorized-sudo",
+            "how": "name",
+            "score": 0.9,
+            "mention": "Unauthorized sudo"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 18
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (:Runbook {id: 'runbooks/unauthorized-sudo'})-[:COVERS]->(:Rule)<-[:TRIGGERED_BY]-(a:Alert)-[:RAISED_ON]->(h:Host)-[:OWNED_BY]->(t:Team)\nRETURN h.id AS host, t.id AS team, count(a) AS alerts\nORDER BY alerts DESC, host, team\nLIMIT 50",
+          "query": "MATCH (:Runbook {id: 'runbooks/unauthorized-sudo'})-[:COVERS]->(:Rule)<-[:TRIGGERED_BY]-(a:Alert)-[:RAISED_ON]->(h:Host)-[:OWNED_BY]->(t:Team)\nRETURN h.id AS host, t.id AS team, count(a) AS alerts\nORDER BY alerts DESC, host, team\nLIMIT 50",
+          "reason": null,
+          "rows": 2,
+          "seconds": 8.589,
+          "tokens": 2331
+        },
+        "seconds": {
+          "link": 0.005,
+          "expand": 0.039,
+          "text2cypher": 8.589
+        }
+      }
+    },
+    {
+      "id": "ag-1",
+      "type": "aggregation",
+      "question": "How many alerts were raised on lab-web-01 in total, across all days?",
+      "correct": true,
+      "missing_values": [],
+      "k": 14,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "There were 735 alerts raised on `lab-web-01` in total, from 2026-10-25 04:12 to 2026-11-18 05:33 UTC [Host:lab-web-01].",
+      "not_found": false,
+      "cited_ids": [
+        "Host:lab-web-01"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Host:lab-web-01",
+        "facts/Agent:001",
+        "facts/Team:Web Platform team",
+        "facts/Rule:19009",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:510",
+        "facts/Rule:5760",
+        "facts/Rule:5710",
+        "facts/Rule:31101",
+        "facts/Rule:5405",
+        "facts/Rule:550",
+        "facts/Rule:19006"
+      ],
+      "gold_answer": [
+        735
+      ],
+      "gold_entity_ids": [
+        "Host:lab-web-01"
+      ],
+      "context_tokens": 4990,
+      "tokens": {
+        "prompt": 7685,
+        "output": 122,
+        "thinking": 358,
+        "total": 8165,
+        "retrieval": 2215
+      },
+      "cost_usd": 0.015128,
+      "latency_s": {
+        "retrieve_s": 4.002,
+        "generate_s": 3.604,
+        "total_s": 7.615
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-web-01",
+            "how": "name",
+            "score": 0.9,
+            "mention": "lab-web-01"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 48
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (a:Alert)-[:RAISED_ON]->(h:Host {id: 'lab-web-01'}) RETURN h.id AS host, count(a) AS alerts ORDER BY host LIMIT 50",
+          "query": "MATCH (a:Alert)-[:RAISED_ON]->(h:Host {id: 'lab-web-01'}) RETURN h.id AS host, count(a) AS alerts ORDER BY host LIMIT 50",
+          "reason": null,
+          "rows": 1,
+          "seconds": 3.306,
+          "tokens": 2215
+        },
+        "seconds": {
+          "link": 0.004,
+          "expand": 0.037,
+          "text2cypher": 3.306
+        }
+      }
+    },
+    {
+      "id": "ag-2",
+      "type": "aggregation",
+      "question": "Which Wazuh rule fired most often across the whole lab, and how many alerts did it raise?",
+      "correct": true,
+      "missing_values": [],
+      "k": 15,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "`Rule:19009` (`$(sca.policy): $(sca.check.title)`) fired most often across the lab, raising 441 alerts [Rule:19009].",
+      "not_found": false,
+      "cited_ids": [
+        "Rule:19009"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Host:lab-db-01",
+        "facts/Agent:002",
+        "facts/Team:Database team",
+        "facts/Rule:510",
+        "facts/Rule:503",
+        "facts/Rule:506",
+        "facts/Rule:19009",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:19003",
+        "facts/Rule:501",
+        "facts/Host:lab-web-01",
+        "facts/Host:lab-jump-01",
+        "facts/Rule:509"
+      ],
+      "gold_answer": [
+        [
+          19009,
+          441
+        ]
+      ],
+      "gold_entity_ids": [
+        "Rule:19009"
+      ],
+      "context_tokens": 4972,
+      "tokens": {
+        "prompt": 7588,
+        "output": 98,
+        "thinking": 448,
+        "total": 8134,
+        "retrieval": 2305
+      },
+      "cost_usd": 0.015477,
+      "latency_s": {
+        "retrieve_s": 8.065,
+        "generate_s": 2.735,
+        "total_s": 10.809
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-db-01",
+            "how": "vector",
+            "score": 0.8611,
+            "mention": "activity/lab-db-01/2026-10-25"
+          },
+          {
+            "entity_id": "Rule:19003",
+            "how": "vector",
+            "score": 0.4305,
+            "mention": "activity/lab-db-01/2026-10-25"
+          },
+          {
+            "entity_id": "Rule:19007",
+            "how": "vector",
+            "score": 0.4305,
+            "mention": "activity/lab-db-01/2026-10-25"
+          },
+          {
+            "entity_id": "Rule:19008",
+            "how": "vector",
+            "score": 0.4305,
+            "mention": "activity/lab-db-01/2026-10-25"
+          },
+          {
+            "entity_id": "Rule:19009",
+            "how": "vector",
+            "score": 0.4305,
+            "mention": "activity/lab-db-01/2026-10-25"
+          },
+          {
+            "entity_id": "Rule:501",
+            "how": "vector",
+            "score": 0.4305,
+            "mention": "activity/lab-db-01/2026-10-25"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 43
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (a:Alert)-[:TRIGGERED_BY]->(r:Rule) RETURN r.id AS rule, r.description AS description, count(a) AS alerts ORDER BY alerts DESC, rule LIMIT 1",
+          "query": "MATCH (a:Alert)-[:TRIGGERED_BY]->(r:Rule) RETURN r.id AS rule, r.description AS description, count(a) AS alerts ORDER BY alerts DESC, rule LIMIT 1",
+          "reason": null,
+          "rows": 1,
+          "seconds": 7.377,
+          "tokens": 2305
+        },
+        "seconds": {
+          "link": 0.085,
+          "expand": 0.05,
+          "text2cypher": 7.377
+        }
+      }
+    },
+    {
+      "id": "cg-1",
+      "type": "coverage-gap",
+      "question": "Which hosts should be monitored by Wazuh but run no Wazuh agent?",
+      "correct": true,
+      "missing_values": [],
+      "k": 13,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "`Host:lab-backup-01` (backup server for nightly snapshots, criticality medium) is the only host that should be monitored by Wazuh but runs no Wazuh agent [Host:lab-backup-01].",
+      "not_found": false,
+      "cited_ids": [
+        "Host:lab-backup-01"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Host:lab-web-01",
+        "facts/Runbook:runbooks/agent-disconnected",
+        "facts/Host:lab-jump-01",
+        "facts/Agent:001",
+        "facts/Team:Web Platform team",
+        "facts/Rule:19009",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:510",
+        "facts/Rule:5760",
+        "facts/Rule:31101",
+        "facts/Agent:003"
+      ],
+      "gold_answer": [
+        "lab-backup-01"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-backup-01"
+      ],
+      "context_tokens": 4989,
+      "tokens": {
+        "prompt": 7614,
+        "output": 113,
+        "thinking": 401,
+        "total": 8128,
+        "retrieval": 2210
+      },
+      "cost_usd": 0.015276,
+      "latency_s": {
+        "retrieve_s": 4.527,
+        "generate_s": 3.473,
+        "total_s": 8.01
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-web-01",
+            "how": "vector",
+            "score": 0.8245,
+            "mention": "host/lab-web-01"
+          },
+          {
+            "entity_id": "Runbook:runbooks/agent-disconnected",
+            "how": "vector",
+            "score": 0.8232,
+            "mention": "runbook/runbooks/agent-disconnected"
+          },
+          {
+            "entity_id": "Host:lab-jump-01",
+            "how": "vector",
+            "score": 0.8153,
+            "mention": "host/lab-jump-01"
+          },
+          {
+            "entity_id": "Agent:001",
+            "how": "vector",
+            "score": 0.4123,
+            "mention": "host/lab-web-01"
+          },
+          {
+            "entity_id": "Team:Web Platform team",
+            "how": "vector",
+            "score": 0.4123,
+            "mention": "host/lab-web-01"
+          },
+          {
+            "entity_id": "Rule:504",
+            "how": "vector",
+            "score": 0.4116,
+            "mention": "runbook/runbooks/agent-disconnected"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 82
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (h:Host {should_be_monitored: true}) WHERE NOT EXISTS { (h)-[:RUNS_AGENT]->(:Agent) } RETURN h.id AS host, h.role AS role, h.criticality AS criticality ORDER BY host LIMIT 50",
+          "query": "MATCH (h:Host {should_be_monitored: true}) WHERE NOT EXISTS { (h)-[:RUNS_AGENT]->(:Agent) } RETURN h.id AS host, h.role AS role, h.criticality AS criticality ORDER BY host LIMIT 50",
+          "reason": null,
+          "rows": 1,
+          "seconds": 3.42,
+          "tokens": 2210
+        },
+        "seconds": {
+          "link": 0.065,
+          "expand": 0.104,
+          "text2cypher": 3.42
+        }
+      }
+    },
+    {
+      "id": "cg-2",
+      "type": "coverage-gap",
+      "question": "Which ATT&CK techniques are detected by rules that fired in the lab but are not covered by any runbook, either directly or through their parent technique?",
+      "correct": true,
+      "missing_values": [],
+      "k": 21,
+      "recall_at_k": 0.5789473684210527,
+      "gold_entities_missed": [
+        "Rule:2961",
+        "Rule:31151",
+        "Rule:31516",
+        "Rule:40112",
+        "Rule:550",
+        "Rule:553",
+        "Rule:5715",
+        "Rule:5902"
+      ],
+      "answer": "There are 9 ATT&CK techniques detected by rules that fired in the lab that are not covered by any runbook, either directly or through a parent technique:\n\n- **T1021**: Remote Services [Technique:T1021]\n- **T1021.004**: SSH [Technique:T1021.004]\n- **T1055**: Process Injection [Technique:T1055]\n- **T1070.004**: File Deletion [Technique:T1070.004]\n- **T1078**: Valid Accounts [Technique:T1078]\n- **T1136**: Create Account [Technique:T1136]\n- **T1485**: Data Destruction [Technique:T1485]\n- **T1565.001**: Stored Data Manipulation [Technique:T1565.001]\n- **T1595.002**: Vulnerability Scanning [Technique:T1595.002]",
+      "not_found": false,
+      "cited_ids": [
+        "Technique:T1021",
+        "Technique:T1021.004",
+        "Technique:T1055",
+        "Technique:T1070.004",
+        "Technique:T1078",
+        "Technique:T1136",
+        "Technique:T1485",
+        "Technique:T1565.001",
+        "Technique:T1595.002"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "cypher/result",
+        "facts/Rule:501",
+        "facts/Rule:500",
+        "facts/Rule:19000",
+        "facts/Rule:503",
+        "facts/Rule:506",
+        "facts/Host:lab-web-01",
+        "facts/Host:lab-db-01",
+        "facts/Host:lab-jump-01",
+        "facts/Rule:502",
+        "facts/Rule:504",
+        "facts/Rule:505",
+        "facts/Rule:517",
+        "facts/Rule:520",
+        "facts/Rule:530",
+        "facts/Rule:555",
+        "facts/Rule:19001",
+        "facts/Rule:19006",
+        "facts/Runbook:runbooks/agent-disconnected",
+        "facts/Technique:T1685",
+        "facts/Team:Web Platform team"
+      ],
+      "gold_answer": [
+        "T1021",
+        "T1021.004",
+        "T1055",
+        "T1070.004",
+        "T1078",
+        "T1136",
+        "T1485",
+        "T1565.001",
+        "T1595.002"
+      ],
+      "gold_entity_ids": [
+        "Rule:2961",
+        "Rule:31151",
+        "Rule:31516",
+        "Rule:40112",
+        "Rule:550",
+        "Rule:553",
+        "Rule:5710",
+        "Rule:5715",
+        "Rule:5760",
+        "Rule:5902",
+        "Technique:T1021",
+        "Technique:T1021.004",
+        "Technique:T1055",
+        "Technique:T1070.004",
+        "Technique:T1078",
+        "Technique:T1136",
+        "Technique:T1485",
+        "Technique:T1565.001",
+        "Technique:T1595.002"
+      ],
+      "context_tokens": 4978,
+      "tokens": {
+        "prompt": 7642,
+        "output": 345,
+        "thinking": 914,
+        "total": 8901,
+        "retrieval": 2581
+      },
+      "cost_usd": 0.020906,
+      "latency_s": {
+        "retrieve_s": 7.323,
+        "generate_s": 4.689,
+        "total_s": 12.023
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Rule:500",
+            "how": "vector",
+            "score": 0.8352,
+            "mention": "rule/500"
+          },
+          {
+            "entity_id": "Rule:19000",
+            "how": "vector",
+            "score": 0.8312,
+            "mention": "rule/19000"
+          },
+          {
+            "entity_id": "Rule:501",
+            "how": "vector",
+            "score": 0.8137,
+            "mention": "rule/501"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 41
+        },
+        "text2cypher": {
+          "status": "rows",
+          "cypher": "MATCH (:Alert)-[:TRIGGERED_BY]->(:Rule)-[:DETECTS]->(t:Technique)\nWHERE NOT EXISTS { (:Runbook)-[:COVERS]->(t) }\n  AND NOT EXISTS { (t)-[:SUBTECHNIQUE_OF]->(:Technique)<-[:COVERS]-(:Runbook) }\nRETURN DISTINCT t.id AS technique, t.name AS name\nORDER BY technique\nLIMIT 50",
+          "query": "MATCH (:Alert)-[:TRIGGERED_BY]->(:Rule)-[:DETECTS]->(t:Technique)\nWHERE NOT EXISTS { (:Runbook)-[:COVERS]->(t) }\n  AND NOT EXISTS { (t)-[:SUBTECHNIQUE_OF]->(:Technique)<-[:COVERS]-(:Runbook) }\nRETURN DISTINCT t.id AS technique, t.name AS name\nORDER BY technique\nLIMIT 50",
+          "reason": null,
+          "rows": 9,
+          "seconds": 6.546,
+          "tokens": 2581
+        },
+        "seconds": {
+          "link": 0.084,
+          "expand": 0.049,
+          "text2cypher": 6.546
+        }
+      }
+    },
+    {
+      "id": "un-1",
+      "type": "unanswerable",
+      "question": "Which team owns the host lab-mail-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 20,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "facts/Team:Database team",
+        "facts/Team:Infrastructure team",
+        "facts/Team:Facilities",
+        "facts/Host:lab-db-01",
+        "facts/Host:lab-jump-01",
+        "facts/Host:lab-kiosk-01",
+        "facts/Host:lab-backup-01",
+        "facts/Agent:002",
+        "facts/Rule:19009",
+        "facts/Rule:19008",
+        "facts/Rule:19007",
+        "facts/Rule:510",
+        "facts/Rule:503",
+        "facts/Rule:506",
+        "facts/Rule:19003",
+        "facts/Rule:501",
+        "facts/Agent:003",
+        "facts/Rule:5760",
+        "facts/Rule:5710",
+        "facts/Runbook:runbooks/agent-disconnected"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4992,
+      "tokens": {
+        "prompt": 7575,
+        "output": 52,
+        "thinking": 449,
+        "total": 8076,
+        "retrieval": 2282
+      },
+      "cost_usd": 0.01512,
+      "latency_s": {
+        "retrieve_s": 3.673,
+        "generate_s": 2.459,
+        "total_s": 6.143
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Team:Database team",
+            "how": "vector",
+            "score": 0.8319,
+            "mention": "team/Database team"
+          },
+          {
+            "entity_id": "Team:Facilities",
+            "how": "vector",
+            "score": 0.8291,
+            "mention": "team/Facilities"
+          },
+          {
+            "entity_id": "Team:Infrastructure team",
+            "how": "vector",
+            "score": 0.8288,
+            "mention": "team/Infrastructure team"
+          },
+          {
+            "entity_id": "Host:lab-db-01",
+            "how": "vector",
+            "score": 0.4159,
+            "mention": "team/Database team"
+          },
+          {
+            "entity_id": "Host:lab-kiosk-01",
+            "how": "vector",
+            "score": 0.4145,
+            "mention": "team/Facilities"
+          },
+          {
+            "entity_id": "Host:lab-backup-01",
+            "how": "vector",
+            "score": 0.4144,
+            "mention": "team/Infrastructure team"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 37
+        },
+        "text2cypher": {
+          "status": "empty",
+          "cypher": "MATCH (:Host {id: 'lab-mail-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS team ORDER BY team LIMIT 50",
+          "query": "MATCH (:Host {id: 'lab-mail-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS team ORDER BY team LIMIT 50",
+          "reason": null,
+          "rows": 0,
+          "seconds": 3.346,
+          "tokens": 2282
+        },
+        "seconds": {
+          "link": 0.071,
+          "expand": 0.053,
+          "text2cypher": 3.346
+        }
+      }
+    },
+    {
+      "id": "un-2",
+      "type": "unanswerable",
+      "question": "Which source IP addresses attacked lab-backup-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 36,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "facts/Host:lab-backup-01",
+        "facts/Technique:T1590.005",
+        "facts/Team:Infrastructure team",
+        "facts/Tactic:TA0043",
+        "facts/Mitigation:M1056",
+        "facts/Technique:T1590",
+        "facts/ThreatGroup:G0059",
+        "facts/ThreatGroup:G0125",
+        "facts/ThreatGroup:G0138",
+        "facts/Host:lab-jump-01",
+        "facts/Technique:T1685",
+        "facts/Technique:T1595.002",
+        "facts/Technique:T1070.004",
+        "facts/Technique:T1003.001",
+        "facts/Technique:T1003.003",
+        "facts/Technique:T1005",
+        "facts/Technique:T1016",
+        "facts/Technique:T1016.001",
+        "facts/Technique:T1027.003",
+        "facts/Technique:T1049",
+        "facts/Technique:T1057",
+        "facts/Technique:T1105",
+        "facts/Technique:T1583",
+        "facts/Technique:T1583.001",
+        "facts/Technique:T1583.002",
+        "facts/Technique:T1583.003",
+        "facts/Technique:T1589",
+        "facts/Technique:T1589.001",
+        "facts/Technique:T1589.002",
+        "facts/Technique:T1589.003",
+        "facts/Technique:T1590.001",
+        "facts/Technique:T1590.002",
+        "facts/Technique:T1590.003",
+        "facts/Technique:T1590.004",
+        "facts/ThreatGroup:G0119",
+        "facts/ThreatGroup:G1017"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4280,
+      "tokens": {
+        "prompt": 7011,
+        "output": 72,
+        "thinking": 434,
+        "total": 7517,
+        "retrieval": 2254
+      },
+      "cost_usd": 0.014311,
+      "latency_s": {
+        "retrieve_s": 7.901,
+        "generate_s": 16.005,
+        "total_s": 23.915
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "hybrid",
+        "links": [
+          {
+            "entity_id": "Host:lab-backup-01",
+            "how": "name",
+            "score": 0.9,
+            "mention": "lab-backup-01"
+          },
+          {
+            "entity_id": "Technique:T1590.005",
+            "how": "name",
+            "score": 0.9,
+            "mention": "IP Addresses"
+          }
+        ],
+        "expansion": {
+          "hops": 2,
+          "blocks": 36
+        },
+        "text2cypher": {
+          "status": "empty",
+          "cypher": "MATCH (a:Alert)-[:RAISED_ON]->(:Host {id: 'lab-backup-01'}) WHERE a.srcip IS NOT NULL RETURN a.srcip AS srcip, count(a) AS alerts ORDER BY alerts DESC, srcip LIMIT 50",
+          "query": "MATCH (a:Alert)-[:RAISED_ON]->(:Host {id: 'lab-backup-01'}) WHERE a.srcip IS NOT NULL RETURN a.srcip AS srcip, count(a) AS alerts ORDER BY alerts DESC, srcip LIMIT 50",
+          "reason": null,
+          "rows": 0,
+          "seconds": 6.948,
+          "tokens": 2254
+        },
+        "seconds": {
+          "link": 0.003,
+          "expand": 0.034,
+          "text2cypher": 6.948
+        }
+      }
+    }
+  ]
+}

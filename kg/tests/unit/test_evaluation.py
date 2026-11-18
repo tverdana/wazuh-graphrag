@@ -85,6 +85,36 @@ def test_gold_is_checked() -> None:
     ) == ([], [])
 
 
+class CardGraph:
+    """Cards describe `described`; `cards` = number of Card nodes."""
+
+    def __init__(self, described: set[str], cards: int = 111) -> None:
+        self.described, self.cards = described, cards
+        self.labels: list[str] = []
+
+    def query(self, cypher: str, params=None) -> list[dict]:
+        if cypher.startswith("MATCH (c:Card)"):
+            return [{"n": self.cards}]
+        label = cypher.split("MATCH (n:")[1].split(" ")[0]
+        self.labels.append(label)
+        return [
+            {"id": i} for i in params["ids"] if f"{label}:{i}" not in self.described
+        ]
+
+
+def test_gold_entities_need_a_card() -> None:
+    q = question(
+        gold_entity_ids=["Rule:5712", "Tactic:TA0006", "Technique:T1003"],
+        gold_answer=["TA0006"],
+    )
+    graph = CardGraph({"Rule:5712", "Tactic:TA0006"})
+    assert evaluation.undescribed(graph, q) == ["Technique:T1003"]
+    assert graph.labels == ["Rule", "Tactic", "Technique"]  # one query per label
+    assert evaluation.undescribed(graph, question(type="unanswerable")) == []
+    with pytest.raises(evaluation.QuestionError, match="no Card layer"):
+        evaluation.undescribed(CardGraph(set(), cards=0), q)
+
+
 @pytest.mark.parametrize(
     ("value", "text", "present"),
     [
@@ -153,13 +183,17 @@ def test_result_row_and_summary() -> None:
         "output": 10,
         "thinking": 20,
         "total": 1030,
+        "retrieval": 0,
     }
     assert row["cost_usd"] == pytest.approx((1000 * 1.5 + 30 * 7.5) / 1e6, abs=1e-6)
-    summary = evaluation.summary([row, {**row, "correct": False, "recall_at_k": 1.0}])
+    summary = evaluation.summary(
+        [row, {**row, "correct": False, "recall_at_k": 1.0, "k": 4}]
+    )
     assert summary["correct"] == 1 and summary["correct_by_type"] == {
         "single-hop": "1/2"
     }
     assert summary["mean_recall_at_k"] == 0.5 and summary["tokens"] == 2060
+    assert summary["mean_k"] == (row["k"] + 4) / 2
 
 
 def test_smoke_set_is_the_template() -> None:

@@ -50,6 +50,17 @@ def test_query_embedder_adds_the_instruction() -> None:
     assert embedder.embedding_model_name == "qwen3-embedding:0.6b"
 
 
+def test_token_counter_counts_like_card_tokens_once_per_text() -> None:
+    requests: list = []
+    count = embeddings.TokenCounter(fake_ollama(requests))
+    assert count("Rule:5712: Wazuh rule") == len("Rule:5712: Wazuh rule")
+    assert count("Rule:5712: Wazuh rule") == len("Rule:5712: Wazuh rule")
+    assert count("Host:lab-db-01") == len("Host:lab-db-01")
+    # no instruction (documents, like the cards), never truncated, cached by text
+    assert [r["input"] for r in requests] == ["Rule:5712: Wazuh rule", "Host:lab-db-01"]
+    assert all(r["truncate"] is False for r in requests)
+
+
 def test_ollama_errors_are_clear() -> None:
     with pytest.raises(
         embeddings.EmbeddingError, match=r"ollama pull qwen3-embedding:0\.6b"
