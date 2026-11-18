@@ -15,32 +15,72 @@ MITRE ids become DETECTS edges when that Technique is in the graph; a revoked id
 follows its revoked-by replacement (attack.technique_edges, D7 in
 docs/decisions.md). The others are reported as unresolved, with the reason from
 the ATT&CK bundle.
+
+`kg snapshot rules` exports the loaded rule layer (Rule nodes, CHILD_OF,
+DETECTS with mapped_from/mapping) to kg/data/snapshots/rules-<version>.json;
+`kg load rules --offline` rebuilds it from that file, without the lab. The
+ruleset is Wazuh's public one and the nodes hold only its structured fields.
 """
 
 import asyncio
+import json
 import re
+from pathlib import Path
 
 from wazuh_mcp.clients import WazuhApi
 from wazuh_mcp.settings import load_settings
 
-from kg.etl import GraphData, LoadError, LoadReport, attack, write_graph
+from kg.etl import GraphData, LoadError, LoadReport, attack, snapshot, write_graph
 from kg.writer import GraphWriter, Nodes, Rels
 
 SOURCE = "wazuh-api/rules"
+SNAPSHOT_FORMAT = "wazuh-kg-rules/1"
+SNAPSHOT_PARTS: snapshot.PartSpec = {
+    "rules": (
+        ("Rule",),
+        (("Rule", "CHILD_OF", "Rule"), ("Rule", "DETECTS", "Technique")),
+    )
+}
+# The lab manager's ruleset; `kg load rules --offline` loads it
+OFFLINE_SNAPSHOT = snapshot.SNAPSHOT_DIR / "rules-4.14.9.json"
 PAGE = 500  # API default page size and the recommended maximum
 PARENT_OPTIONS = ("if_sid", "if_matched_sid")
 TECHNIQUE_ID = re.compile(r"^T\d{4}(\.\d{3})?$")
 
 
-def load(writer: GraphWriter) -> LoadReport:
+def load(writer: GraphWriter, path: Path | None = None) -> LoadReport:
+    """From the lab manager's API, or from a `kg snapshot rules` file."""
     techniques = writer.ids("Technique", attack.SOURCE)
     if not techniques:
         raise LoadError(
             "no ATT&CK techniques in the graph; run `uv run kg load attack`"
         )
+    if path is not None:
+        doc = json.loads(path.read_text())
+        part = snapshot_part(doc)
+        snapshot.check_static_layer(writer, doc, path)
+        return write_graph(writer, "rules", part.data, part.source, part.source_version)
     rules, version = asyncio.run(_fetch())
     data = parse_rules(rules, techniques, attack.cached_inactive_techniques())
     return write_graph(writer, "rules", data, SOURCE, version)
+
+
+def export_snapshot(graph) -> dict:
+    """The rule layer as it is in the graph. No timestamp: the ruleset version
+    names the file, and exporting the same layer again gives the same bytes."""
+    return snapshot.export(
+        graph, SNAPSHOT_FORMAT, SNAPSHOT_PARTS, ("Technique",), created=False
+    )
+
+
+def snapshot_part(doc: dict) -> snapshot.Part:
+    [part] = snapshot.read_parts(doc, SNAPSHOT_FORMAT, SNAPSHOT_PARTS, replace=False)
+    if part.source != SOURCE:
+        raise LoadError(f"rules snapshot from {part.source!r}, expected {SOURCE!r}")
+    for row in part.data.nodes[0].rows:
+        if not isinstance(row.get("id"), int) or not isinstance(row.get("level"), int):
+            raise LoadError(f"rules snapshot: rule without an integer id/level: {row}")
+    return part
 
 
 async def _fetch() -> tuple[list[dict], str]:

@@ -221,9 +221,9 @@ Schema: [ontology.md](ontology.md#runtime-layer); lab and scenarios:
   every Neo4j counter stays 0, and the live tests check this on every run.
   `kg/data/snapshots/runtime-2026-11-18.json` (434 KB: 4 teams, 5 hosts, 3 agents,
   1678 alerts) is the benchmark's frozen state.
-- Limit: the snapshot holds only the runtime layer. Its `TRIGGERED_BY` edges need the
-  Rule nodes, which `kg load rules` reads from the lab's API; rebuilding the whole graph
-  on a machine without the lab would also need a rules snapshot (not done).
+- The snapshot holds only the runtime layer; its `TRIGGERED_BY` edges need the Rule
+  nodes. Stage 2a adds a rules snapshot, so the whole graph builds without the lab
+  ([D14](#d14-offline-build-rule-layer-snapshot-and-kg-load-all---offline)).
 - Sources: https://docs.opensearch.org/latest/search-plugins/searching-data/paginate/,
   https://docs.opensearch.org/latest/api-reference/search-apis/search/,
   https://github.com/wazuh/wazuh/blob/v4.14.9/api/api/spec/spec.yaml.
@@ -251,3 +251,34 @@ Schema: [ontology.md](ontology.md#runtime-layer); lab and scenarios:
   https://documentation.wazuh.com/current/user-manual/reference/ossec-conf/syscheck.html,
   https://documentation.wazuh.com/current/user-manual/ruleset/ruleset-xml-syntax/rules.html,
   RFC 5737 (documentation IP ranges).
+
+# Stage 2a — offline build, text corpus, vector RAG baseline
+
+Numbers measured on 2026-11-18. During this stage the main graph (`kg/kg.sh`) was only
+read; every load ran on a throwaway Neo4j (`kg/scripts/throwaway.sh`: same image and
+APOC, ports 17474/17687, data and logs on tmpfs, no volume, removed on stop).
+
+## D14. Offline build: rule-layer snapshot and `kg load all --offline`
+
+- `kg snapshot rules` exports the Rule nodes (the structured fields of the public
+  Wazuh 4.14.9 ruleset, no provenance), `CHILD_OF` (with `via`) and `DETECTS` (with
+  `mapped_from` / `mapping`) to `kg/data/snapshots/rules-4.14.9.json` (1.5 MB; 4513
+  rules, 4367 `CHILD_OF`, 1236 `DETECTS`). It has no `created` time (the ruleset version
+  names it), so exporting the same layer again gives the same bytes.
+- `kg load all --offline` = ATT&CK (pinned download, SHA-256 check) → rules snapshot →
+  runbooks (`knowledge/`) → runtime snapshot `runtime-2026-11-18.json`. No lab, no
+  Wazuh API; `--offline` also works for `load rules` and `load runtime`. Both snapshot
+  loaders check the static layers the snapshot was exported against (`static_layer`:
+  ATT&CK 20.1 for the rules, rules 4.14.9 + ATT&CK 20.1 for the runtime layer).
+- The snapshot code is shared (`kg/etl/snapshot.py`); the runtime snapshot format is
+  unchanged.
+- Proof on the throwaway Neo4j: `kg load all --offline` (7151 nodes, 16640
+  relationships created in 7 s), then `kg stats --fingerprint`, `kg validate` and
+  `kg findings` produce output identical to the main graph's. The fingerprint (new) is a
+  SHA-256 per label and relationship triple over ids and properties, so this compares
+  every property, not only counts. The first diff found that `kg findings` printed the
+  `collect(DISTINCT …)` lists of `detected_technique_without_runbook` in storage order;
+  they are now sorted (`COLLECT { … ORDER BY … }`).
+- `tests/integration/test_live_offline.py` (Neo4j only): loading both snapshots twice
+  changes nothing the second time, the rules export is byte-identical to the committed
+  file and the runtime export equal apart from `created`.

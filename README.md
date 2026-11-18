@@ -181,8 +181,9 @@ The ETL CLI is the only writer (`kg.writer.GraphWriter`); loads are idempotent.
 ```bash
 cd kg
 uv run kg load all        # attack -> rules -> runbooks -> runtime (needs Neo4j + the lab)
+uv run kg load all --offline  # same without the lab: rules + runtime from the snapshots
 uv run kg load attack     # or one source: attack | rules | runbooks | runtime
-uv run kg snapshot        # runtime layer -> kg/data/snapshots/runtime-<date>.json
+uv run kg snapshot        # rule + runtime layer -> kg/data/snapshots/{rules-4.14.9,runtime-<date>}.json
 uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json  # no lab needed
 uv run kg stats           # nodes per label with source/version, relationships per type
 uv run kg validate        # 8 integrity rules, exit 1 on any violation
@@ -197,6 +198,26 @@ uv run kg findings        # security findings (coverage gaps), exit 0
 - Each load prints created / updated / deleted / stale per label and relationship, the
   Neo4j counters (all 0 on a repeated load), skipped objects, revoked ATT&CK ids
   remapped to their replacement, and unresolved ids.
+
+## Teammate setup (no lab)
+
+The whole graph builds without the Wazuh lab: ATT&CK is downloaded (pinned, SHA-256
+checked), the Wazuh 4.14.9 rule layer and the lab's runtime layer come from the
+committed snapshots in `kg/data/snapshots/`, the runbooks from `knowledge/`. Needs
+Docker, [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com).
+
+```bash
+git clone https://github.com/tverdana/wazuh-assistant.git && cd wazuh-assistant
+kg/kg.sh up                         # Neo4j on 127.0.0.1:7687; first run writes kg/.env
+ollama pull qwen3-embedding:0.6b    # embedding model of the retrieval layer
+cd kg && uv run kg load all --offline
+uv run kg stats                     # 7151 nodes, 16640 relationships
+```
+
+`uv run kg validate` must report `0 of 8 rules violated` and `uv run kg findings` 11
+findings (lab-backup-01 without an agent, lab-db-01 disconnected, 9 detected
+techniques without a runbook). `uv run kg stats --fingerprint` prints a hash per label
+and relationship type; two graphs with the same fingerprints hold the same data.
 
 ## Test sentences (playground, one session)
 

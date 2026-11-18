@@ -1,10 +1,13 @@
 """Command line of the knowledge graph ETL.
 
     uv run kg load attack|rules|runbooks       static layer (idempotent; schema first)
-    uv run kg load runtime [--from-snapshot F] runtime layer from the lab, or from a snapshot
+    uv run kg load runtime                     runtime layer from the lab
+    uv run kg load rules|runtime --from-snapshot F   ... from a `kg snapshot` file
     uv run kg load all                         attack -> rules -> runbooks -> runtime
-    uv run kg snapshot [--out FILE]            runtime layer -> kg/data/snapshots/*.json
-    uv run kg stats                            nodes and relationships with their sources
+    uv run kg load all --offline               same without the lab: rules and runtime
+                                               from the committed snapshots
+    uv run kg snapshot [rules|runtime]         rule / runtime layer -> kg/data/snapshots/
+    uv run kg stats [--fingerprint]            nodes and relationships with their sources
     uv run kg validate                         integrity rules; exit 1 on any violation
     uv run kg findings                         security findings (coverage gaps); exit 0
 
@@ -13,6 +16,7 @@
 """
 
 import argparse
+import hashlib
 import json
 import logging
 import sys
@@ -24,8 +28,8 @@ from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
 from kg.client import ReadOnlyGraph
-from kg.etl import LoadError, LoadReport, attack, rules, runbooks, runtime
-from kg.ontology import FINDINGS_FILE, LABELS, named_queries, statements
+from kg.etl import LoadError, LoadReport, attack, rules, runbooks, runtime, snapshot
+from kg.ontology import FINDINGS_FILE, LABELS, RELATIONSHIPS, named_queries, statements
 from kg.writer import COUNTERS, GraphWriter
 
 # Static layer in dependency order: rules need techniques, runbooks need rules
@@ -74,7 +78,9 @@ def print_report(report: LoadReport) -> None:
             print(f"    {ref:22} {why:28} referenced by {shown}")
 
 
-def cmd_load(what: str, snapshot: Path | None = None) -> int:
+def cmd_load(
+    what: str, from_snapshot: Path | None = None, offline: bool = False
+) -> int:
     total: Counter = Counter()
     with GraphWriter.connect() as writer:
         schema = writer.apply_schema(statements())
@@ -84,7 +90,13 @@ def cmd_load(what: str, snapshot: Path | None = None) -> int:
         )
         for name in [*LOADERS, "runtime"] if what == "all" else [what]:
             if name == "runtime":
-                reports = runtime.load(writer, snapshot)
+                path = from_snapshot or (
+                    runtime.BENCHMARK_SNAPSHOT if offline else None
+                )
+                reports = runtime.load(writer, path)
+            elif name == "rules":
+                path = from_snapshot or (rules.OFFLINE_SNAPSHOT if offline else None)
+                reports = [rules.load(writer, path)]
             else:
                 reports = [LOADERS[name](writer)]
             for report in reports:
@@ -95,26 +107,75 @@ def cmd_load(what: str, snapshot: Path | None = None) -> int:
     return 0
 
 
-def cmd_snapshot(out: Path | None = None) -> int:
+def cmd_snapshot(what: str = "all", out: Path | None = None) -> int:
     with ReadOnlyGraph.connect() as graph:
-        snapshot = runtime.export_snapshot(graph)
-    if not any(part["nodes"].get("Host") for part in snapshot["parts"]):
-        raise LoadError("no runtime layer in the graph; run `uv run kg load runtime`")
-    out = out or runtime.SNAPSHOT_DIR / f"runtime-{snapshot['created'][:10]}.json"
+        if what in ("all", "rules"):
+            doc = rules.export_snapshot(graph)
+            [part] = doc["parts"]
+            if not part["nodes"]["Rule"]:
+                raise LoadError("no rules in the graph; run `uv run kg load rules`")
+            write_snapshot(
+                doc,
+                out or snapshot.SNAPSHOT_DIR / f"rules-{part['source_version']}.json",
+            )
+        if what in ("all", "runtime"):
+            doc = runtime.export_snapshot(graph)
+            if not any(part["nodes"].get("Host") for part in doc["parts"]):
+                raise LoadError(
+                    "no runtime layer in the graph; run `uv run kg load runtime`"
+                )
+            write_snapshot(
+                doc,
+                out or snapshot.SNAPSHOT_DIR / f"runtime-{doc['created'][:10]}.json",
+            )
+    return 0
+
+
+def write_snapshot(doc: dict, out: Path) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(runtime.dumps(snapshot))
-    print(f"wrote {out} (static layer: {snapshot['static_layer']})")
-    for part in snapshot["parts"]:
+    out.write_text(snapshot.dumps(doc))
+    print(f"wrote {out} (static layer: {doc['static_layer']})")
+    for part in doc["parts"]:
         sizes = [f"{label} {len(rows)}" for label, rows in part["nodes"].items()]
         sizes += [f"{rel['type']} {len(rel['rows'])}" for rel in part["rels"]]
         print(
             f"  {part['name']:10} {part['source']} {part['source_version']}: "
             + ", ".join(sizes)
         )
-    return 0
 
 
-def cmd_stats() -> int:
+# Left out of fingerprints: content_hash is derived from the other properties
+FINGERPRINT_SKIP = ("content_hash",)
+
+
+def fingerprints(graph) -> dict[str, str]:
+    """SHA-256 (first 12 hex) per label and relationship triple over ids and
+    properties: two graphs with the same fingerprints hold the same data."""
+    out = {}
+    for label in LABELS:
+        rows = graph.query(f"MATCH (n:{label}) RETURN properties(n) AS p ORDER BY n.id")
+        out[label] = _digest(
+            {k: v for k, v in r["p"].items() if k not in FINGERPRINT_SKIP} for r in rows
+        )
+    for start, rtype, end in RELATIONSHIPS:
+        rows = graph.query(
+            f"MATCH (a:{start})-[r:{rtype}]->(b:{end}) "
+            "RETURN a.id AS a, b.id AS b, properties(r) AS p ORDER BY a, b"
+        )
+        out[f"({start})-[:{rtype}]->({end})"] = _digest(
+            [r["a"], r["b"], r["p"]] for r in rows
+        )
+    return out
+
+
+def _digest(items) -> str:
+    digest = hashlib.sha256()
+    for item in items:
+        digest.update(json.dumps(item, sort_keys=True, default=str).encode() + b"\n")
+    return digest.hexdigest()[:12]
+
+
+def cmd_stats(fingerprint: bool = False) -> int:
     with ReadOnlyGraph.connect() as graph:
         nodes = graph.query(
             "MATCH (n) UNWIND labels(n) AS label "
@@ -126,6 +187,7 @@ def cmd_stats() -> int:
             "RETURN head(labels(a)) AS start, type(r) AS type, head(labels(b)) AS end, "
             "count(*) AS n"
         )
+        prints = fingerprints(graph) if fingerprint else {}
     order = {label: i for i, label in enumerate(LABELS)}
     print(f"{'label':14} {'nodes':>7}  source")
     for row in sorted(
@@ -140,6 +202,10 @@ def cmd_stats() -> int:
         what = f"({row['start']})-[:{row['type']}]->({row['end']})"
         print(f"{what:48} {row['n']:7}")
     print(f"{'total':48} {sum(r['n'] for r in rels):7}")
+    if fingerprint:
+        print(f"\n{'fingerprint':48} {'sha256':>12}")
+        for what, digest in prints.items():
+            print(f"{what:48} {digest}")
     return 0
 
 
@@ -174,7 +240,7 @@ def cmd_findings() -> int:
     return 0
 
 
-READ_COMMANDS = {"stats": cmd_stats, "validate": cmd_validate, "findings": cmd_findings}
+READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -188,25 +254,51 @@ def main(argv: list[str] | None = None) -> int:
         "--from-snapshot",
         type=Path,
         metavar="FILE",
-        help="runtime only: rebuild the runtime layer from a `kg snapshot` file",
+        help="rules or runtime: rebuild the layer from a `kg snapshot` file",
     )
-    snapshot = sub.add_parser(
-        "snapshot", help="export the runtime layer to JSON (read-only)"
+    load.add_argument(
+        "--offline",
+        action="store_true",
+        help="rules, runtime or all: no lab, load the committed snapshots "
+        f"({rules.OFFLINE_SNAPSHOT.name}, {runtime.BENCHMARK_SNAPSHOT.name})",
     )
-    snapshot.add_argument(
-        "--out", type=Path, help="default: kg/data/snapshots/runtime-<date>.json"
+    snap = sub.add_parser(
+        "snapshot", help="export the rule and/or runtime layer to JSON (read-only)"
     )
-    sub.add_parser("stats", help="node and relationship counts (read-only)")
+    snap.add_argument(
+        "what", nargs="?", default="all", choices=["all", "rules", "runtime"]
+    )
+    snap.add_argument(
+        "--out",
+        type=Path,
+        help="rules or runtime only; default kg/data/snapshots/rules-<version>.json "
+        "or runtime-<date>.json",
+    )
+    stats = sub.add_parser("stats", help="node and relationship counts (read-only)")
+    stats.add_argument(
+        "--fingerprint",
+        action="store_true",
+        help="also a SHA-256 per label and relationship over ids and properties",
+    )
     sub.add_parser("validate", help="run the integrity rules (read-only)")
     sub.add_parser("findings", help="security findings, e.g. coverage gaps (read-only)")
     args = parser.parse_args(argv)
-    if args.command == "load" and args.from_snapshot and args.what != "runtime":
-        parser.error("--from-snapshot only applies to `load runtime`")
+    if args.command == "load":
+        if args.from_snapshot and args.what not in ("rules", "runtime"):
+            parser.error("--from-snapshot only applies to `load rules|runtime`")
+        if args.offline and args.what not in ("rules", "runtime", "all"):
+            parser.error("--offline only applies to `load rules|runtime|all`")
+        if args.offline and args.from_snapshot:
+            parser.error("--offline and --from-snapshot exclude each other")
+    if args.command == "snapshot" and args.out and args.what == "all":
+        parser.error("--out needs `snapshot rules` or `snapshot runtime`")
     try:
         if args.command == "load":
-            return cmd_load(args.what, args.from_snapshot)
+            return cmd_load(args.what, args.from_snapshot, args.offline)
         if args.command == "snapshot":
-            return cmd_snapshot(args.out)
+            return cmd_snapshot(args.what, args.out)
+        if args.command == "stats":
+            return cmd_stats(args.fingerprint)
         return READ_COMMANDS[args.command]()
     except (
         LoadError,

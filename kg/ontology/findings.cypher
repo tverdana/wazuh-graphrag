@@ -23,11 +23,15 @@ ORDER BY agent;
 // name: detected_technique_without_runbook
 // A technique detected by a rule that fired, with no runbook covering it or its
 // parent technique (a runbook for T1110 also covers T1110.001).
-MATCH (a:Alert)-[:TRIGGERED_BY]->(r:Rule)-[:DETECTS]->(t:Technique)
+// Lists are sorted (COLLECT subqueries with ORDER BY), so the output is the same
+// on every graph that holds the same data.
+MATCH (a:Alert)-[:TRIGGERED_BY]->(:Rule)-[:DETECTS]->(t:Technique)
 WHERE NOT EXISTS { (:Runbook)-[:COVERS]->(t) }
   AND NOT EXISTS { (t)-[:SUBTECHNIQUE_OF]->(:Technique)<-[:COVERS]-(:Runbook) }
-OPTIONAL MATCH (a)-[:RAISED_ON]->(h:Host)
-WITH t, collect(DISTINCT r.id) AS rules, collect(DISTINCT h.id) AS hosts,
-     count(DISTINCT a) AS alerts
-RETURN t.id AS technique, t.name AS name, alerts, rules, hosts
+WITH t, count(DISTINCT a) AS alerts
+RETURN t.id AS technique, t.name AS name, alerts,
+       COLLECT { MATCH (:Alert)-[:TRIGGERED_BY]->(r:Rule)-[:DETECTS]->(t)
+                 RETURN DISTINCT r.id AS id ORDER BY id } AS rules,
+       COLLECT { MATCH (h:Host)<-[:RAISED_ON]-(:Alert)-[:TRIGGERED_BY]->(:Rule)-[:DETECTS]->(t)
+                 RETURN DISTINCT h.id AS id ORDER BY id } AS hosts
 ORDER BY alerts DESC, technique;

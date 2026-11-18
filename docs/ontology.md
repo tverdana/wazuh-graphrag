@@ -122,6 +122,8 @@ cd kg
 uv run kg load runtime                     # from the lab (read-only identities), needs the Rule nodes
 uv run kg snapshot                         # loaded layer -> kg/data/snapshots/runtime-<date>.json
 uv run kg load runtime --from-snapshot data/snapshots/runtime-2026-11-18.json   # without the lab
+uv run kg snapshot rules                   # rule layer -> kg/data/snapshots/rules-4.14.9.json
+uv run kg load all --offline               # whole graph without the lab (both snapshots)
 ```
 
 - Three parts, written in order: inventory (Team, Host, `OWNED_BY`), agents (Agent,

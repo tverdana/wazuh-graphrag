@@ -72,10 +72,68 @@ def test_load_choices_in_dependency_order() -> None:
         cli.main(["load", "alerts"])
 
 
-def test_from_snapshot_only_with_runtime(capsys) -> None:
+@pytest.mark.parametrize(
+    ("argv", "error"),
+    [
+        (["load", "attack", "--from-snapshot", "x.json"], "load rules|runtime`"),
+        (["load", "all", "--from-snapshot", "x.json"], "load rules|runtime`"),
+        (["load", "runbooks", "--offline"], "load rules|runtime|all`"),
+        (["load", "rules", "--offline", "--from-snapshot", "x"], "exclude each other"),
+        (["snapshot", "--out", "x.json"], "needs `snapshot rules`"),
+    ],
+)
+def test_snapshot_options_are_checked(argv, error, capsys) -> None:
     with pytest.raises(SystemExit):
-        cli.main(["load", "rules", "--from-snapshot", "x.json"])
-    assert "only applies to `load runtime`" in capsys.readouterr().err
+        cli.main(argv)
+    assert error in capsys.readouterr().err
+
+
+class OfflineWriter:
+    """Records which snapshot each loader got; the static layer is loaded."""
+
+    def __init__(self) -> None:
+        self.loaded: list[tuple[str, object]] = []
+
+    def apply_schema(self, statements):
+        return {"constraints_added": 0, "indexes_added": 0}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        pass
+
+
+def test_offline_loads_the_committed_snapshots(monkeypatch) -> None:
+    writer = OfflineWriter()
+    monkeypatch.setattr(cli.GraphWriter, "connect", lambda: writer)
+    monkeypatch.setattr(cli, "print_report", lambda report: None)
+
+    def record(name):
+        def load(w, path=None):
+            writer.loaded.append((name, path))
+            return [] if name == "runtime" else FakeReport()
+
+        return load
+
+    for name in ("attack", "runbooks"):
+        monkeypatch.setitem(cli.LOADERS, name, record(name))
+    monkeypatch.setattr(cli.rules, "load", record("rules"))
+    monkeypatch.setattr(cli.runtime, "load", record("runtime"))
+    assert cli.main(["load", "all", "--offline"]) == 0
+    assert writer.loaded == [
+        ("attack", None),
+        ("rules", cli.rules.OFFLINE_SNAPSHOT),
+        ("runbooks", None),
+        ("runtime", cli.runtime.BENCHMARK_SNAPSHOT),
+    ]
+    assert cli.rules.OFFLINE_SNAPSHOT.is_file()
+    assert cli.runtime.BENCHMARK_SNAPSHOT.is_file()
+
+
+class FakeReport:
+    def counters(self):
+        return {}
 
 
 def test_missing_snapshot_file_is_a_clear_error(monkeypatch, tmp_path, capsys) -> None:
@@ -96,3 +154,21 @@ def test_missing_snapshot_file_is_a_clear_error(monkeypatch, tmp_path, capsys) -
     missing = tmp_path / "nope.json"
     assert cli.main(["load", "runtime", "--from-snapshot", str(missing)]) == 1
     assert "nope.json" in capsys.readouterr().err
+
+
+class PropsGraph:
+    """Answers the fingerprint queries with one Host node."""
+
+    def __init__(self, host: dict) -> None:
+        self.host = host
+
+    def query(self, cypher: str, params=None) -> list[dict]:
+        return [{"p": self.host}] if "(n:Host)" in cypher else []
+
+
+def test_fingerprint_covers_properties_but_not_content_hash() -> None:
+    host = {"id": "lab-db-01", "criticality": "high", "content_hash": "a"}
+    same = cli.fingerprints(PropsGraph({**host, "content_hash": "b"}))
+    assert cli.fingerprints(PropsGraph(host)) == same
+    changed = cli.fingerprints(PropsGraph({**host, "criticality": "low"}))
+    assert changed["Host"] != same["Host"] and changed["Rule"] == same["Rule"]
