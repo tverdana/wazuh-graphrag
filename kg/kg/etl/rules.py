@@ -11,8 +11,10 @@ Parents, per the rule syntax
 - if_sid: "a list of rule IDs separated by commas or spaces" -> CHILD_OF
 - if_matched_sid: one rule id that must have matched within `timeframe` -> CHILD_OF
 - if_group / if_matched_group name a rule group, not a rule -> kept as properties
-MITRE ids become DETECTS edges only when that Technique is in the graph; the
-others are reported as unresolved, with the reason from the ATT&CK bundle.
+MITRE ids become DETECTS edges when that Technique is in the graph; a revoked id
+follows its revoked-by replacement (attack.technique_edges, D7 in
+docs/decisions.md). The others are reported as unresolved, with the reason from
+the ATT&CK bundle.
 """
 
 import asyncio
@@ -79,8 +81,11 @@ def _int(value) -> int | None:
 
 
 def parse_rules(
-    rules: list[dict], technique_ids: set[str], inactive: dict[str, str] | None = None
+    rules: list[dict],
+    technique_ids: set[str],
+    inactive: attack.Inactive | None = None,
 ) -> GraphData:
+    inactive = inactive or attack.Inactive({}, {})
     data = GraphData()
     rule_ids = {rule["id"] for rule in rules}
     if len(rule_ids) != len(rules):
@@ -122,17 +127,15 @@ def parse_rules(
         if details.get("if_group") or details.get("if_matched_group"):
             data.skipped["parent is a rule group (kept as a property)"] += 1
 
-        for mitre_id in dict.fromkeys(rule.get("mitre", [])):
-            if mitre_id in technique_ids:
-                detects.append((rid, mitre_id, {}))
-            else:
-                data.unresolved.setdefault(mitre_id, []).append(rid)
+        detects += attack.technique_edges(
+            rid, rule.get("mitre", []), technique_ids, inactive, data
+        )
 
     for mitre_id in data.unresolved:
         if not TECHNIQUE_ID.match(mitre_id):
             data.reasons[mitre_id] = "not an ATT&CK technique id"
         else:
-            data.reasons[mitre_id] = (inactive or {}).get(mitre_id, "not in ATT&CK")
+            data.reasons[mitre_id] = inactive.reasons.get(mitre_id, "not in ATT&CK")
     data.nodes = [Nodes("Rule", rows)]
     data.rels = [
         Rels("Rule", "CHILD_OF", "Rule", child_of),

@@ -1,7 +1,9 @@
 """Ontology v1: labels, relationship triples and the Cypher files that define them.
 
 kg/ontology/schema.cypher holds the constraints and indexes, kg/ontology/validate.cypher
-the named rules Community cannot enforce. docs/ontology.md describes both.
+the integrity rules Community cannot enforce (must return 0 rows) and
+kg/ontology/findings.cypher the security findings (expected rows: coverage gaps).
+docs/ontology.md describes them.
 Labels and relationship types are interpolated into Cypher by the writer, so
 only the names listed here are accepted.
 """
@@ -12,6 +14,7 @@ from pathlib import Path
 ONTOLOGY_DIR = Path(__file__).resolve().parents[1] / "ontology"
 SCHEMA_FILE = ONTOLOGY_DIR / "schema.cypher"
 VALIDATE_FILE = ONTOLOGY_DIR / "validate.cypher"
+FINDINGS_FILE = ONTOLOGY_DIR / "findings.cypher"
 
 # Loaded in stage 1a
 STATIC_LABELS = ("Technique", "Tactic", "Mitigation", "ThreatGroup", "Rule", "Runbook")

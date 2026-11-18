@@ -1,6 +1,7 @@
-// Ontology v1 rules that Neo4j Community cannot enforce as constraints.
+// Integrity rules of ontology v1 that Neo4j Community cannot enforce as constraints.
 // Each `// name:` query returns one row per violation; a valid graph returns 0 rows.
-// Run: uv run kg validate (read-only)
+// Run: uv run kg validate (read-only). Expected security observations about the
+// lab (coverage gaps) are not integrity violations: they live in findings.cypher.
 
 // name: relationship_matches_ontology
 // Every relationship between ontology nodes is one of the ontology v1 triples.
@@ -73,10 +74,3 @@ WITH a,
      COUNT { (a)-[:RAISED_ON]->(:Host) } AS hosts
 WHERE rules <> 1 OR hosts <> 1
 RETURN a.id AS alert, rules, hosts;
-
-// name: monitored_host_has_agent
-// Stage 1b: a Host that should be monitored runs a Wazuh agent. The lab
-// inventory has one on purpose (lab-backup-01, the coverage-gap scenario).
-MATCH (h:Host {should_be_monitored: true})
-WHERE NOT EXISTS { (h)-[:RUNS_AGENT]->(:Agent) }
-RETURN h.id AS host;

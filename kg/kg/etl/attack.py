@@ -10,7 +10,7 @@ https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/USAGE.md
 """
 
 import json
-from typing import Any
+from typing import Any, NamedTuple
 
 from kg.etl import GraphData, LoadReport, sources, write_graph
 from kg.writer import GraphWriter, Nodes, Rels
@@ -178,31 +178,86 @@ def parse_bundle(bundle: dict, version: str = ATTACK_VERSION) -> GraphData:
     return data
 
 
-def inactive_techniques(bundle: dict) -> dict[str, str]:
-    """ATT&CK id -> why it is not a Technique node ("revoked by T…", "deprecated")."""
-    ext = {
-        o["id"]: external_id(o)[0]
-        for o in bundle["objects"]
-        if o["type"] == "attack-pattern"
-    }
+class Inactive(NamedTuple):
+    """ATT&CK techniques that are not Technique nodes."""
+
+    reasons: dict[
+        str, str
+    ]  # id -> "revoked by T…" (direct target), "revoked", "deprecated"
+    replaced_by: dict[
+        str, str
+    ]  # revoked id -> active technique at the end of revoked-by
+
+
+def inactive_techniques(bundle: dict) -> Inactive:
+    """Why each inactive technique is not a node, and what replaces the revoked ones.
+
+    A revoked object names its replacement in a `revoked-by` relationship; the
+    replacement may itself be revoked (T1073 -> T1574.002 -> T1574.001), so the
+    chain is followed to an active technique. A chain that ends in a deprecated
+    or unknown object has no replacement.
+    """
+    objects = {o["id"]: o for o in bundle["objects"] if o["type"] == "attack-pattern"}
+    ext = {stix_id: external_id(o)[0] for stix_id, o in objects.items()}
     revoked_by = {
-        o["source_ref"]: ext.get(o["target_ref"])
+        o["source_ref"]: o["target_ref"]
         for o in bundle["objects"]
         if o["type"] == "relationship" and o["relationship_type"] == "revoked-by"
     }
-    reasons = {}
-    for obj in bundle["objects"]:
-        if obj["type"] != "attack-pattern" or not (state := _inactive(obj)):
+    reasons, replaced_by = {}, {}
+    for stix_id, obj in objects.items():
+        if not (state := _inactive(obj)):
             continue
-        if state == "revoked" and revoked_by.get(obj["id"]):
-            state = f"revoked by {revoked_by[obj['id']]}"
-        reasons[ext[obj["id"]]] = state
-    return reasons
+        if state == "revoked" and ext.get(revoked_by.get(stix_id)):
+            state = f"revoked by {ext[revoked_by[stix_id]]}"
+            end, seen = stix_id, set()
+            while end in revoked_by and end not in seen:
+                seen.add(end)
+                end = revoked_by[end]
+            if end in objects and not _inactive(objects[end]):
+                replaced_by[ext[stix_id]] = ext[end]
+        reasons[ext[stix_id]] = state
+    return Inactive(reasons, replaced_by)
 
 
-def cached_inactive_techniques() -> dict[str, str]:
-    """inactive_techniques() of the cached bundle; {} if it is not downloaded."""
+def cached_inactive_techniques() -> Inactive:
+    """inactive_techniques() of the cached bundle; empty if it is not downloaded."""
     bundle = sources.RAW_DIR / PIN.file
     if not bundle.is_file():
-        return {}
+        return Inactive({}, {})
     return inactive_techniques(json.loads(bundle.read_bytes()))
+
+
+def technique_edges(
+    source_id: Any,
+    mitre_ids: list[str],
+    technique_ids: set[str],
+    inactive: Inactive,
+    data: GraphData,
+) -> list[tuple[Any, str, dict]]:
+    """Edges from source_id to the techniques its ATT&CK ids name.
+
+    An id that is a Technique node maps directly. A revoked id maps to its
+    replacement, with `mapped_from` (the id as the source wrote it) and
+    `mapping: "revoked-by"` on the edge, and is listed in data.remapped. A
+    direct mapping wins when the source also names the replacement itself.
+    Everything else goes into data.unresolved; nothing is invented.
+    """
+    edges: dict[str, dict] = {}
+    ids = list(dict.fromkeys(mitre_ids))
+    for mitre_id in ids:
+        if mitre_id in technique_ids:
+            edges[mitre_id] = {}
+    for mitre_id in ids:
+        if mitre_id in technique_ids:
+            continue
+        new = inactive.replaced_by.get(mitre_id)
+        if new not in technique_ids:
+            data.unresolved.setdefault(mitre_id, []).append(source_id)
+            continue
+        data.remapped.setdefault(f"{mitre_id} -> {new}", []).append(source_id)
+        if new in edges:
+            data.skipped["revoked id whose replacement is mapped directly"] += 1
+        else:
+            edges[new] = {"mapped_from": mitre_id, "mapping": "revoked-by"}
+    return [(source_id, technique, props) for technique, props in edges.items()]

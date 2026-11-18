@@ -18,7 +18,11 @@ VALIDATIONS = {
     "detects_target_is_active_technique",
     "rule_child_of_acyclic",
     "alert_has_one_rule_and_one_host",
-    "monitored_host_has_agent",
+}
+FINDINGS = {
+    "monitored_host_without_agent",
+    "disconnected_agent",
+    "detected_technique_without_runbook",
 }
 
 
@@ -43,6 +47,14 @@ def test_validate_queries_are_named() -> None:
     for name, cypher in queries.items():
         assert cypher.startswith("MATCH"), name
         assert "RETURN" in cypher, name
+
+
+def test_findings_are_named_and_separate_from_integrity_rules() -> None:
+    findings = ontology.named_queries(ontology.FINDINGS_FILE)
+    assert set(findings) == FINDINGS
+    assert not set(findings) & set(ontology.named_queries())
+    for name, cypher in findings.items():
+        assert cypher.startswith("MATCH") and "RETURN" in cypher, name
 
 
 def test_named_queries_need_a_header(tmp_path) -> None:
@@ -70,5 +82,5 @@ def test_doc_describes_every_label_relationship_and_rule() -> None:
     for start, rel, end in ontology.RELATIONSHIPS:
         assert f"`({start})-[:{rel}]->({end})`" in doc, rel
         assert f"{start} -->|{rel}| {end}" in doc, rel  # Mermaid diagram
-    for name in VALIDATIONS:
+    for name in VALIDATIONS | FINDINGS:
         assert f"`{name}`" in doc, name

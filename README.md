@@ -181,14 +181,16 @@ cd kg
 uv run kg load all        # attack -> rules -> runbooks (needs Neo4j + the lab)
 uv run kg load attack     # or one source: attack | rules | runbooks
 uv run kg stats           # nodes per label with source/version, relationships per type
-uv run kg validate        # 9 ontology rules, exit 1 on any violation
+uv run kg validate        # 8 integrity rules, exit 1 on any violation
+uv run kg findings        # security findings (coverage gaps), exit 0
 ```
 
 - ATT&CK: the STIX bundle is downloaded once into `kg/data/raw/` (gitignored) and
   checked against the SHA-256 in `kg/data/sources.lock`.
 - Rules: `GET /rules` with the read-only identity (`lab/readonly.env`, via `wazuh_mcp`).
 - Each load prints created / updated / deleted / stale per label and relationship, the
-  Neo4j counters (all 0 on a repeated load), skipped objects and unresolved ids.
+  Neo4j counters (all 0 on a repeated load), skipped objects, revoked ATT&CK ids
+  remapped to their replacement, and unresolved ids.
 
 ## Test sentences (playground, one session)
 

@@ -3,7 +3,8 @@
 Each loader parses its source into GraphData (pure functions, unit-tested on
 fixtures) and writes it with GraphWriter: node sets first, then relationship
 sets. Nothing that fails to resolve is invented; it is counted in `skipped` or
-listed in `unresolved` for the load report.
+listed in `unresolved` for the load report. Revoked ATT&CK ids that follow
+their `revoked-by` replacement are listed in `remapped`.
 """
 
 from collections import Counter
@@ -23,6 +24,9 @@ class GraphData:
     skipped: Counter = field(default_factory=Counter)  # reason -> count
     unresolved: dict[str, list] = field(default_factory=dict)  # id -> referenced by
     reasons: dict[str, str] = field(default_factory=dict)  # unresolved id -> why
+    remapped: dict[str, list] = field(
+        default_factory=dict
+    )  # "old -> new" -> referenced by
 
 
 @dataclass

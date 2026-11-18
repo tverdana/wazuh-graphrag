@@ -2,10 +2,11 @@
 
     uv run kg load attack|rules|runbooks|all   load into Neo4j (idempotent; schema first)
     uv run kg stats                            nodes and relationships with their sources
-    uv run kg validate                         ontology rules; exit 1 on any violation
+    uv run kg validate                         integrity rules; exit 1 on any violation
+    uv run kg findings                         security findings (coverage gaps); exit 0
 
-`load` is the only writer of the graph (kg.writer.GraphWriter); `stats` and
-`validate` read through kg.client.ReadOnlyGraph.
+`load` is the only writer of the graph (kg.writer.GraphWriter); `stats`,
+`validate` and `findings` read through kg.client.ReadOnlyGraph.
 """
 
 import argparse
@@ -20,13 +21,14 @@ from wazuh_mcp.settings import LabOnlyError
 
 from kg.client import ReadOnlyGraph
 from kg.etl import LoadError, LoadReport, attack, rules, runbooks
-from kg.ontology import LABELS, named_queries, statements
+from kg.ontology import FINDINGS_FILE, LABELS, named_queries, statements
 from kg.writer import COUNTERS, GraphWriter
 
 # in dependency order: rules need techniques, runbooks need rules and techniques
 LOADERS = {"attack": attack.load, "rules": rules.load, "runbooks": runbooks.load}
 SCHEMA_COUNTERS = ("constraints_added", "indexes_added")
 SHOW_ROWS = 5
+SHOW_FINDINGS = 20
 
 
 def format_counters(counters: Counter) -> str:
@@ -50,6 +52,11 @@ def print_report(report: LoadReport) -> None:
         print("  skipped:")
         for reason, count in sorted(data.skipped.items()):
             print(f"    {count:6}  {reason}")
+    if data.remapped:
+        print(f"  remapped revoked-by ({len(data.remapped)}):")
+        for remap, where in sorted(data.remapped.items()):
+            shown = ", ".join(map(str, where[:8])) + (" …" if len(where) > 8 else "")
+            print(f"    {remap:28} {len(where):4} refs: {shown}")
     if data.unresolved:
         print(f"  unresolved ({len(data.unresolved)}):")
         for ref, where in sorted(data.unresolved.items()):
@@ -117,6 +124,27 @@ def cmd_validate() -> int:
     return 1 if failed else 0
 
 
+def cmd_findings() -> int:
+    queries = named_queries(FINDINGS_FILE)
+    total = 0
+    with ReadOnlyGraph.connect() as graph:
+        for name, cypher in queries.items():
+            rows = graph.query(cypher)
+            print(f"{name}: {len(rows)}")
+            for row in rows[:SHOW_FINDINGS]:
+                print("    ", json.dumps(row, default=str))
+            if len(rows) > SHOW_FINDINGS:
+                print(f"     … {len(rows) - SHOW_FINDINGS} more")
+            total += len(rows)
+    print(
+        f"\n{total} findings from {len(queries)} queries (expected observations, not errors)"
+    )
+    return 0
+
+
+READ_COMMANDS = {"stats": cmd_stats, "validate": cmd_validate, "findings": cmd_findings}
+
+
 def main(argv: list[str] | None = None) -> int:
     # Neo4j notifications ("label does not exist" on an empty graph) are noise here
     logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
@@ -125,12 +153,13 @@ def main(argv: list[str] | None = None) -> int:
     load = sub.add_parser("load", help="load a source into Neo4j (idempotent)")
     load.add_argument("what", choices=[*LOADERS, "all"])
     sub.add_parser("stats", help="node and relationship counts (read-only)")
-    sub.add_parser("validate", help="run the ontology rules (read-only)")
+    sub.add_parser("validate", help="run the integrity rules (read-only)")
+    sub.add_parser("findings", help="security findings, e.g. coverage gaps (read-only)")
     args = parser.parse_args(argv)
     try:
         if args.command == "load":
             return cmd_load(args.what)
-        return cmd_stats() if args.command == "stats" else cmd_validate()
+        return READ_COMMANDS[args.command]()
     except (LoadError, WazuhError, LabOnlyError, neo4j.exceptions.Neo4jError) as e:
         print(f"kg: error: {e}", file=sys.stderr)
         return 1

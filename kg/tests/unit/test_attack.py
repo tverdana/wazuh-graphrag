@@ -111,11 +111,48 @@ def test_version_must_match_the_pin(bundle) -> None:
 
 
 def test_inactive_techniques_name_the_replacement(bundle) -> None:
-    assert attack.inactive_techniques(bundle) == {
+    inactive = attack.inactive_techniques(bundle)
+    assert inactive.reasons == {
         "T1562.003": "revoked by T1690",
         "T1574.002": "revoked",  # its revoked-by relationship is not in the fixture
         "T1153": "deprecated",
     }
+    assert inactive.replaced_by == {"T1562.003": "T1690"}
+
+
+def _technique(stix: str, attack_id: str, **flags) -> dict:
+    ref = {"source_name": "mitre-attack", "external_id": attack_id}
+    return {"type": "attack-pattern", "id": stix, "external_references": [ref], **flags}
+
+
+def _revoked_by(source: str, target: str) -> dict:
+    return {
+        "type": "relationship",
+        "relationship_type": "revoked-by",
+        "source_ref": source,
+        "target_ref": target,
+    }
+
+
+def test_revoked_by_chains_end_at_an_active_technique() -> None:
+    """ATT&CK 20.1: T1073 -> T1574.002 (revoked) -> T1574.001."""
+    bundle = {
+        "objects": [
+            _technique("attack-pattern--a", "T1073", revoked=True),
+            _technique("attack-pattern--b", "T1574.002", revoked=True),
+            _technique("attack-pattern--c", "T1574.001"),
+            _technique("attack-pattern--d", "T9001", revoked=True),
+            _technique("attack-pattern--e", "T9002", x_mitre_deprecated=True),
+            _revoked_by("attack-pattern--a", "attack-pattern--b"),
+            _revoked_by("attack-pattern--b", "attack-pattern--c"),
+            _revoked_by("attack-pattern--d", "attack-pattern--e"),
+        ]
+    }
+    inactive = attack.inactive_techniques(bundle)
+    assert inactive.reasons["T1073"] == "revoked by T1574.002"
+    assert inactive.replaced_by == {"T1073": "T1574.001", "T1574.002": "T1574.001"}
+    # a chain that ends in a deprecated technique has no replacement
+    assert inactive.reasons["T9001"] == "revoked by T9002"
 
 
 def test_pin_is_a_tagged_release() -> None:

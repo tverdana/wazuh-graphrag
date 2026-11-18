@@ -3,7 +3,8 @@
 Concepts are read with wazuh_mcp.knowledge.load_bundle, the parser behind the
 assistant's knowledge tools, so node ids are the same concept ids
 (runbooks/ssh-bruteforce). COVERS comes only from explicit front matter:
-`wazuh_rules` (rule ids) and `mitre_techniques` (ATT&CK ids). Ids that are not
+`wazuh_rules` (rule ids) and `mitre_techniques` (ATT&CK ids); a revoked ATT&CK
+id follows its revoked-by replacement, like the rules' DETECTS. Ids that are not
 in the graph are reported, never created. The source version is a SHA-256 over
 the runbook files.
 """
@@ -60,8 +61,9 @@ def parse_runbooks(
     concepts: list[Concept],
     rule_ids: set[int],
     technique_ids: set[str],
-    inactive: dict[str, str] | None = None,
+    inactive: attack.Inactive | None = None,
 ) -> GraphData:
+    inactive = inactive or attack.Inactive({}, {})
     data = GraphData()
     rows, covers_rule, covers_technique = [], [], []
     for concept in sorted(concepts, key=lambda c: c.id):
@@ -83,14 +85,16 @@ def parse_runbooks(
             else:
                 data.unresolved.setdefault(f"rule {rule_id}", []).append(concept.id)
                 data.reasons[f"rule {rule_id}"] = "not in the Wazuh ruleset"
-        for technique in dict.fromkeys(_id_list(concept, "mitre_techniques", str)):
-            if technique in technique_ids:
-                covers_technique.append((concept.id, technique, {}))
-            else:
-                data.unresolved.setdefault(technique, []).append(concept.id)
-                data.reasons[technique] = (inactive or {}).get(
-                    technique, "not in ATT&CK"
-                )
+        covers_technique += attack.technique_edges(
+            concept.id,
+            _id_list(concept, "mitre_techniques", str),
+            technique_ids,
+            inactive,
+            data,
+        )
+    for ref in data.unresolved:
+        if not ref.startswith("rule "):
+            data.reasons[ref] = inactive.reasons.get(ref, "not in ATT&CK")
     data.nodes = [Nodes("Runbook", rows)]
     data.rels = [
         Rels("Runbook", "COVERS", "Rule", covers_rule),

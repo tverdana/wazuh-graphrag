@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from kg.etl import LoadError, rules
+from kg.etl import LoadError, attack, rules
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "rules-sample.json"
-TECHNIQUES = {"T1110", "T1110.001", "T1021.004", "T1114", "T1078"}
-INACTIVE = {"T1562.001": "revoked by T1685"}
+TECHNIQUES = {"T1110", "T1110.001", "T1021.004", "T1114", "T1078", "T1685"}
+INACTIVE = attack.Inactive({"T1562.001": "revoked by T1685"}, {"T1562.001": "T1685"})
 
 
 @pytest.fixture(scope="module")
@@ -81,17 +81,45 @@ def test_detects_only_loaded_techniques(data) -> None:
         (5760, "T1021.004"),
         (5763, "T1110"),
         (10100, "T1078"),
+        (504, "T1685"),
     }
+
+
+def test_revoked_id_follows_its_replacement(data) -> None:
+    detects = rel_pairs(data, "DETECTS")
+    assert detects[(504, "T1685")] == {
+        "mapped_from": "T1562.001",
+        "mapping": "revoked-by",
+    }
+    assert detects[(5763, "T1110")] == {}
+    assert data.remapped == {"T1562.001 -> T1685": [504]}
 
 
 def test_unresolved_mitre_ids_are_reported_not_invented(data) -> None:
-    assert data.unresolved == {"T1562.001": [504], "$(threat.software.id)": [99701]}
-    assert data.reasons == {
-        "T1562.001": "revoked by T1685",
-        "$(threat.software.id)": "not an ATT&CK technique id",
-    }
+    assert data.unresolved == {"$(threat.software.id)": [99701]}
+    assert data.reasons == {"$(threat.software.id)": "not an ATT&CK technique id"}
     targets = {b for _, b, _ in next(r for r in data.rels if r.type == "DETECTS").rows}
     assert targets <= TECHNIQUES
+
+
+def test_revoked_id_without_a_loaded_replacement_stays_unresolved(sample) -> None:
+    data = rules.parse_rules(sample["rules"], TECHNIQUES - {"T1685"}, INACTIVE)
+    assert data.unresolved["T1562.001"] == [504]
+    assert data.reasons["T1562.001"] == "revoked by T1685"
+    assert data.remapped == {}
+
+
+def test_direct_mapping_wins_over_a_revoked_one() -> None:
+    """4.14.9 rule 92219 maps T1574.001 and T1574.002 (revoked by T1574.001)."""
+    inactive = attack.Inactive({}, {"T1574.002": "T1574.001"})
+    data = rules.parse_rules(
+        [{"id": 92219, "level": 12, "mitre": ["T1574.002", "T1574.001"]}],
+        {"T1574.001"},
+        inactive,
+    )
+    assert rel_pairs(data, "DETECTS") == {(92219, "T1574.001"): {}}
+    assert data.remapped == {"T1574.002 -> T1574.001": [92219]}
+    assert data.skipped["revoked id whose replacement is mapped directly"] == 1
 
 
 def test_rule_naming_itself_as_parent_is_skipped() -> None:

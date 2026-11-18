@@ -127,7 +127,7 @@ def test_validate_has_no_violations(graph, capsys) -> None:
     for name, cypher in ontology.named_queries().items():
         assert graph.query(cypher) == [], name
     assert cli.main(["validate"]) == 0
-    assert "0 of 9 rules violated" in capsys.readouterr().out
+    assert "0 of 8 rules violated" in capsys.readouterr().out
 
 
 async def _rule_from_api(rule_id: int) -> dict:
@@ -185,8 +185,17 @@ PLANTED = {
         "MATCH (a:Rule {id: 5700}), (b:Rule {id: 5763}) CREATE (a)-[:CHILD_OF]->(b)"
     ),
     "alert_has_one_rule_and_one_host": "CREATE (:Alert {id: 'probe-alert'})",
-    "monitored_host_has_agent": (
+}
+# Each finding query must report a planted observation; rolled back as well.
+PLANTED_FINDINGS = {
+    "monitored_host_without_agent": (
         "CREATE (:Host {id: 'probe-host', should_be_monitored: true})"
+    ),
+    "disconnected_agent": "CREATE (:Agent {id: '999', status: 'disconnected'})",
+    "detected_technique_without_runbook": (
+        "MATCH (r:Rule)-[:DETECTS]->(t:Technique) "
+        "WHERE NOT EXISTS { (:Runbook)-[:COVERS]->(t) } "
+        "WITH r LIMIT 1 CREATE (:Alert {id: 'probe-alert'})-[:TRIGGERED_BY]->(r)"
     ),
 }
 
@@ -202,19 +211,40 @@ def admin(second_load):
 
 def test_every_rule_has_a_planted_violation() -> None:
     assert set(PLANTED) == set(ontology.named_queries())
+    assert set(PLANTED_FINDINGS) == set(ontology.named_queries(ontology.FINDINGS_FILE))
+
+
+def _rows_with_planted(admin, plant: str, query: str) -> tuple[list, list]:
+    """Rows of `query` before and after `plant`, in a rolled-back transaction."""
+    with admin.session() as session:
+        tx = session.begin_transaction()
+        try:
+            before = tx.run(query).data()
+            tx.run(plant).consume()
+            return before, tx.run(query).data()
+        finally:
+            tx.rollback()
 
 
 @pytest.mark.parametrize("name", list(PLANTED))
 def test_rule_catches_planted_violation(admin, graph, name: str) -> None:
     before = count(graph, "()")
-    with admin.session() as session:
-        tx = session.begin_transaction()
-        try:
-            tx.run(PLANTED[name]).consume()
-            violations = tx.run(ontology.named_queries()[name]).data()
-        finally:
-            tx.rollback()
+    _, violations = _rows_with_planted(
+        admin, PLANTED[name], ontology.named_queries()[name]
+    )
     assert violations, name
+    assert count(graph, "()") == before  # rolled back
+
+
+@pytest.mark.parametrize("name", list(PLANTED_FINDINGS))
+def test_finding_reports_planted_observation(admin, graph, name: str) -> None:
+    before = count(graph, "()")
+    rows_before, rows_after = _rows_with_planted(
+        admin,
+        PLANTED_FINDINGS[name],
+        ontology.named_queries(ontology.FINDINGS_FILE)[name],
+    )
+    assert rows_after != rows_before, name
     assert count(graph, "()") == before  # rolled back
 
 

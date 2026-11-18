@@ -6,7 +6,8 @@ runbooks). Stage 1b adds the lab's runtime state (hosts, agents, teams, alerts);
 labels are already defined here and in the schema.
 
 - Constraints and indexes: [`kg/ontology/schema.cypher`](../kg/ontology/schema.cypher)
-- Rules Community cannot enforce: [`kg/ontology/validate.cypher`](../kg/ontology/validate.cypher)
+- Integrity rules Community cannot enforce: [`kg/ontology/validate.cypher`](../kg/ontology/validate.cypher)
+- Security findings (coverage gaps): [`kg/ontology/findings.cypher`](../kg/ontology/findings.cypher)
 - Labels and relationship triples in code: [`kg/kg/ontology.py`](../kg/kg/ontology.py)
 
 ```mermaid
@@ -55,7 +56,7 @@ Notes:
   ATT&CK data guide recommends filtering them out); the loader counts them.
 - `Rule.id` is an integer, as the Wazuh API returns it (alerts in the indexer carry it
   as a string; stage 1b converts). `Rule.mitre_ids` keeps the ids exactly as the
-  ruleset has them, including ones that do not resolve to a Technique.
+  ruleset has them, including revoked ones and ones that do not resolve to a Technique.
 - `if_group` / `if_matched_group` name a rule *group*, not a rule, so they stay
   properties (ontology v1 has no Group node). Rule 91821 of the 4.14.9 ruleset lists
   itself in `if_sid` (`91820, 91821`); that self-reference is skipped, since a
@@ -71,20 +72,20 @@ Notes:
 | `(Technique)-[:MITIGATED_BY]->(Mitigation)` | `description`: how the mitigation applies | STIX `mitigates` (course-of-action → attack-pattern), reversed |
 | `(ThreatGroup)-[:USES]->(Technique)` | `description`: the procedure example | STIX `uses` (intrusion-set → attack-pattern) |
 | `(Rule)-[:CHILD_OF]->(Rule)` | the rule is evaluated only after the parent matched; `via`: `["if_sid"]`, `["if_matched_sid"]` or both | rule `details.if_sid` (ids separated by commas or spaces) and `details.if_matched_sid` (one id; the parent must have matched `frequency` times within `timeframe` s) |
-| `(Rule)-[:DETECTS]->(Technique)` | the rule maps to this technique | rule `mitre` ids that match a loaded Technique; the rest go into the load report |
+| `(Rule)-[:DETECTS]->(Technique)` | the rule maps to this technique; a revoked id follows its replacement, with `mapped_from` (the id the rule names) and `mapping: "revoked-by"` | rule `mitre` ids that match a loaded Technique, or whose `revoked-by` chain ends at one; the rest go into the load report |
 | `(Runbook)-[:COVERS]->(Rule)` | the runbook handles alerts of this rule | front matter `wazuh_rules` |
-| `(Runbook)-[:COVERS]->(Technique)` | the runbook handles this technique | front matter `mitre_techniques` |
+| `(Runbook)-[:COVERS]->(Technique)` | the runbook handles this technique; revoked ids as for `DETECTS` | front matter `mitre_techniques` |
 | `(Host)-[:RUNS_AGENT]->(Agent)` *(1b)* | the Wazuh agent on the host | agent name = inventory hostname |
 | `(Host)-[:OWNED_BY]->(Team)` *(1b)* | owning team | inventory `owner` |
 | `(Alert)-[:RAISED_ON]->(Host)` *(1b)* | host of the alert | alert `agent.name` |
 | `(Alert)-[:TRIGGERED_BY]->(Rule)` *(1b)* | rule that fired | alert `rule.id` |
 
-## Validation rules
+## Integrity rules
 
 Neo4j Community supports uniqueness constraints only (existence, property type and key
 constraints are Enterprise features), so `schema.cypher` has one uniqueness constraint
 per label and everything else is a named query in `validate.cypher` that must return 0
-rows (`uv run kg validate`):
+rows (`uv run kg validate`, exit 1 on any violation):
 
 | Query | Rule |
 |---|---|
@@ -96,7 +97,17 @@ rows (`uv run kg validate`):
 | `detects_target_is_active_technique` | every `DETECTS` target is an ATT&CK Technique that is not revoked or deprecated |
 | `rule_child_of_acyclic` | no `CHILD_OF` cycles |
 | `alert_has_one_rule_and_one_host` *(1b)* | every Alert has exactly one Rule and one Host |
-| `monitored_host_has_agent` *(1b)* | a Host with `should_be_monitored = true` runs an Agent |
+
+## Findings
+
+Security observations about the monitored estate. They are not integrity errors: the
+lab has some on purpose. `uv run kg findings` lists them (read-only, exit 0):
+
+| Query | Reports |
+|---|---|
+| `monitored_host_without_agent` | a Host with `should_be_monitored = true` that runs no Agent (lab: `lab-backup-01`, the coverage gap) |
+| `disconnected_agent` | an Agent with `status = disconnected`, with its host and team (lab: `lab-db-01`) |
+| `detected_technique_without_runbook` | a Technique that a fired rule detects (`Alert → Rule → Technique`) and no Runbook covers, directly or through its parent technique |
 
 ## Sources
 

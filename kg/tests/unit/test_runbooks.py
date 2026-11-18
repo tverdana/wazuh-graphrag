@@ -6,9 +6,10 @@ from pathlib import Path
 import pytest
 from wazuh_mcp.knowledge import load_bundle
 
-from kg.etl import LoadError, runbooks
+from kg.etl import LoadError, attack, runbooks
 
 REAL_BUNDLE = Path(__file__).resolve().parents[3] / "knowledge"
+INACTIVE = attack.Inactive({"T1562.001": "revoked by T1685"}, {"T1562.001": "T1685"})
 
 SSH = """---
 type: Runbook
@@ -43,9 +44,7 @@ def test_runbook_nodes_and_covers_edges(tmp_path) -> None:
     concepts = bundle(
         tmp_path, {"runbooks/ssh-bruteforce.md": SSH, "decisions/adr-1.md": ADR}
     )
-    data = runbooks.parse_runbooks(
-        concepts, {5712, 5763}, {"T1110"}, {"T1562.001": "revoked by T1685"}
-    )
+    data = runbooks.parse_runbooks(concepts, {5712, 5763}, {"T1110"}, INACTIVE)
     [node] = data.nodes[0].rows
     assert node["id"] == "runbooks/ssh-bruteforce"
     assert node["path"] == f"{tmp_path.name}/runbooks/ssh-bruteforce.md"
@@ -71,6 +70,22 @@ def test_runbook_nodes_and_covers_edges(tmp_path) -> None:
         "rule 99999": "not in the Wazuh ruleset",
         "T1562.001": "revoked by T1685",
     }
+
+
+def test_revoked_technique_follows_its_replacement(tmp_path) -> None:
+    concepts = bundle(tmp_path, {"runbooks/ssh-bruteforce.md": SSH})
+    data = runbooks.parse_runbooks(concepts, set(), {"T1110", "T1685"}, INACTIVE)
+    covers_technique = data.rels[1]
+    assert covers_technique.rows == [
+        ("runbooks/ssh-bruteforce", "T1110", {}),
+        (
+            "runbooks/ssh-bruteforce",
+            "T1685",
+            {"mapped_from": "T1562.001", "mapping": "revoked-by"},
+        ),
+    ]
+    assert data.remapped == {"T1562.001 -> T1685": ["runbooks/ssh-bruteforce"]}
+    assert "T1562.001" not in data.unresolved
 
 
 def test_malformed_metadata_is_refused(tmp_path) -> None:

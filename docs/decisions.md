@@ -111,23 +111,31 @@ Schema and sources: [ontology.md](ontology.md). Numbers measured on 2026-11-17.
 - Sources: https://documentation.wazuh.com/current/user-manual/ruleset/ruleset-xml-syntax/rules.html,
   https://github.com/wazuh/wazuh/blob/v4.14.9/api/api/spec/spec.yaml.
 
-## D7. Unresolved MITRE ids are reported, not remapped
+## D7. Revoked MITRE ids follow their revoked-by replacement
 
-- 1194 `DETECTS` edges; 8 of the 169 distinct ids in the ruleset (44 references) do not
-  resolve. Seven were revoked in ATT&CK 20.1 (T1562, T1562.001/.004/.007/.008,
-  T1070.001, T1574.002; e.g. T1562.001 → T1685 *Disable or Modify Tools*, tactic
-  *Defense Impairment*); one is the template placeholder `$(threat.software.id)`
-  (rule 99701). The report names the replacement from the bundle's `revoked-by`
-  relationships, but no edge follows it: the ruleset maps to the old id, and choosing
-  the new one is a content decision.
-- The agent-disconnected rules 504/505/506 and runbook map to T1562.001, so they have no
-  `DETECTS` / `COVERS` edge to a technique.
+- 8 of the 169 distinct ids in the ruleset (44 references) are not Technique nodes.
+  Seven were revoked in ATT&CK 20.1 (T1562, T1562.001/.004/.007/.008, T1070.001,
+  T1574.002; e.g. T1562.001 → T1685 *Disable or Modify Tools*, tactic *Defense
+  Impairment*); one is the template placeholder `$(threat.software.id)` (rule 99701),
+  which stays unresolved.
+- A revoked id maps to the technique at the end of its `revoked-by` chain (the bundle
+  has chains: T1073 → T1574.002 → T1574.001). The edge keeps the id as the source wrote
+  it: `DETECTS {mapped_from: "T1562.001", mapping: "revoked-by"}`; the load report lists
+  every remap with the rules that use it. A direct mapping wins when a rule names both
+  the revoked id and its replacement (rule 92219: T1574.002 and T1574.001). `Rule.mitre_ids`
+  keeps the ruleset's ids unchanged.
+- Runbook `COVERS` → Technique uses the same function (`attack.technique_edges`). The
+  agent-disconnected runbook now cites T1685 ("formerly T1562.001").
+- Stage 1a first only reported revoked ids; following MITRE's own replacement turned
+  out to be the expected behaviour (stage 1b task 0).
+- Source: `revoked-by` relationships, ATT&CK data model:
+  https://raw.githubusercontent.com/mitre-attack/attack-stix-data/master/USAGE.md
 
 ## D8. Runbook metadata: `mitre_techniques`
 
 - The OKF runbooks get the producer-defined key `mitre_techniques` next to
   `wazuh_rules`, listing only ids the runbook already cites; a unit test checks that.
-  17 `COVERS` → Rule, 3 → Technique; T1562.001 (agent-disconnected) is unresolved.
+  17 `COVERS` → Rule, 3 → Technique (agent-disconnected: T1685, see D7).
 - The bundle is read with `wazuh_mcp.knowledge.load_bundle`, so node ids are the
   concept ids the knowledge tools use.
 
@@ -142,14 +150,18 @@ Schema and sources: [ontology.md](ontology.md). Numbers measured on 2026-11-17.
   (`nodes_created`, `relationships_created`, `properties_set`, …); the live test
   `test_second_load_changes_nothing` asserts this on every run.
 
-## D10. Validation rules as queries
+## D10. Integrity rules and findings as queries
 
 - Community rejects existence and property-type constraints (checked on the server:
   "Property existence constraint is not supported in community edition"), so
-  `schema.cypher` has the 10 uniqueness constraints and `validate.cypher` 9 named
-  queries: the 6 requested plus `relationship_matches_ontology`,
-  `node_has_id_and_provenance` and `only_subtechniques_have_parent`. Each is tested
-  against a violation planted in a rolled-back transaction.
-- `monitored_host_has_agent` will report `lab-backup-01` in stage 1b: the inventory
-  marks it `should_be_monitored` and it has no agent (the homework's coverage-gap case).
+  `schema.cypher` has the 10 uniqueness constraints and `validate.cypher` 8 named
+  integrity queries that must return 0 rows (`kg validate`, exit 1 otherwise).
+- Expected security observations are not integrity errors, so they live apart in
+  `findings.cypher` (`kg findings`, exit 0): monitored host without an agent
+  (`lab-backup-01`, the homework's coverage-gap case), disconnected agent
+  (`lab-db-01`), and a technique detected by a fired rule that no runbook covers
+  (directly or through its parent technique). `monitored_host_has_agent` moved there as
+  `monitored_host_without_agent`.
+- Every integrity rule and every finding is tested against an observation planted in a
+  rolled-back transaction.
 - Source: https://neo4j.com/docs/cypher-manual/current/schema/constraints/.

@@ -4,7 +4,7 @@ title: Agent disconnected
 description: Triage a Wazuh agent whose status is disconnected (rules 504/506).
 tags: [runbook, agent, disconnected, keepalive, connectivity, offline, down]
 wazuh_rules: [504, 506]
-mitre_techniques: [T1562.001]
+mitre_techniques: [T1685]
 sources:
   - id: agent-connection
     resource: https://documentation.wazuh.com/current/user-manual/agent/agent-management/agent-connection.html
@@ -28,7 +28,8 @@ status: stable
   agent disconnected when it gets no keepalive for longer than
   `agents_disconnection_time` (10m in this lab).[^global-conf]
 - Related alerts: rule 504 *Wazuh agent disconnected* and rule 506 *Wazuh agent
-  stopped* (level 3, MITRE T1562.001 Disable or Modify Tools).[^ossec-rules]
+  stopped* (level 3, MITRE T1685 Disable or Modify Tools, formerly T1562.001:
+  the ruleset still names the old id, which ATT&CK v20 revoked).[^ossec-rules]
   A 506 means the agent service was stopped cleanly; no 506 before the silence
   points to a host, network or crash problem.
 
@@ -58,7 +59,7 @@ In the lab, `lab-db-01` (agent 002) is disconnected by design.[^lab-compose]
 
 - Silent for more than 1 hour without a planned change, or a 504 without a
   preceding 506: treat the host as possibly tampered (an attacker disabling the
-  agent is MITRE T1562.001) and contact the host owner.
+  agent is MITRE T1685, formerly T1562.001) and contact the host owner.
 
 Related: [Lab environment](/reference/lab-environment.md).
 
