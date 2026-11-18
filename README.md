@@ -202,6 +202,10 @@ uv run kg corpus          # text corpus (cards) -> kg/data/corpus/cards.jsonl
 
 ## Teammate setup (no lab)
 
+New to the project? Start with [docs/onboarding.md](docs/onboarding.md): Wazuh in five
+lines, setup on Windows (WSL2) or macOS, a guided tour of the graph in Neo4j Browser,
+writing eval questions and running `kg ask` / `kg eval` with your own Gemini key.
+
 The whole graph builds without the Wazuh lab: ATT&CK is downloaded (pinned, SHA-256
 checked), the Wazuh 4.14.9 rule layer and the lab's runtime layer come from the
 committed snapshots in `kg/data/snapshots/`, the runbooks from `knowledge/`. Needs
