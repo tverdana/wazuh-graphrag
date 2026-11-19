@@ -758,12 +758,15 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
   kg's shared answer prompt and backend, so Local is compared with vector and hybrid
   on retrieval only (one LLM call; `--backend local` works too).
 - **graphrag-global**: `GlobalSearch` with graphrag's map, reduce and knowledge
-  prompts (general knowledge off), community level 2 (graphrag's query default),
-  static selection, map batches and reduce data of at most 5000 tokens, graphrag's
-  default answer lengths. In graphrag 3.3.0 the "roll-up" to the deepest community per
-  entity keeps every report up to the level (`read_indexer_reports` groups the
-  communities table by its own `title`), so Global maps all 128 reports: 16 map calls
-  and a reduce per question.
+  prompts (general knowledge off), static selection, map batches and reduce data of at
+  most 5000 tokens, graphrag's default answer lengths, over the reports of the 18 root
+  communities: community level 0, condition C0 of the GraphRAG paper (D27), as
+  `graphrag query --method global --community-level 0` does. graphrag's query default
+  is level 2, and in graphrag 3.3.0 the "roll-up" to the deepest community per entity
+  keeps every report up to the level (`read_indexer_reports` groups the communities
+  table by its own `title`): 128 reports, 16 map calls and a reduce per question. At
+  level 0 there is nothing to roll up (18 reports, all level 0, checked by a live
+  test): 3 map calls and a reduce.
 - **graphrag-drift**: `DRIFTSearch` with graphrag's prompts: a HyDE expansion with a
   randomly chosen report as template (so DRIFT is not deterministic), a primer over the
   k most similar reports, rounds of follow-up local searches (each context at most 5000
@@ -796,8 +799,9 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
     `trace.cards` tells cards whose own text was in the context from cards reached only
     through graphrag's descriptions and reports; for Global and DRIFT
     `trace.answer_cards` holds the cards behind the records cited in what reached the
-    final call. Global reads every report, so its recall@k covers nearly the whole
-    corpus; `answer_cards` is its selective measure.
+    final call. Global reads every root report, and the roots partition the graph,
+    so its recall@k covers nearly the whole corpus; `answer_cards` is its selective
+    measure.
 - **Counting**: graphrag reports tokenizer estimates, so the query model is wrapped and
   each call's usage comes from the API response (streamed calls are made unstreamed:
   same prompt, one chunk). `kg eval` records `llm_calls` per question and, as
@@ -813,3 +817,58 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
 - Tests: unit tests drive graphrag's own GlobalSearch and DRIFTSearch with a scripted
   model on fixture tables (calls, citations, cards, the no-data answer); a live test
   builds a Local context from the committed index (Ollama only).
+
+## D27. Smoke comparison of the five strategies; Global over the root reports (C0)
+
+- **Global reads the 18 root reports**, condition C0 of the GraphRAG paper: Edge et
+  al., "From Local to Global: A Graph RAG Approach to Query-Focused Summarization",
+  arXiv:2404.16130 (https://arxiv.org/abs/2404.16130, v2 of 19 Feb 2025; quotes from
+  its HTML version). C0 "Uses root-level community summaries (fewest in number) to
+  answer user queries" (§4.1.2). On cost, Table 2's caption: "Root-level community
+  summaries (C0) require dramatically fewer tokens per query (9x-43x)", and §5.1:
+  compared with source text summarization, "for root-level community summaries (C0),
+  it required over 97% fewer tokens". On quality, §5.1: "For a modest drop in
+  performance compared with other global methods, root-level GraphRAG offers a highly
+  efficient method for the iterative question answering that characterizes sensemaking
+  activity, while retaining advantages in comprehensiveness (72% win rate) and
+  diversity (62% win rate) over vector RAG." Those are LLM-judged head-to-head win rates
+  on global sensemaking questions over ~1M-token podcast and news corpora, with an 8k
+  context window; the same section finds that "vector RAG produces the most direct
+  responses across all comparisons". The smoke questions ask for specific facts and
+  are scored on exact values, which is closer to directness than to comprehensiveness.
+- Here the root reports are 12 595 Qwen3 tokens of the 65 759 in all 128 (5.2× fewer;
+  the hierarchy has 3 levels): 3 map batches instead of 16, $0.038 a question against
+  an estimated ≤ $0.28 for all 128 reports. graphrag's level filter keeps the 18
+  level-0 communities (0–17) and nothing else; the roll-up of D26 has nothing to merge
+  at level 0 (level 1 gives 85, level 2 all 128). A live test checks the 18.
+- **Smoke results** (eval/results/RESULTS.md, every graphrag answer read): hybrid 10/10,
+  graphrag-drift 7/10 (8/10 read), vector 5/10, graphrag-local 4/10, graphrag-global
+  4/10. Cost per question: Local $0.011, vector $0.013, hybrid $0.015, Global $0.038,
+  DRIFT $0.230 (13 calls, 51 s).
+  - **Global (C0)** answered the two single-hop questions from one report each. On the
+    other 8, every map point scored 0 and graphrag returned its canned no-data answer:
+    right for the unanswerable two, wrong for six. Re-running mh-1 and ag-1 with the
+    replies recorded ($0.076) showed parsed JSON with `"score": 0` and reasons ("the
+    provided data tables do not contain sufficient information to determine…"). The
+    root reports summarise ~33 entities each and keep themes, not host–rule links or
+    alert counts (D25: merged descriptions already drop counts).
+  - **DRIFT** answers from card text: its local searches give text units 90 % and
+    reports 10 % of each 5000-token context (graphrag's defaults), no report fits in
+    500 tokens, entities and relationships get 0 %. Over 10 follow-ups it read the
+    text of 49 cards per question (k 54): more context than any other strategy, at 15×
+    hybrid's cost.
+  - **Local** gets graphrag's entity and relationship tables plus the text of ~9
+    cards in the same 5000 tokens where vector fits ~20 cards; it lost the multi-hop,
+    aggregation and coverage-gap questions vector also lost, plus ag-1 and cg-1.
+- **Decline pattern**: DRIFT's un-2 ("it is not possible to identify any source IP
+  addresses… The dataset does not contain any security alerts…") is a correct decline
+  that the pattern, fixed before the run, missed. The pattern now also accepts
+  "dataset … does not contain" and "not possible to identify/determine"; the stored
+  verdict stays automatic, the table shows both. Unanswerable verdicts are still read.
+- **Every graphrag reply is kept** in `trace.replies`: graphrag scores a map reply
+  without its `points` as 0 silently, so a 0 must be checkable.
+- **Estimates**: DRIFT cost $2.30 against a dry-run bound of $2.11; its prompts were
+  below the estimate, its calls returned 1 443 output + thinking tokens on average,
+  above the assumed 1000. DRIFT's dry run now assumes 2000 per call.
+- **Stage 2c spend**: calibration $0.0173, index $0.6166, smoke Local $0.1076, Global
+  $0.3843, DRIFT $2.3044, Global reply check $0.0764: **$3.5066**.

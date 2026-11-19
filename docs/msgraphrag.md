@@ -115,3 +115,21 @@ T1021.005), and a title that differs by one word does not align (`TEAM FACILITIE
 `SSH-BRUTEFORCE`). So "no
 counterpart" and the split counts are approximate in both directions; the examples
 above were checked against the cards by hand.
+
+## Smoke comparison
+
+The 10 smoke questions, the same 5000-token budget per call and the same answer model
+for all five strategies (full table and every answer's reading:
+[eval/results/RESULTS.md](../eval/results/RESULTS.md); D27):
+
+| | vector | hybrid | graphrag-local | graphrag-global (C0) | graphrag-drift |
+|---|---:|---:|---:|---:|---:|
+| correct | 5/10 | 10/10 | 4/10 | 4/10 | 7/10 (8/10 read) |
+| LLM calls per question | 1 | 2 | 1 | 3.2 | 13 |
+| cost per question | $0.013 | $0.015 | $0.011 | $0.038 | $0.230 |
+| latency, mean | 4.6 s | 15.1 s | 5.2 s | 8.5 s | 50.9 s |
+
+The graph graphrag builds does not carry the lab's facts into its summaries: Global
+over the 18 root reports found nothing for six of the eight answerable questions
+(the reports keep themes, not host–rule links or alert counts), and DRIFT answered
+from the cards' own text, which its follow-up searches read 49 cards of per question.

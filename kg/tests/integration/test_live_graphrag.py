@@ -77,3 +77,10 @@ def test_every_context_record_is_a_known_record(local) -> None:
     for kind, ids in run.trace["records"].items():
         assert ids, kind
         assert all(local.index.cards_of(kind, [i]) for i in ids), kind
+
+
+def test_global_maps_the_18_root_reports() -> None:
+    reports = gr.GraphragIndex(community_level=gr.GLOBAL_COMMUNITY_LEVEL).reports
+    levels = msgraphrag.read_table("communities").set_index("community")["level"]
+    assert len(reports) == 18  # C0: level 0 of 18 / 67 / 43 (D24)
+    assert {levels[int(r.short_id)] for r in reports} == {0}

@@ -252,6 +252,12 @@ def test_local_citations_may_name_table_rows_without_data() -> None:
         ("The reports do not contain any information about lab-mail-01.", True),
         ("I cannot answer this question with the provided reports.", True),
         ("lab-mail-01 is not mentioned in the data.", True),
+        # smoke un-2 on graphrag-drift (D27)
+        (
+            "It is not possible to identify any source IP addresses that have attacked "
+            "lab-backup-01. The dataset does not contain any security alerts.",
+            True,
+        ),
         ("lab-db-01 is owned by the Database team [Data: Reports (0)].", False),
         ("Rule 19009 fired 441 times.", False),
     ],
@@ -291,7 +297,7 @@ def test_recording_model_counts_usage_and_replays_streams_unstreamed() -> None:
     plain, chunks = asyncio.run(run())
     assert plain is fake and chunks == ["answer"]
     assert all("stream" not in kw for kw in fake.seen)  # sent unstreamed
-    assert len(model.calls) == 2
+    assert len(model.calls) == 2 and model.replies == ["answer", "answer"]
     assert model.usage == llm.Usage(
         prompt_tokens=200, output_tokens=40, thinking_tokens=20
     )
@@ -561,6 +567,7 @@ def test_global_runs_graphrags_map_reduce_and_maps_its_citations(index, gemini_k
     assert "Database team" in answer.text and not answer.not_found
     trace = answer.retrieval.trace
     assert trace["map_batches"] == 1 and trace["llm_calls"] == 2  # map + reduce
+    assert '"points"' in trace["replies"][0] and trace["replies"][1] == answer.text
     assert trace["records"] == {"reports": ["0", "1"]}  # Global reads every report
     assert {i.id for i in answer.retrieval.items} == set(CARDS)
     assert trace["answer_cards"] == ["host/lab-db-01", "team/Database team"]
@@ -572,6 +579,44 @@ def test_global_runs_graphrags_map_reduce_and_maps_its_citations(index, gemini_k
         answer.retrieval.usage.total_tokens < answer.usage.total_tokens
     )  # reduce apart
     assert trace["errors"] == []
+
+
+def add_child_community(directory) -> None:
+    """Community 2 at level 1, under community 1 (the fixture's are both roots)."""
+    for table in ("communities", "community_reports"):
+        frame = pd.read_parquet(directory / f"{table}.parquet")
+        child = frame[frame.community == 1].copy()
+        child[["id", "human_readable_id", "community", "level", "parent"]] = [
+            f"{table}-2",
+            2,
+            2,
+            1,
+            1,
+        ]
+        if table == "communities":
+            child["title"] = "Community 2"
+        pd.concat([frame, child]).to_parquet(directory / f"{table}.parquet")
+
+
+def test_global_maps_only_the_root_reports(tmp_path, gemini_key) -> None:
+    write_index(tmp_path / "output")
+    add_child_community(tmp_path / "output")
+    # level 2, graphrag's default: its roll-up keeps every report up to the level
+    assert len(gr.GraphragIndex(tmp_path / "output").reports) == 3
+    root = gr.GraphragIndex(tmp_path / "output", community_level=0)
+    assert sorted(r.short_id for r in root.reports) == ["0", "1"]
+    answer = search(gr.GraphragGlobal, root, ScriptedModel()).answer(
+        "Which team owns lab-db-01?"
+    )
+    assert answer.retrieval.trace["records"] == {"reports": ["0", "1"]}
+
+
+def test_global_builds_its_index_at_level_0(monkeypatch) -> None:
+    levels = []
+    monkeypatch.setattr(gr, "GraphragIndex", lambda **kw: levels.append(kw))
+    gr.GraphragGlobal(tokenizer=object())
+    gr.GraphragDrift(tokenizer=object())
+    assert levels == [{"community_level": 0}, {"community_level": 2}]
 
 
 def test_global_says_graphrags_no_data_answer_without_a_reduce(index, gemini_key):

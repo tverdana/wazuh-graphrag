@@ -52,18 +52,22 @@ from kg.retrieval import CONTEXT_BUDGET, Answer, Item, Retrieval, _escape, llm, 
 # graphrag's query CLI default (`--community-level 2`): reports of communities up to
 # level 2, each entity's deepest one
 COMMUNITY_LEVEL = 2
+# Global: the root communities' reports only, condition C0 of Edge et al. 2024 (D27)
+GLOBAL_COMMUNITY_LEVEL = 0
 RESPONSE_TYPE = "multiple paragraphs"  # graphrag's default response type
 NO_DATA_ANSWER = (  # graphrag.prompts.query.global_search_reduce_system_prompt
     "I am sorry but I am unable to answer this question given the provided data."
 )
 # graphrag's prompts say "If you don't know the answer, just say so": a reply that
-# says so in other words also counts as "not found" (eval/README.md, fairness)
+# says so in other words also counts as "not found" (eval/README.md, fairness).
+# "dataset" and "not possible to identify" were added after the smoke run (D27)
 DECLINES = re.compile(
     r"unable to answer|cannot answer|can't answer|cannot be answered|"
     r"(?:no|not enough|insufficient) (?:information|data|records?|mention)\b|"
     r"(?:is|are) not (?:mentioned|provided|available|listed|included|present)|"
-    r"(?:data|reports?|context|records?|tables?) (?:do|does|did) not "
-    r"(?:contain|include|provide|mention|say)",
+    r"(?:data(?:set)?|reports?|context|records?|tables?) (?:do|does|did) not "
+    r"(?:contain|include|provide|mention|say)|"
+    r"(?:not possible|impossible) to (?:identify|determine|tell|say|answer)",
     re.IGNORECASE,
 )
 # graphrag's citation format: [Data: Reports (2, 7, +more); Entities (5)]
@@ -89,6 +93,8 @@ SINGULAR = {
 # output per call capped like kg eval's ESTIMATE_OUTPUT_TOKENS (answer + thinking)
 GEMINI_TOKEN_FACTOR = 1.1
 ESTIMATE_OUTPUT = 1000
+# DRIFT's local searches answer at length: 1 443 per call on the smoke run (D27)
+DRIFT_ESTIMATE_OUTPUT = 2000
 
 
 class QwenTokenizer:
@@ -288,12 +294,13 @@ def flat_refs(records: dict[str, set]) -> list[str]:
 
 
 class RecordingModel:
-    """graphrag LLMCompletion proxy: the usage of every call, from the API response.
-    A streamed call is made unstreamed and replayed as one chunk."""
+    """graphrag LLMCompletion proxy: the usage and the reply text of every call, from
+    the API response. A streamed call is made unstreamed and replayed as one chunk."""
 
     def __init__(self, model) -> None:
         self._model = model
         self.calls: list[llm.Usage] = []
+        self.replies: list[str] = []
 
     def __getattr__(self, name):
         return getattr(self._model, name)
@@ -309,6 +316,7 @@ class RecordingModel:
                 thinking_tokens=thinking,
             )
         )
+        self.replies.append(response.content)
 
     async def completion_async(self, **kwargs):
         stream = kwargs.pop("stream", False)
@@ -463,6 +471,7 @@ class _GraphragSearch:
 
     name = "graphrag"
     variant = "graphrag"
+    community_level = COMMUNITY_LEVEL
 
     def __init__(
         self,
@@ -474,7 +483,7 @@ class _GraphragSearch:
     ) -> None:
         """model_factory(thinking) -> graphrag LLMCompletion (default: settings.yaml's
         query_model); embedder and stores (LanceDB tables by name) for tests."""
-        self.index = index or GraphragIndex()
+        self.index = index or GraphragIndex(community_level=self.community_level)
         self.tokenizer = tokenizer or QwenTokenizer()
         self.model_factory = model_factory
         self._embedder = embedder
@@ -544,6 +553,9 @@ class _GraphragSearch:
                 "variant": self.variant,
                 **trace,
                 "llm_calls": len(model.calls),
+                # graphrag parses map and DRIFT replies silently: a reply without
+                # its "points" scores 0, so they are kept to check the verdicts
+                "replies": model.replies,
                 "records": {k: sorted(v, key=int) for k, v in read.items()},
                 "cards": {
                     "text": sorted(sources),
@@ -585,11 +597,12 @@ def is_not_found(text: str) -> bool:
 
 
 class GraphragGlobal(_GraphragSearch):
-    """GlobalSearch: map over batches of community reports (each <= budget tokens),
-    reduce over the key points (<= budget tokens)."""
+    """GlobalSearch: map over batches of the root communities' reports (each <= budget
+    tokens), reduce over the key points (<= budget tokens)."""
 
     name = "graphrag-global"
     variant = "graphrag-global"
+    community_level = GLOBAL_COMMUNITY_LEVEL
 
     def _builder(self):
         from graphrag.query.structured_search.global_search.community_context import (
@@ -648,7 +661,10 @@ class GraphragGlobal(_GraphragSearch):
             "calls": calls,
             "prompt_tokens": round(GEMINI_TOKEN_FACTOR * (sum(maps) + reduce)),
             "output_tokens": ESTIMATE_OUTPUT * calls,
-            "detail": f"{len(maps)} map batches + reduce",
+            "detail": (
+                f"{len(maps)} map batches over {len(self.index.reports)} reports"
+                " + reduce"
+            ),
         }
 
     async def _search(self, question, model, budget):
@@ -723,7 +739,7 @@ class GraphragDrift(_GraphragSearch):
         return {
             "calls": calls,
             "prompt_tokens": round(GEMINI_TOKEN_FACTOR * prompt_tokens),
-            "output_tokens": ESTIMATE_OUTPUT * calls,
+            "output_tokens": DRIFT_ESTIMATE_OUTPUT * calls,
             "detail": (
                 f"<= 1 HyDE + {c.primer_folds} primer + {c.n_depth}x"
                 f"{c.drift_k_followups} local + reduce"
