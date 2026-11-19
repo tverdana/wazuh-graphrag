@@ -148,28 +148,34 @@ it.
 ## Writing eval questions
 
 The rules are in [eval/README.md](../eval/README.md); `eval/questions/dev.jsonl` is the
-template. In short:
+template. Your questions are the **test split**, `eval/questions/test.jsonl`: we never
+tune retrieval code or prompts on them, and they are frozen before the first benchmark
+run. In short:
 
-1. Add one JSON line per question to your own file, e.g.
-   `eval/questions/<your-name>.jsonl`: `id`, `type`, `question`, `gold_cypher`, `notes`,
-   and `"gold_entity_ids": [], "gold_answer": []` (never type those two by hand).
+1. Add one JSON line per question to `eval/questions/test.jsonl`: `id`, `type`,
+   `question`, `gold_cypher`, `notes`, `"gold_entity_ids": [], "gold_answer": []`
+   (never type those two by hand), and `"gold_key_points": []`. Six types:
+   `single-hop`, `multi-hop`, `aggregation`, `coverage-gap`, `unanswerable`, and
+   `sensemaking` (open questions about the whole lab, with 4–6 hand-written
+   `gold_key_points`); ~10–12 per type.
 2. Try the `gold_cypher` in Neo4j Browser first. It must return the columns `answer`
    and `entity_ids` (typed ids such as `'Host:' + h.id`).
 3. Fill and check the gold (from `kg/`):
 
    ```bash
-   uv run kg gold ../eval/questions/<your-name>.jsonl            # writes the gold fields
-   uv run kg gold ../eval/questions/<your-name>.jsonl --check    # exit 1 if stale or unfair
+   uv run kg gold            # writes the gold fields of both splits (dev and test)
+   uv run kg gold --check    # exit 1 if stale, unfair, a schema problem, or overlap with dev
    ```
 
    Fairness rule: every gold entity must be described by some text card, so the
    question is answerable from the data the corpus covers; `--check` names the
    question otherwise.
 
-4. Commit on a branch and open a pull request.
+4. Commit on a branch and open a pull request. After review we freeze the set
+   (`uv run kg eval freeze`); from then on `test.jsonl` does not change.
 
-Ask like an analyst; don't check what a retrieval strategy finds while you write the
-question.
+Ask like an analyst; don't run a retrieval strategy on your questions while you write
+them.
 
 ## Asking the graph with your own Gemini key
 
