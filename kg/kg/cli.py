@@ -15,9 +15,11 @@
     uv run kg ask "QUESTION" [--strategy vector|hybrid] [--backend gemini|local]
                 [--no-text2cypher] [--no-expansion]
                                                answer from the graph (read-only, LLM calls)
-    uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
+    uv run kg gold [FILE] [--check]            gold answers of a question set, default
+                                               both splits (eval/README.md)
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
+    uv run kg eval freeze                      freeze the test split (SHA-256 manifest)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
                                                MS GraphRAG index of the cards (LLM
                                                calls; needs `uv sync --extra msgraphrag`)
@@ -429,40 +431,100 @@ def _print_trace(trace: dict) -> None:
             print(f"{'':15} {line}")
 
 
-def cmd_gold(path: Path, check: bool = False) -> int:
-    questions = evaluation.load_questions(path)
+def cmd_gold(path: Path | None = None, check: bool = False) -> int:
+    """Gold of one question file, or of both splits (dev, test) without one."""
+    paths = [path] if path else list(evaluation.SPLITS.values())
+    sets = {p: evaluation.load_questions(p) for p in paths}
+    failed = False
     with ReadOnlyGraph.connect() as graph:
-        filled = evaluation.fill_gold(graph, questions)
-        unfair = {q["id"]: evaluation.undescribed(graph, q) for q in filled}
+        for p, questions in sets.items():
+            failed |= _gold_file(graph, p, questions, check)
+    if not path:
+        dev, test = (sets[p] for p in evaluation.SPLITS.values())
+        if shared := evaluation.leaks(dev, test):
+            print(
+                f"\n! test shares ids or question texts with dev: {', '.join(shared)}"
+            )
+            failed = True
+        print(f"\n{'type':13} {'dev':>4} {'test':>5}")
+        counts = [evaluation.by_type(dev), evaluation.by_type(test)]
+        for t in evaluation.TYPES:
+            print(f"{t:13} {counts[0][t]:4} {counts[1][t]:5}")
+        print(f"{'total':13} {len(dev):4} {len(test):5}")
+    return 1 if failed and check else 0
+
+
+def _gold_file(graph, path: Path, questions: list[dict], check: bool) -> bool:
+    """Fill (or with `check`, compare) one file's gold; True if a check failed."""
+    print(f"== {path}")
+    problems = evaluation.schema_problems(questions)
+    filled = evaluation.fill_gold(graph, questions)
+    unfair = {q["id"]: evaluation.undescribed(graph, q) for q in filled}
     for q in filled:
         shown = json.dumps(q["gold_answer"], ensure_ascii=False)
         shown = shown if len(shown) <= 70 else shown[:67] + "..."
-        print(f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}")
+        points = f"  + {len(q['gold_key_points'])} key points" * bool(
+            q["gold_key_points"]
+        )
+        print(
+            f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}{points}"
+        )
         if unfair[q["id"]]:
             print(
                 f"{'':6} ! described by no card (the corpus cannot answer it): "
                 + ", ".join(unfair[q["id"]])
             )
+    for problem in problems:
+        print(f"! {problem}")
     unfair_ids = [qid for qid, missing in unfair.items() if missing]
     text = evaluation.dumps_questions(filled)
+    stale = path.read_text(encoding="utf-8") != text
+    frozen = path.resolve() == evaluation.SPLITS["test"].resolve() and (
+        evaluation.MANIFEST.is_file()
+    )
     if check:
-        failed = False
-        if path.read_text(encoding="utf-8") != text:
-            print(f"\n{path} has stale gold answers; run `uv run kg gold {path}`")
+        failed = bool(problems)
+        if stale:
+            print(f"{path} has stale gold answers; run `uv run kg gold {path}`")
             failed = True
         if unfair_ids:
             print(
-                f"\n{path}: {', '.join(unfair_ids)} need entities that no card "
+                f"{path}: {', '.join(unfair_ids)} need entities that no card "
                 "describes; rewrite them (eval/README.md, fairness)"
             )
             failed = True
+        if frozen:
+            try:
+                evaluation.check_frozen(path)
+                print(f"{path.name}: frozen, matches {evaluation.MANIFEST.name}")
+            except evaluation.QuestionError as e:
+                print(f"! {e}")
+                failed = True
         if not failed:
-            print(f"\n{path}: gold answers are current; every gold entity has a card")
-        return 1 if failed else 0
+            print(
+                f"{path}: {len(filled)} questions, schema ok, gold answers are "
+                "current, every gold entity has a card"
+            )
+        print()
+        return failed
+    if frozen and stale:
+        raise evaluation.QuestionError(
+            f"{path.name} is frozen ({evaluation.MANIFEST.name}); its gold would change"
+        )
     path.write_text(text, encoding="utf-8")
-    print(f"\nwrote {path}")
+    print(f"wrote {path}")
     if unfair_ids:
         print(f"! {', '.join(unfair_ids)}: gold entities described by no card")
+    print()
+    return False
+
+
+def cmd_freeze() -> int:
+    doc = evaluation.freeze()
+    print(
+        f"froze {doc['file']}: {doc['questions']} questions {doc['by_type']}, "
+        f"sha256 {doc['sha256']} -> {evaluation.MANIFEST}"
+    )
     return 0
 
 
@@ -481,6 +543,7 @@ def cmd_eval(
     text2cypher: bool = True,
     expansion: bool = True,
 ) -> int:
+    evaluation.check_frozen(path)
     questions = evaluation.load_questions(path)
     if ids:
         unknown = set(ids) - {q["id"] for q in questions}
@@ -856,14 +919,27 @@ def main(argv: list[str] | None = None) -> int:
     gold = sub.add_parser(
         "gold", help="gold answers of a question set from gold_cypher"
     )
-    gold.add_argument("file", type=Path)
+    gold.add_argument(
+        "file", type=Path, nargs="?", help="default: both splits (dev and test)"
+    )
     gold.add_argument(
         "--check",
         action="store_true",
-        help="exit 1 if stale, or if a gold entity is described by no card",
+        help="write nothing; exit 1 on a schema problem, stale gold, a gold entity "
+        "described by no card, dev/test overlap, or a test file that changed after "
+        "`kg eval freeze`",
     )
-    ev = sub.add_parser("eval", help="answer and score a question set (LLM calls)")
-    ev.add_argument("file", type=Path)
+    ev = sub.add_parser(
+        "eval",
+        help="answer and score a question set (LLM calls); `kg eval freeze` freezes "
+        "the test split",
+    )
+    ev.add_argument(
+        "file",
+        type=Path,
+        help="a question file, or `freeze`: write eval/questions/test.manifest.json "
+        "(SHA-256 of test.jsonl)",
+    )
     ev.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())
     ev.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
     ev.add_argument(
@@ -935,6 +1011,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_corpus(args.check)
         if args.command == "gold":
             return cmd_gold(args.file, args.check)
+        if args.command == "eval" and args.file == Path("freeze"):
+            return cmd_freeze()
         if args.command == "eval":
             ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
             return cmd_eval(

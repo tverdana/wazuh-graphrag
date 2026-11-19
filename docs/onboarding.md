@@ -147,7 +147,7 @@ it.
 
 ## Writing eval questions
 
-The rules are in [eval/README.md](../eval/README.md); `eval/questions/smoke.jsonl` is the
+The rules are in [eval/README.md](../eval/README.md); `eval/questions/dev.jsonl` is the
 template. In short:
 
 1. Add one JSON line per question to your own file, e.g.
@@ -184,8 +184,8 @@ question.
    ```bash
    uv run kg ask "Which team owns lab-db-01?"                     # one Gemini call
    uv run kg ask "Which rules fired most often on lab-jump-01?" --strategy hybrid   # two calls
-   uv run kg eval ../eval/questions/smoke.jsonl --dry-run          # retrieval only: sizes + cost estimate, no LLM call
-   uv run kg eval ../eval/questions/smoke.jsonl --ids sh-1,un-1    # answer and score two questions
+   uv run kg eval ../eval/questions/dev.jsonl --dry-run            # retrieval only: sizes + cost estimate, no LLM call
+   uv run kg eval ../eval/questions/dev.jsonl --ids sh-1,un-1      # answer and score two questions
    ```
 
 `kg ask` prints the answer, the entity ids it cites, the retrieved context, tokens and

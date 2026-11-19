@@ -1,4 +1,5 @@
-"""Question sets: schema, gold from Cypher (fake graph), scoring; the smoke set."""
+"""Question sets: schema, splits and freezing, gold from Cypher (fake graph),
+scoring; the dev set."""
 
 import json
 
@@ -7,7 +8,7 @@ import pytest
 from kg import evaluation
 from kg.retrieval import Answer, Item, Retrieval, llm
 
-SMOKE = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
+DEV = evaluation.SPLITS["dev"]
 
 
 def question(**overrides) -> dict:
@@ -18,7 +19,8 @@ def question(**overrides) -> dict:
         "gold_cypher": "MATCH ... RETURN ...",
         "gold_entity_ids": [],
         "gold_answer": [],
-        "notes": "",
+        "gold_key_points": [],
+        "notes": "Host -> Team.",
     }
     return {**q, **overrides}
 
@@ -196,14 +198,72 @@ def test_result_row_and_summary() -> None:
     assert summary["mean_k"] == (row["k"] + 4) / 2
 
 
-def test_smoke_set_is_the_template() -> None:
-    questions = evaluation.load_questions(SMOKE)
-    assert len(questions) == 10
-    by_type = {t: [q for q in questions if q["type"] == t] for t in evaluation.TYPES}
-    assert all(len(qs) == 2 for qs in by_type.values())
+def test_schema_problems() -> None:
+    assert evaluation.schema_problems([question()]) == []
+    sm = question(id="sm-1", type="sensemaking", gold_key_points=["SSH brute force"])
+    assert evaluation.schema_problems([sm]) == []
+    problems = evaluation.schema_problems(
+        [
+            question(id="x-1"),
+            question(id="sh-2", notes=" "),
+            question(id="sm-2", type="sensemaking"),
+            question(id="sh-3", gold_key_points=["a point"]),
+            question(id="sh-4", gold_key_points="a point"),
+        ]
+    )
+    assert problems == [
+        "x-1: a single-hop id starts with sh-",
+        "sh-2: empty notes",
+        "sm-2: gold_key_points are required for sensemaking questions and empty "
+        "for every other type",
+        "sh-3: gold_key_points are required for sensemaking questions and empty "
+        "for every other type",
+        "sh-4: gold_key_points must be a list of strings",
+    ]
+
+
+def test_leaks_between_dev_and_test() -> None:
+    dev = [question(), question(id="mh-1", question="Which  teams own X?")]
+    test = [
+        question(id="sh-1", question="other"),  # same id
+        question(id="mh-7", question="which teams own x?"),  # same text
+        question(id="sh-8", question="new"),
+    ]
+    assert evaluation.leaks(dev, test) == ["sh-1", "mh-7"]
+
+
+def test_freeze_and_check_frozen(monkeypatch, tmp_path) -> None:
+    test = tmp_path / "test.jsonl"
+    manifest = tmp_path / "test.manifest.json"
+    monkeypatch.setitem(evaluation.SPLITS, "test", test)
+    test.write_text("")
+    with pytest.raises(evaluation.QuestionError, match="nothing to freeze"):
+        evaluation.freeze(test, manifest)
+    test.write_text(evaluation.dumps_questions([question()]))
+    with pytest.raises(evaluation.QuestionError, match="run `kg gold` first"):
+        evaluation.freeze(test, manifest)
+    with pytest.raises(evaluation.QuestionError, match="is not frozen"):
+        evaluation.check_frozen(test, manifest)
+    gold = question(gold_answer=["Database team"])
+    test.write_text(evaluation.dumps_questions([gold]))
+    doc = evaluation.freeze(test, manifest)
+    assert doc["questions"] == 1 and doc["by_type"]["single-hop"] == 1
+    assert json.loads(manifest.read_text())["sha256"] == evaluation.sha256_file(test)
+    evaluation.check_frozen(test, manifest)  # matches
+    evaluation.check_frozen(DEV, manifest)  # dev is never frozen
+    test.write_text(evaluation.dumps_questions([gold, question(id="sh-2")]))
+    with pytest.raises(evaluation.QuestionError, match="changed after it was frozen"):
+        evaluation.check_frozen(test, manifest)
+
+
+def test_dev_set_is_the_template() -> None:
+    questions = evaluation.load_questions(DEV)
+    assert len(questions) == 12
+    assert evaluation.by_type(questions) == dict.fromkeys(evaluation.TYPES, 2)
+    assert evaluation.schema_problems(questions) == []
     for q in questions:
-        assert q["id"].startswith({"single-hop": "sh-", "multi-hop": "mh-", "aggregation": "ag-", "coverage-gap": "cg-", "unanswerable": "un-"}[q["type"]])  # fmt: skip
         assert ("answer" in q["gold_cypher"]) and ("entity_ids" in q["gold_cypher"])
         assert bool(q["gold_answer"]) == (q["type"] != "unanswerable"), q["id"]
-        assert q["notes"]
-    assert SMOKE.read_text(encoding="utf-8") == evaluation.dumps_questions(questions)
+    assert DEV.read_text(encoding="utf-8") == evaluation.dumps_questions(questions)
+    test = evaluation.load_questions(evaluation.SPLITS["test"])
+    assert evaluation.leaks(questions, test) == []

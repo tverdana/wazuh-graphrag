@@ -120,21 +120,20 @@ def test_vector_context_respects_a_small_budget(vector) -> None:
     assert run.context_tokens <= 600
 
 
-def test_smoke_gold_answers_are_current(graph) -> None:
-    """eval/questions/smoke.jsonl holds the gold its gold_cypher gives on this graph."""
+def test_split_gold_answers_are_current(graph) -> None:
+    """eval/questions/{dev,test}.jsonl hold the gold their gold_cypher gives here."""
     from kg import evaluation
 
-    path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
-    questions = evaluation.load_questions(path)
-    assert evaluation.fill_gold(graph, questions) == questions
+    for path in evaluation.SPLITS.values():
+        questions = evaluation.load_questions(path)
+        assert evaluation.fill_gold(graph, questions) == questions, path.name
 
 
 def test_fairness_flags_a_question_the_corpus_cannot_answer(graph) -> None:
-    """Every smoke gold entity has a card; T1003 (detected by no fired rule) has none."""
+    """Every dev gold entity has a card; T1003 (detected by no fired rule) has none."""
     from kg import evaluation
 
-    path = evaluation.ROOT / "eval" / "questions" / "smoke.jsonl"
-    for q in evaluation.load_questions(path):
+    for q in evaluation.load_questions(evaluation.SPLITS["dev"]):
         assert evaluation.undescribed(graph, q) == [], q["id"]
     unfair = {
         "id": "x",

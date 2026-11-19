@@ -1,6 +1,7 @@
 # Smoke runs
 
-`eval/questions/smoke.jsonl` (10 questions, 2 per type) on the snapshot graph built by
+`eval/questions/smoke.jsonl` (10 questions, 2 per type; since stage 3 the first 10
+questions of the dev split, `eval/questions/dev.jsonl`) on the snapshot graph built by
 `kg load all --offline` (throwaway Neo4j). Every strategy gets the same 5000-token
 context budget and the same answer prompt. The automatic verdict (`correct`) was checked
 by reading every answer. recall@k: share of the gold entity ids in the k context items.

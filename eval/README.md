@@ -8,7 +8,8 @@ and the same backends ([docs/decisions.md](../docs/decisions.md), D17).
 
 ```
 eval/
-  questions/smoke.jsonl     10 questions, 2 per type: the template
+  questions/dev.jsonl       12 questions, 2 per type: the dev split and the template
+  questions/test.jsonl      the test split (frozen by `kg eval freeze`)
   results/                  one JSON file per run (kg eval), plus RESULTS.md
 ```
 
@@ -29,7 +30,7 @@ One JSON object per line (JSONL), UTF-8, with exactly these keys:
 Write `gold_entity_ids: []` and `gold_answer: []` and let `kg gold` fill them; never
 type them by hand.
 
-Example (from `smoke.jsonl`, gold filled):
+Example (from `dev.jsonl`, gold filled):
 
 ```json
 {"id": "sh-1", "type": "single-hop", "question": "Which team owns the host lab-db-01?",
@@ -110,12 +111,12 @@ Guidelines:
 From `kg/`, with the snapshot graph loaded (`uv run kg load all --offline`):
 
 ```bash
-uv run kg gold ../eval/questions/smoke.jsonl            # run gold_cypher, write the gold fields
-uv run kg gold ../eval/questions/smoke.jsonl --check    # exit 1 if stale or a gold entity has no card
-uv run kg eval ../eval/questions/smoke.jsonl --dry-run  # retrieval only: context sizes, cost estimate
-uv run kg eval ../eval/questions/smoke.jsonl                       # Gemini, strategy vector
-uv run kg eval ../eval/questions/smoke.jsonl --backend local --ids sh-1,mh-1,un-2
-uv run kg eval ../eval/questions/smoke.jsonl --strategy hybrid     # + --no-text2cypher / --no-expansion
+uv run kg gold ../eval/questions/dev.jsonl            # run gold_cypher, write the gold fields
+uv run kg gold ../eval/questions/dev.jsonl --check    # exit 1 if stale or a gold entity has no card
+uv run kg eval ../eval/questions/dev.jsonl --dry-run  # retrieval only: context sizes, cost estimate
+uv run kg eval ../eval/questions/dev.jsonl                       # Gemini, strategy vector
+uv run kg eval ../eval/questions/dev.jsonl --backend local --ids sh-1,mh-1,un-2
+uv run kg eval ../eval/questions/dev.jsonl --strategy hybrid     # + --no-text2cypher / --no-expansion
 ```
 
 `kg eval` makes one LLM call per question with `vector` (Gemini ≈ $0.013 per question at
