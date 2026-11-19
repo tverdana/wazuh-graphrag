@@ -89,8 +89,9 @@ def test_plan_checks_the_split_and_the_backend(splits) -> None:
     assert len(run.questions) == 3 and run.settings["subset"] == {"n": 3, "seed": 2}
     assert run.out.name.endswith("-dev") and run.todo["vector"] == run.questions
     est = bench.estimate(run, lambda s: (0.01, 0.02))
-    assert est[0].mean_usd == pytest.approx(3 * (0.0128 + 0.01))
-    assert est[0].max_usd == pytest.approx(3 * (0.0189 + 0.02))
+    mean, upper = bench.COST_PER_QUESTION["vector"]
+    assert est[0].mean_usd == pytest.approx(3 * (mean + 0.01))
+    assert est[0].max_usd == pytest.approx(3 * (upper + 0.02))
     local = bench.plan("dev", ["vector"], backend="local")
     assert bench.estimate(local, None)[0].max_usd == 0
 

@@ -44,12 +44,13 @@ THINKING = "low"
 # context of the faithfulness judge for graphrag-global/-drift (estimated tokens)
 CONTEXT_TOKENS = 24_000
 # Judge $ per question (mean, max) for the dry run: extraction or grading plus
-# faithfulness, estimated from the prompt sizes (~6K tokens of context, up to ~1K
-# output + thinking); Global and DRIFT judge longer answers over larger evidence.
+# faithfulness. "default": measured on the dev calibration of vector and hybrid
+# ($0.0166 and $0.0147 a question, at most $0.0377; D30). Global and DRIFT judge
+# longer answers over ~18K / ~24K tokens of evidence: estimated, not measured.
 COST_PER_QUESTION = {
-    "default": (0.018, 0.035),
+    "default": (0.017, 0.038),
     "graphrag-global": (0.036, 0.060),
-    "graphrag-drift": (0.045, 0.070),
+    "graphrag-drift": (0.050, 0.080),
 }
 
 _TEXT = {"type": "string"}

@@ -695,7 +695,7 @@ def _print_plan(run: "bench.Plan", estimates: list, max_usd: float | None) -> No
     mean, upper = sum(e.mean_usd for e in estimates), sum(e.max_usd for e in estimates)
     print(f"{'total':22} {'':4} {'':4}  {'':21}  {'':20}  {mean:10.2f} {upper:9.2f}")
     print(
-        "(answer $/q: measured on the smoke run, D27; "
+        "(answer $/q: measured on the smoke run, D27, and the dev calibration, D30; "
         + (
             f"Gemini, thinking {run.thinking})"
             if run.backend == "gemini"

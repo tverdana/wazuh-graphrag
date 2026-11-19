@@ -391,8 +391,9 @@ def _paired_section(runs: list[Run]) -> list[str]:
     lines += [
         f"Exact McNemar test on correctness over the questions both answered: "
         f"*{REFERENCE} only* and *other only* are the discordant pairs; p is two-sided; "
-        f"Holm's correction over the {len(pairs)} comparisons. A small n (a subset) "
-        "cannot show small differences.",
+        f"Holm's correction over the {len(pairs)} comparison"
+        f"{'s' if len(pairs) > 1 else ''}. A small n (a subset) cannot show small "
+        "differences.",
         "",
     ]
     lines += table(

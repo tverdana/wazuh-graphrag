@@ -12,8 +12,9 @@ Questions are taken question by question, every strategy on each, so a run that
 stops early leaves the strategies with the same questions. `subset` takes a
 stratified, seeded sample by question type (for the expensive graphrag-drift).
 
-Budget: the dry run estimates each strategy's cost from the per-question costs
-measured on the smoke run (COST_PER_QUESTION, D27) plus the judge's (kg.judge); a
+Budget: the dry run estimates each strategy's cost from measured per-question costs
+(COST_PER_QUESTION: the smoke run, D27, and the dev calibration, D30) plus the
+judge's (kg.judge); a
 Gemini run needs `max_usd`, refuses to start when the upper estimate is above it,
 and stops before a question whose upper estimate could take the spend past it.
 """
@@ -41,14 +42,16 @@ STRATEGIES = {
     "graphrag-drift": ("graphrag-drift", {}),
 }
 GEMINI_ONLY = ("graphrag-global", "graphrag-drift")  # graphrag's own LLM calls
-# Gemini $ per question, (mean, max), measured on the 10 smoke questions (D27,
-# eval/results/RESULTS.md). The ablations were not measured: without Text2Cypher one
-# answer call over a full budget (as vector), without expansion two calls (as hybrid).
+# Gemini $ per question, (mean, max). vector and hybrid: the dev calibration (12
+# questions of all six types, D30; sensemaking answers cost ~50 % more than the
+# mean). The others: the 10 smoke questions (D27, eval/results/RESULTS.md), no
+# sensemaking. The ablations were not measured: without Text2Cypher one answer call
+# over a full budget (as vector), without expansion two calls (as hybrid).
 COST_PER_QUESTION = {
-    "vector": (0.0128, 0.0189),
-    "hybrid": (0.0154, 0.0209),
-    "hybrid-no-text2cypher": (0.0128, 0.0189),
-    "hybrid-no-expansion": (0.0154, 0.0209),
+    "vector": (0.0145, 0.0219),
+    "hybrid": (0.0172, 0.0304),
+    "hybrid-no-text2cypher": (0.0145, 0.0219),
+    "hybrid-no-expansion": (0.0172, 0.0304),
     "graphrag-local": (0.0108, 0.0154),
     "graphrag-global": (0.0384, 0.0452),
     "graphrag-drift": (0.2304, 0.2592),
