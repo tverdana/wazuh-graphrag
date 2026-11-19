@@ -24,6 +24,8 @@
                 [--backend B] [--max-usd X] [--dry-run] [--out DIR] [--no-judge]
                                                benchmark run: resumable JSONL per
                                                strategy, budget guard (LLM calls)
+    uv run kg report [DIR]                     REPORT.md + PNG figures of a bench run
+                                               (no LLM, deterministic)
     uv run kg judge-check [--max-usd X] [--dry-run]
                                                the judge vs hand labels (LLM calls)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
@@ -805,6 +807,17 @@ def cmd_judge_check(
     return 0
 
 
+def cmd_report(out: Path | None = None) -> int:
+    from kg import report
+
+    out = out or report.latest_dir()
+    path = report.write_report(out)
+    print(f"wrote {path}")
+    for name in report.FIGURES:
+        print(f"wrote {out / name}")
+    return 0
+
+
 def _estimate_search(questions: list[dict], strat) -> int:
     total = llm.Usage()
     calls = 0
@@ -1196,6 +1209,13 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="no LLM judge: automatic `contains` correctness, no faithfulness",
     )
+    rep = sub.add_parser(
+        "report",
+        help="REPORT.md and figures from a bench directory (no LLM, deterministic)",
+    )
+    rep.add_argument(
+        "dir", type=Path, nargs="?", help="default: the bench-* directory written last"
+    )
     jc = sub.add_parser(
         "judge-check",
         help="the judge on hand-labelled answers (eval/judge/labels.jsonl; LLM calls)",
@@ -1288,6 +1308,8 @@ def main(argv: list[str] | None = None) -> int:
                 args.out,
                 not args.no_judge,
             )
+        if args.command == "report":
+            return cmd_report(args.dir)
         if args.command == "judge-check":
             return cmd_judge_check(args.max_usd, args.dry_run, args.out)
         if args.command == "ask":
