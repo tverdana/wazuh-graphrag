@@ -18,10 +18,14 @@
     uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
+    uv run kg graphrag index [--ids a,b] [--out DIR]
+                                               MS GraphRAG index of the cards (LLM
+                                               calls; needs `uv sync --extra msgraphrag`)
+    uv run kg graphrag stats [--out DIR]       index counts and the run's tokens/$
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
 `stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
-kg.client.ReadOnlyGraph.
+kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
@@ -36,7 +40,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg import corpus, evaluation, retrieval
+from kg import corpus, evaluation, msgraphrag, retrieval
 from kg.client import ReadOnlyGraph
 from kg.embeddings import EmbeddingError
 from kg.etl import (
@@ -574,6 +578,71 @@ def _ablation_flags(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def cmd_graphrag_index(out: Path | None = None, ids: list[str] | None = None) -> int:
+    msgraphrag.require()
+    out = out or msgraphrag.OUTPUT_DIR
+    what = f"{len(ids)} cards" if ids else "all cards"
+    print(f"MS GraphRAG index of {what} -> {out}")
+    record = msgraphrag.run_index(out, ids)
+    _print_run(record)
+    print()
+    _print_stats(msgraphrag.stats(out))
+    if record["workflow_errors"] or record["logged_errors"]:
+        print(
+            "\n! errors (see above): the index is incomplete; run the same command "
+            "again (cached calls are not paid twice)"
+        )
+        return 1
+    return 0
+
+
+def cmd_graphrag_stats(out: Path | None = None) -> int:
+    msgraphrag.require()
+    out = out or msgraphrag.OUTPUT_DIR
+    run_file = out / msgraphrag.RUN_FILE
+    if run_file.is_file():
+        _print_run(json.loads(run_file.read_text()))
+        print()
+    _print_stats(msgraphrag.stats(out))
+    return 0
+
+
+def _print_run(record: dict) -> None:
+    print(
+        f"\n{'step':24} {'calls':>6} {'prompt':>9} {'output':>8} {'thinking':>8} {'$':>8}"
+    )
+    for step, u in [*record["steps"].items(), ("total", record["total"])]:
+        print(
+            f"{step:24} {u['calls']:6} {u['prompt_tokens']:9} {u['output_tokens']:8} "
+            f"{u['thinking_tokens']:8} {u['cost_usd']:8.4f}"
+        )
+    print(
+        f"(calls = requests made in this run; cached responses are free. "
+        f"{record['seconds']} s, graphrag {record['graphrag']})"
+    )
+    for error in record["workflow_errors"] + record["logged_errors"]:
+        print(f"  ! {error}")
+
+
+def _print_stats(s: dict) -> None:
+    print(
+        f"documents {s['documents']}, text units {s['text_units']} "
+        f"(per document: {s['text_units_per_document']}), "
+        f"entities {s['entities']}, relationships {s['relationships']}"
+    )
+    print(f"entities by type: {s['entities_by_type']}")
+    print(
+        f"communities per level: {s['communities_per_level']}; "
+        f"reports per level: {s['reports_per_level']}"
+    )
+    if s["text_units_without_entities"]:
+        print(
+            "! text units without entities: "
+            + ", ".join(s["text_units_without_entities"])
+        )
+    print(f"index size: {s['size_mb']} MB")
+
+
 READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
@@ -668,7 +737,26 @@ def main(argv: list[str] | None = None) -> int:
         help="retrieve only, no LLM call: context sizes and a cost estimate",
     )
     _ablation_flags(ev)
+    gr = sub.add_parser(
+        "graphrag", help="Microsoft GraphRAG index over the cards (kg/msgraphrag/)"
+    )
+    gr_sub = gr.add_subparsers(dest="graphrag_command", required=True)
+    gr_index = gr_sub.add_parser(
+        "index", help="index the corpus with graphrag (LLM calls; cached)"
+    )
+    gr_index.add_argument(
+        "--ids", help="comma-separated card ids only (calibration; needs --out)"
+    )
+    gr_stats = gr_sub.add_parser("stats", help="index counts and the run's usage")
+    for p in (gr_index, gr_stats):
+        p.add_argument(
+            "--out",
+            type=Path,
+            help=f"index directory (default {msgraphrag.OUTPUT_DIR.relative_to(msgraphrag.MSGRAPHRAG_DIR.parent)})",
+        )
     args = parser.parse_args(argv)
+    if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
+        parser.error("graphrag index --ids needs --out (keep samples out of the index)")
     if args.command == "load":
         if args.from_snapshot and args.what not in ("rules", "runtime"):
             parser.error("--from-snapshot only applies to `load rules|runtime`")
@@ -717,8 +805,14 @@ def main(argv: list[str] | None = None) -> int:
                 not args.no_text2cypher,
                 not args.no_expansion,
             )
+        if args.command == "graphrag":
+            if args.graphrag_command == "index":
+                ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
+                return cmd_graphrag_index(args.out, ids)
+            return cmd_graphrag_stats(args.out)
         return READ_COMMANDS[args.command]()
     except (
+        msgraphrag.GraphragError,
         LoadError,
         EmbeddingError,
         llm.AnswerError,

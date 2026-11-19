@@ -606,3 +606,89 @@ Teammate onboarding: [onboarding.md](onboarding.md). Equal budget and fairness: 
 - Cost of the stage: $0.495 on Gemini (onboarding checks $0.011 + $0.021 for the hybrid
   `kg ask`, vector re-run $0.128, one calibration `kg ask` $0.014, hybrid $0.166 +
   $0.154 after the budget fix).
+
+# Stage 2c — Microsoft GraphRAG (Local, Global, DRIFT)
+
+Measured on 2026-11-19. GraphRAG indexes the same 111 cards as the other strategies and
+keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
+
+## D24. GraphRAG setup: version, models, entity types, rate limits
+
+- **Version**: `graphrag==3.3.0` (2026-10-08, the current release on PyPI) as kg's
+  optional dependency group `msgraphrag` (`uv sync --extra msgraphrag`). It resolves next
+  to neo4j-graphrag 1.24.0 and changes none of kg's pins (103 packages added, among them
+  LiteLLM 1.100.1, pinned by graphrag-llm), so no separate project is needed. graphrag is
+  imported lazily; kg works without the extra. A plain `uv sync` removes it again.
+- **Project directory** `kg/msgraphrag/`: `settings.yaml`, `prompts/` (graphrag's
+  defaults as `graphrag init` writes them, unchanged: no auto-tuning), `output/` (the
+  index); `cache/` and `logs/` are gitignored. It is run through `uv run kg graphrag
+  index|stats`, which puts `GEMINI_API_KEY` (environment, or the repo's `.env`, by name)
+  into the environment for the `${GEMINI_API_KEY}` in settings.yaml, makes the relative
+  paths absolute instead of graphrag's `chdir()` into the config directory, and points
+  the Ollama `api_base` at `OLLAMA_API_BASE`. (`graphrag init` 3.3.0 names
+  `drift_search_reduce_prompt.txt` in its settings but writes `drift_reduce_prompt.txt`;
+  settings.yaml uses the file that exists.)
+- **Input**: `kg/data/corpus/cards.jsonl` through graphrag's JSONL reader with
+  `id_column: id`, so the document id is the card id (title too); the cards'
+  `entity_ids` arrive in the documents' `raw_data`. Chunking keeps graphrag's default
+  (tokens, 1200, overlap 100, `o200k_base`). Measured with the reader and chunker (no
+  LLM): 111 documents → 111 text units, one per card, text unit = card text, largest
+  896 `o200k_base` tokens (29 919 in all; 32 002 with the Qwen3 tokenizer, D15).
+- **Indexing model: `gemini-3.1-flash-lite`, Standard tier, thinking `minimal`** (its
+  default, set explicitly). USD per 1M input / output tokens, thinking billed as output:
+
+  | option | input | output |
+  |---|---:|---:|
+  | gemini-3.1-flash-lite, Standard | 0.25 | 1.50 |
+  | gemini-3.5-flash-lite, Standard | 0.30 | 2.50 |
+  | gemini-4-hydrogen, Flex | 0.75 | 3.75 |
+  | gemini-4-hydrogen, Standard | 1.50 | 7.50 |
+  | gemini-3.1-flash-lite, Flex | 0.125 | 0.75 |
+
+  Flex was the first candidate. LiteLLM 1.100.1 can request it (`service_tier: flex`
+  becomes `"serviceTier": "flex"` in the generateContent body; checked against a local
+  fake endpoint, no paid call), but Google documents Flex only for the Interactions
+  endpoint, as a preview with a 1–15 minute latency target per request and best-effort
+  capacity (503/429, no fallback to Standard). And Hydrogen on Flex still costs 3× / 2.5×
+  Flash-Lite on Standard. 3.1 Flash-Lite is the cheapest current model (stable, May 2026;
+  the 2.5 models are served only to projects that used them before). 3.5 Flash-Lite is
+  newer and Google's suggestion for new projects, at 1.2× / 1.7× the price; the 3-card
+  calibration (D25) checks that 3.1 Flash-Lite's extraction is good enough.
+- **Query model: `gemini-4-hydrogen`, thinking `low`**, as every strategy (D1, D17), for
+  Global and DRIFT, which make their own LLM calls through LiteLLM. LiteLLM 1.100.1
+  predates Gemini 4: it treats only `gemini-3*` as thinking-level models and would turn
+  `reasoning_effort` into a `thinkingBudget`. So `thinkingConfig.thinkingLevel` goes in
+  `extra_body`, which LiteLLM merges into `generationConfig` (checked on the fake
+  endpoint: `{"thinkingConfig": {"thinkingLevel": "low"}, "max_output_tokens": 4096}`).
+  Local search answers through kg's own backend (D26).
+- **Embeddings**: Ollama `qwen3-embedding:0.6b` through LiteLLM's `ollama` provider,
+  `vector_size: 1024` for the LanceDB store. Same vectors as kg's embedder (cosine 1.0
+  on a card text).
+- **Entity types**: the ontology's node types, `technique, tactic, mitigation, rule,
+  host, team, agent, alert activity, runbook`, instead of graphrag's
+  `organization, person, geo, event`. "alert activity" stands for the alert counts of
+  the activity cards (alerts are never cards, D15). One configuration: no prompt
+  tuning, no ablation. graphrag's relationships stay untyped (a description and a
+  strength); D25 compares them with the ontology's types.
+- **Rate limits and failures**: `concurrent_requests: 4` (default 25), a sliding window
+  of 60 requests per minute per model, exponential backoff with 6 retries (2–60 s), and
+  503 and connection errors retried (graphrag-llm's default skip list gives up on them).
+  graphrag logs a failed LLM call instead of stopping, and a failed extraction leaves its
+  card without entities, so `kg graphrag index` counts the ERROR records of the
+  `graphrag` loggers and the text units without entities, and exits 1 when there are
+  any. Re-running is cheap: the JSON cache (one file per request, per step) answers
+  every call that already succeeded.
+- **Cost accounting**: each cached response keeps its `usage` (prompt and completion
+  tokens, thinking included, as LiteLLM reports them for Gemini); the entries a run
+  creates are the calls it paid for. `index_run.json` next to the index records them
+  per step (extraction, description summaries, community reports, embeddings).
+- Sources: https://pypi.org/project/graphrag/3.3.0/,
+  https://aistudio.google.com/docs/pricing (prices above, 2026-11-19),
+  https://aistudio.google.com/docs/models (stable models, 2.5 access, the suggestion
+  for new projects), https://aistudio.google.com/docs/flex-inference (Flex: preview,
+  Interactions endpoint, latency, 503/429),
+  https://aistudio.google.com/docs/thinking (levels: Flash-Lite 3.1/3.5 default
+  `minimal`; Hydrogen `low`–`xhigh`, default `high`, no `minimal`),
+  https://aistudio.google.com/docs/rate-limits (Tier-1 limits are shown per project in
+  AI Studio, not on the page), and the graphrag 3.3.0 / graphrag-llm / LiteLLM 1.100.1
+  sources for the reader, chunker, cache, retry list and Gemini request mapping.
