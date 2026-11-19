@@ -347,7 +347,7 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
 | agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
-| kg | `cd kg && uv run pytest tests/unit` | 301 (+101 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
+| kg | `cd kg && uv run pytest tests/unit` | 329 (28 of them need the `msgraphrag` extra and skip without it) (+103 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 
