@@ -165,8 +165,14 @@ drift_search:
   embedding_model_id: default_embedding_model
   prompt: "prompts/drift_search_system_prompt.txt"
   reduce_prompt: "prompts/drift_reduce_prompt.txt"
-  data_max_tokens: 5000
+  data_max_tokens: 5000  # unused by graphrag 3.3.0's DRIFT; kept equal to the budget
   local_search_max_data_tokens: 5000
+  # breadth scaled down from graphrag's 20 / 5 / 3 (up to 67 calls a question): the
+  # 5 most similar reports in one primer call (<= 4.5K tokens, D26), 2 rounds of at
+  # most 5 follow-up local searches, a reduce: at most 13 calls a question
+  drift_k_followups: 5
+  primer_folds: 1
+  n_depth: 2
 
 basic_search:
   completion_model_id: query_model

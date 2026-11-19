@@ -745,3 +745,71 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
 - The alignment is lexical: generic words that equal an ATT&CK name align with that
   technique and near-miss titles do not, so the counts are approximate both ways; the
   examples were checked against the cards.
+
+## D26. GraphRAG strategies in the common interface, and the fairness rules
+
+- `kg ask|eval --strategy graphrag-local|graphrag-global|graphrag-drift`
+  (`kg/kg/retrieval/graphrag.py`). They read `kg/msgraphrag/output`, not Neo4j (`kg ask`
+  and `kg eval` open no database for them), and need `uv sync --extra msgraphrag`.
+- **graphrag-local**: graphrag's `LocalSearchMixedContext` with the parameters of its
+  own factory (top 10 entities by description embedding, 10 relationships each; text
+  units 50 %, community reports 15 %, entities and relationships the rest), budget
+  5000. Its text (graphrag's tables) is escaped and wrapped in `<context>` and goes to
+  kg's shared answer prompt and backend, so Local is compared with vector and hybrid
+  on retrieval only (one LLM call; `--backend local` works too).
+- **graphrag-global**: `GlobalSearch` with graphrag's map, reduce and knowledge
+  prompts (general knowledge off), community level 2 (graphrag's query default),
+  static selection, map batches and reduce data of at most 5000 tokens, graphrag's
+  default answer lengths. In graphrag 3.3.0 the "roll-up" to the deepest community per
+  entity keeps every report up to the level (`read_indexer_reports` groups the
+  communities table by its own `title`), so Global maps all 128 reports: 16 map calls
+  and a reduce per question.
+- **graphrag-drift**: `DRIFTSearch` with graphrag's prompts: a HyDE expansion with a
+  randomly chosen report as template (so DRIFT is not deterministic), a primer over the
+  k most similar reports, rounds of follow-up local searches (each context at most 5000
+  tokens; graphrag's DRIFT defaults: text units 90 %, reports 10 %), a reduce. Breadth
+  scaled down from graphrag's 20 reports / 5 folds / 3 rounds (up to 67 calls a
+  question) to 5 / 1 / 2 (at most 13). The 5 largest reports are 4 505 tokens, so the
+  primer's one call stays within the budget too. graphrag 3.3.0's DRIFT does not read
+  `data_max_tokens`, `primer_llm_max_tokens`, `reduce_max_tokens` or `concurrency`;
+  its reduce over the intermediate answers (at most 11) has no budget.
+- **Fairness rules** (with D17–D19):
+  - the same 111 cards, one text unit each; nothing else is indexed;
+  - the same 5000-token context budget per call, counted with the cards' Qwen3
+    tokenizer: graphrag's context builders get a tokenizer that counts through Ollama
+    (`QwenTokenizer`; long texts in pieces of at most 4000 characters, at most one
+    token high per piece);
+  - the same answer model for every call: `gemini-4-hydrogen`, thinking low, at most
+    4096 output tokens; no response cache at query time;
+  - the same embedding model; graphrag embeds the question as it is (its design),
+    without the Qwen3 query instruction kg's strategies use (D16);
+  - the same scoring: `correct` as before (every gold value as a whole token).
+    "Not found" also accepts graphrag's answers: its no-data sentence (Global, when
+    every map point scores 0) or a reply that says the data does not contain it
+    (graphrag's prompts say "just say so"; the pattern was fixed before the run).
+    Every verdict on an unanswerable question is read by hand;
+  - graphrag's citations (`[Data: Reports (2, 7, +more)]`, and table rows cited
+    without `Data:` under kg's prompt, `[Entity:5]`) are parsed; a cited record the
+    strategy did not read counts as cited outside the context;
+  - recall@k with the same entity ids: every record maps to the cards it came from
+    (text unit → document = card), the items are those cards, k their number.
+    `trace.cards` tells cards whose own text was in the context from cards reached only
+    through graphrag's descriptions and reports; for Global and DRIFT
+    `trace.answer_cards` holds the cards behind the records cited in what reached the
+    final call. Global reads every report, so its recall@k covers nearly the whole
+    corpus; `answer_cards` is its selective measure.
+- **Counting**: graphrag reports tokenizer estimates, so the query model is wrapped and
+  each call's usage comes from the API response (streamed calls are made unstreamed:
+  same prompt, one chunk). `kg eval` records `llm_calls` per question and, as
+  `tokens.retrieval`, the calls before the final one (as Text2Cypher for hybrid).
+  `--dry-run` estimates Global from graphrag's real map batches and DRIFT from its
+  call limits.
+- **graphrag-llm 3.3.0 sends no JSON mode**: it passes `response_format=None`, which
+  blocks its own `{"type": "json_object"}` default (checked on the fake endpoint). The
+  map and local-search replies are JSON because the prompts ask for it and graphrag
+  repairs them (json_repair); a reply it cannot parse is skipped with a warning, which
+  the strategies keep in `trace.warnings` (errors in `trace.errors`). The DRIFT primer's
+  structured output is sent (`response_json_schema`). Kept as released.
+- Tests: unit tests drive graphrag's own GlobalSearch and DRIFTSearch with a scripted
+  model on fixture tables (calls, citations, cards, the no-data answer); a live test
+  builds a Local context from the committed index (Ollama only).

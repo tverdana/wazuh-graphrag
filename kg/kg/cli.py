@@ -30,6 +30,7 @@ kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -337,7 +338,7 @@ def cmd_ask(
     options = strategy_options(
         strategy, backend, thinking, top_k, text2cypher, expansion
     )
-    with ReadOnlyGraph.connect() as graph:
+    with _graph_for(strategy) as graph:
         result = retrieval.answer(
             question,
             retrieval.make_strategy(strategy, graph, **options),
@@ -389,7 +390,31 @@ def cmd_ask(
 
 
 def _print_trace(trace: dict) -> None:
-    """Hybrid: the linked entities and what happened to the generated Cypher."""
+    """Hybrid: the linked entities and what happened to the generated Cypher;
+    graphrag-*: the records read, the cards behind them, graphrag's own calls."""
+    if "records" in trace:
+        records = ", ".join(f"{k} {len(v)}" for k, v in trace["records"].items())
+        cards = trace["cards"]
+        print(f"{'records read:':15} {records or '-'}")
+        print(
+            f"{'cards:':15} {len(cards['text'])} with their text in the context, "
+            f"{len(cards['derived_only'])} only through descriptions/reports"
+        )
+        steps = [
+            f"{key.replace('_', ' ')} {trace[key] if isinstance(trace[key], int) else len(trace[key])}"
+            for key in ("map_batches", "reports_read", "primer_reports", "actions")
+            if key in trace
+        ]
+        if "llm_calls" in trace:
+            print(f"{'llm calls:':15} {trace['llm_calls']} ({', '.join(steps)})")
+        if "answer_cards" in trace:
+            print(
+                f"{'reduce input:':15} cites records of {len(trace['answer_cards'])} cards"
+            )
+        for error in trace.get("errors", []):
+            print(f"{'':15} ! {error}")
+        for warning, n in trace.get("warnings", {}).items():
+            print(f"{'':15} warning ({n}x): {warning[:150]}")
     if "links" in trace:
         links = ", ".join(
             f"{lk['entity_id']} ({lk['how']} {lk['score']})" for lk in trace["links"]
@@ -470,7 +495,7 @@ def cmd_eval(
     if stale:
         raise evaluation.QuestionError(f"no gold answers for {stale}; run `kg gold`")
     rows = []
-    with ReadOnlyGraph.connect() as graph:
+    with _graph_for(strategy) as graph:
         options = strategy_options(
             strategy, backend, thinking, None, text2cypher, expansion, dry_run
         )
@@ -485,8 +510,14 @@ def cmd_eval(
             print(
                 f"{row['id']:6} {'ok ' if row['correct'] else 'NO '} "
                 f"k {row['k']:3}  recall {_fmt_recall(row['recall_at_k'])}  "
-                f"{row['tokens']['total']:5} tok  {row['latency_s']['total_s']:5.1f} s"
+                f"{row['llm_calls']:2} calls {row['tokens']['total']:6} tok  "
+                f"{row['latency_s']['total_s']:5.1f} s"
                 + (f"  text2cypher {t2c}" if t2c else "")
+                + (
+                    f"  ! {len(row['trace']['errors'])} errors"
+                    if row["trace"].get("errors")
+                    else ""
+                )
             )
     summary = evaluation.summary(rows)
     _print_table(rows, summary, backend)
@@ -509,13 +540,44 @@ def cmd_eval(
     return 0
 
 
+def _estimate_search(questions: list[dict], strat) -> int:
+    total = llm.Usage()
+    calls = 0
+    for q in questions:
+        est = strat.estimate(q["question"])
+        usage = llm.Usage(
+            prompt_tokens=est["prompt_tokens"], output_tokens=est["output_tokens"]
+        )
+        total = total + usage
+        calls += est["calls"]
+        print(
+            f"{q['id']:6} {est['calls']:3} LLM calls  prompt ~{usage.prompt_tokens:6}  "
+            f"output+thinking <= ~{usage.output_tokens:5}  {est['detail']}"
+        )
+    print(
+        f"\n{len(questions)} questions, {calls} LLM calls: ~{total.prompt_tokens} "
+        f"prompt tokens, at most ~{total.output_tokens} output + thinking tokens: "
+        f"~${total.cost_usd('gemini'):.3f} on Gemini"
+    )
+    return 0
+
+
 def _fmt_recall(value) -> str:
     return "  - " if value is None else f"{value:.2f}"
+
+
+def _graph_for(strategy: str):
+    """Neo4j for the strategies that read it; graphrag-* read their own index."""
+    if retrieval.needs_graph(strategy):
+        return ReadOnlyGraph.connect()
+    return contextlib.nullcontext(None)
 
 
 def _estimate(questions: list[dict], strat, backend: str) -> int:
     from kg.retrieval import prompt
 
+    if hasattr(strat, "estimate"):  # graphrag-global / -drift: graphrag's own calls
+        return _estimate_search(questions, strat)
     system = retrieval.estimate_tokens(prompt.SYSTEM_PROMPT)
     reserve = getattr(strat, "reserve_tokens", 0)  # e.g. Text2Cypher rows, not run
     total_in, calls = 0, 0

@@ -241,6 +241,21 @@ guard did with it. Benchmark questions, gold answers from Cypher and the scored 
 runs (same 5000-token budget: vector 5/10, hybrid 10/10) are in [eval/](eval/README.md);
 the design is in [docs/decisions.md](docs/decisions.md) (D20–D23).
 
+Microsoft GraphRAG on the same 111 cards (stage 2c) is an optional extra with its own
+index, committed in `kg/msgraphrag/output/`, so it needs neither Neo4j nor re-indexing:
+
+```bash
+uv sync --extra msgraphrag                                   # graphrag 3.3.0
+uv run kg ask "Which team owns lab-db-01?" --strategy graphrag-local    # graphrag's local context, kg's answer prompt
+uv run kg ask "Which team owns lab-db-01?" --strategy graphrag-global   # graphrag map/reduce over community reports
+uv run kg ask "Which team owns lab-db-01?" --strategy graphrag-drift    # graphrag DRIFT search
+uv run kg graphrag stats      # index counts and what indexing cost
+```
+
+`kg graphrag index` rebuilds the index (LLM calls, ~$0.7 on Gemini; cached in
+`kg/msgraphrag/cache/`); `kg graphrag quality` compares its extraction with the
+ontology. Setup and results: [docs/msgraphrag.md](docs/msgraphrag.md), D24–D27.
+
 ## Test sentences (playground, one session)
 
 | # | Say | Expected |
