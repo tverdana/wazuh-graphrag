@@ -1,0 +1,157 @@
+{
+  "runs": [
+    {
+      "phase": "graph",
+      "graphrag": "3.3.0",
+      "litellm": "1.100.1",
+      "models": {
+        "index_model": "gemini-3.1-flash-lite",
+        "query_model": "gemini-4-hydrogen",
+        "default_embedding_model": "qwen3-embedding:0.6b"
+      },
+      "entity_types": [
+        "technique",
+        "tactic",
+        "mitigation",
+        "rule",
+        "host",
+        "team",
+        "agent",
+        "alert activity",
+        "runbook",
+        "ip address",
+        "user account",
+        "software"
+      ],
+      "cards": "all",
+      "seconds": 689.4,
+      "steps": {
+        "extract_graph": {
+          "calls": 222,
+          "prompt_tokens": 517198,
+          "output_tokens": 113800,
+          "thinking_tokens": 0,
+          "cost_usd": 0.299999,
+          "models": {
+            "gemini-3.1-flash-lite": 222
+          }
+        },
+        "summarize_descriptions": {
+          "calls": 455,
+          "prompt_tokens": 94439,
+          "output_tokens": 41692,
+          "thinking_tokens": 0,
+          "cost_usd": 0.086148,
+          "models": {
+            "gemini-3.1-flash-lite": 455
+          }
+        },
+        "community_reporting": {
+          "calls": 0,
+          "prompt_tokens": 0,
+          "output_tokens": 0,
+          "thinking_tokens": 0,
+          "cost_usd": 0.0,
+          "models": {}
+        },
+        "text_embedding": {
+          "calls": 0,
+          "prompt_tokens": 0,
+          "output_tokens": 0,
+          "thinking_tokens": 0,
+          "cost_usd": 0.0,
+          "models": {}
+        }
+      },
+      "total": {
+        "calls": 677,
+        "prompt_tokens": 611637,
+        "output_tokens": 155492,
+        "thinking_tokens": 0,
+        "cost_usd": 0.386147,
+        "models": {
+          "gemini-3.1-flash-lite": 677
+        }
+      },
+      "workflow_errors": [],
+      "logged_errors": []
+    },
+    {
+      "phase": "reports",
+      "graphrag": "3.3.0",
+      "litellm": "1.100.1",
+      "models": {
+        "index_model": "gemini-3.1-flash-lite",
+        "query_model": "gemini-4-hydrogen",
+        "default_embedding_model": "qwen3-embedding:0.6b"
+      },
+      "entity_types": [
+        "technique",
+        "tactic",
+        "mitigation",
+        "rule",
+        "host",
+        "team",
+        "agent",
+        "alert activity",
+        "runbook",
+        "ip address",
+        "user account",
+        "software"
+      ],
+      "cards": "all",
+      "seconds": 177.1,
+      "steps": {
+        "extract_graph": {
+          "calls": 0,
+          "prompt_tokens": 0,
+          "output_tokens": 0,
+          "thinking_tokens": 0,
+          "cost_usd": 0.0,
+          "models": {}
+        },
+        "summarize_descriptions": {
+          "calls": 0,
+          "prompt_tokens": 0,
+          "output_tokens": 0,
+          "thinking_tokens": 0,
+          "cost_usd": 0.0,
+          "models": {}
+        },
+        "community_reporting": {
+          "calls": 128,
+          "prompt_tokens": 416061,
+          "output_tokens": 84266,
+          "thinking_tokens": 0,
+          "cost_usd": 0.230414,
+          "models": {
+            "gemini-3.1-flash-lite": 128
+          }
+        },
+        "text_embedding": {
+          "calls": 56,
+          "prompt_tokens": 134074,
+          "output_tokens": 0,
+          "thinking_tokens": 0,
+          "cost_usd": 0.0,
+          "models": {
+            "ollama/qwen3-embedding:0.6b": 56
+          }
+        }
+      },
+      "total": {
+        "calls": 184,
+        "prompt_tokens": 550135,
+        "output_tokens": 84266,
+        "thinking_tokens": 0,
+        "cost_usd": 0.230414,
+        "models": {
+          "gemini-3.1-flash-lite": 128,
+          "ollama/qwen3-embedding:0.6b": 56
+        }
+      },
+      "workflow_errors": [],
+      "logged_errors": []
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+    "total_runtime": 177.09329104423523,
+    "num_documents": 0,
+    "update_documents": 0,
+    "input_load_time": 0,
+    "workflows": {
+        "create_final_text_units": {
+            "overall": 0.277376651763916,
+            "peak_memory_bytes": 2228536,
+            "memory_delta_bytes": 1270425,
+            "tracemalloc_overhead_bytes": 990960
+        },
+        "create_community_reports": {
+            "overall": 149.0064342021942,
+            "peak_memory_bytes": 14224192,
+            "memory_delta_bytes": 8938064,
+            "tracemalloc_overhead_bytes": 6362608
+        },
+        "generate_text_embeddings": {
+            "overall": 27.756208181381226,
+            "peak_memory_bytes": 23696041,
+            "memory_delta_bytes": 18385738,
+            "tracemalloc_overhead_bytes": 10950496
+        }
+    }
+}

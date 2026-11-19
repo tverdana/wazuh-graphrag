@@ -606,3 +606,269 @@ Teammate onboarding: [onboarding.md](onboarding.md). Equal budget and fairness: 
 - Cost of the stage: $0.495 on Gemini (onboarding checks $0.011 + $0.021 for the hybrid
   `kg ask`, vector re-run $0.128, one calibration `kg ask` $0.014, hybrid $0.166 +
   $0.154 after the budget fix).
+
+# Stage 2c — Microsoft GraphRAG (Local, Global, DRIFT)
+
+Measured on 2026-11-19. GraphRAG indexes the same 111 cards as the other strategies and
+keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
+
+## D24. GraphRAG setup: version, models, entity types, rate limits
+
+- **Version**: `graphrag==3.3.0` (2026-10-08, the current release on PyPI) as kg's
+  optional dependency group `msgraphrag` (`uv sync --extra msgraphrag`). It resolves next
+  to neo4j-graphrag 1.24.0 and changes none of kg's pins (103 packages added, among them
+  LiteLLM 1.100.1, pinned by graphrag-llm), so no separate project is needed. graphrag is
+  imported lazily; kg works without the extra. A plain `uv sync` removes it again.
+- **Project directory** `kg/msgraphrag/`: `settings.yaml`, `prompts/` (graphrag's
+  defaults as `graphrag init` writes them, unchanged: no auto-tuning), `output/` (the
+  index); `cache/` and `output/logs/` are gitignored. It is run through `uv run kg graphrag
+  index|stats`, which puts `GEMINI_API_KEY` (environment, or the repo's `.env`, by name)
+  into the environment for the `${GEMINI_API_KEY}` in settings.yaml, makes the relative
+  paths absolute instead of graphrag's `chdir()` into the config directory, and points
+  the Ollama `api_base` at `OLLAMA_API_BASE`. (`graphrag init` 3.3.0 names
+  `drift_search_reduce_prompt.txt` in its settings but writes `drift_reduce_prompt.txt`;
+  settings.yaml uses the file that exists.)
+- **Input**: `kg/data/corpus/cards.jsonl` through graphrag's JSONL reader with
+  `id_column: id`, so the document id is the card id (title too); the cards'
+  `entity_ids` arrive in the documents' `raw_data`. Chunking keeps graphrag's default
+  (tokens, 1200, overlap 100, `o200k_base`). Measured with the reader and chunker (no
+  LLM): 111 documents → 111 text units, one per card, text unit = card text, largest
+  896 `o200k_base` tokens (29 919 in all; 32 002 with the Qwen3 tokenizer, D15).
+- **Indexing model: `gemini-3.1-flash-lite`, Standard tier, thinking `minimal`** (its
+  default, set explicitly). USD per 1M input / output tokens, thinking billed as output:
+
+  | option | input | output |
+  |---|---:|---:|
+  | gemini-3.1-flash-lite, Standard | 0.25 | 1.50 |
+  | gemini-3.5-flash-lite, Standard | 0.30 | 2.50 |
+  | gemini-4-hydrogen, Flex | 0.75 | 3.75 |
+  | gemini-4-hydrogen, Standard | 1.50 | 7.50 |
+  | gemini-3.1-flash-lite, Flex | 0.125 | 0.75 |
+
+  Flex was the first candidate. LiteLLM 1.100.1 can request it (`service_tier: flex`
+  becomes `"serviceTier": "flex"` in the generateContent body; checked against a local
+  fake endpoint, no paid call), but Google documents Flex only for the Interactions
+  endpoint, as a preview with a 1–15 minute latency target per request and best-effort
+  capacity (503/429, no fallback to Standard). And Hydrogen on Flex still costs 3× / 2.5×
+  Flash-Lite on Standard. 3.1 Flash-Lite is the cheapest current model (stable, May 2026;
+  the 2.5 models are served only to projects that used them before). 3.5 Flash-Lite is
+  newer and Google's suggestion for new projects, at 1.2× / 1.7× the price; the 3-card
+  calibration (D25) checks that 3.1 Flash-Lite's extraction is good enough.
+- **Query model: `gemini-4-hydrogen`, thinking `low`**, as every strategy (D1, D17), for
+  Global and DRIFT, which make their own LLM calls through LiteLLM. LiteLLM 1.100.1
+  predates Gemini 4: it treats only `gemini-3*` as thinking-level models and would turn
+  `reasoning_effort` into a `thinkingBudget`. So `thinkingConfig.thinkingLevel` goes in
+  `extra_body`, which LiteLLM merges into `generationConfig` (checked on the fake
+  endpoint: `{"thinkingConfig": {"thinkingLevel": "low"}, "max_output_tokens": 4096}`).
+  Local search answers through kg's own backend (D26).
+- **Embeddings**: Ollama `qwen3-embedding:0.6b` through LiteLLM's `ollama` provider,
+  `vector_size: 1024` for the LanceDB store. Same vectors as kg's embedder (cosine 1.0
+  on a card text).
+- **Entity types**: the ontology's node types, `technique, tactic, mitigation, rule,
+  host, team, agent, alert activity, runbook`, instead of graphrag's
+  `organization, person, geo, event`, plus `ip address, user account, software`.
+  "alert activity" stands for the alert counts of the activity cards (alerts are never
+  cards, D15). The three extra types came from the calibration: without them the source
+  IPs and user names of the activity cards and the tools named in mitigation texts
+  (WSUS, Ansible, OpenVAS) were all typed `AGENT` (21 of 50 entities), while an agent in
+  the ontology is a Wazuh agent. One configuration: no prompt tuning, no ablation, and
+  no entity resolution beyond graphrag's own merge by exact title (D25 measures the
+  splits). graphrag's relationships stay untyped (a description and a strength); D25
+  compares them with the ontology's types.
+- **Rate limits and failures**: `concurrent_requests: 4` (default 25), a sliding window
+  of 60 requests per minute per model, exponential backoff with 6 retries (2–60 s), and
+  503 and connection errors retried (graphrag-llm's default skip list gives up on them).
+  graphrag logs a failed LLM call instead of stopping, and a failed extraction leaves its
+  card without entities, so `kg graphrag index` counts the ERROR records of the
+  `graphrag` loggers and the text units without entities, and exits 1 when there are
+  any. Re-running is cheap: the JSON cache (one file per request, per step) answers
+  every call that already succeeded.
+- **Cost accounting**: each cached response keeps its `usage` (prompt and completion
+  tokens, thinking included, as LiteLLM reports them for Gemini); the entries a run
+  creates are the calls it paid for. `index_run.json` next to the index records them
+  per step (extraction, description summaries, community reports, embeddings).
+- **Index** (2026-11-19, `kg graphrag index --phase graph`, then `--phase reports`):
+  graphrag's standard workflows in two phases, so the community reports could be
+  estimated from the real communities before they were paid for (graphrag's own
+  report contexts rebuilt without an LLM: 128 reports, ~424K prompt tokens,
+  $0.20–0.28). A 3-card calibration ($0.0173, with the first entity-type list, so its
+  extractions were not reused) had estimated $0.37–1.23 (mid $0.65) for the index.
+
+  | step | calls | prompt tokens | output tokens | $ |
+  |---|---:|---:|---:|---:|
+  | extraction, 1 gleaning (2 calls per card) | 222 | 517 198 | 113 800 | 0.3000 |
+  | description summaries | 455 | 94 439 | 41 692 | 0.0861 |
+  | community reports | 128 | 416 061 | 84 266 | 0.2304 |
+  | embeddings (Ollama) | 56 | 134 074 | – | 0 |
+  | **total** | 861 | 1 161 772 | 239 758 | **0.6166** |
+
+  Thinking tokens: 0 at `minimal`. No failed call (0 ERROR log records, every text
+  unit has entities). 14.4 minutes (extraction and summaries 11.5). Result: 111
+  documents, 111 text units, 621 entities (software 197, rule 120, technique 96,
+  mitigation 53, alert activity 31, user account 29, host 25, tactic 22, runbook 20,
+  team 10, ip address 10, agent 8), 1 009 relationships, 128 communities with a report
+  each (level 0: 18, level 1: 67, level 2: 43). `kg/msgraphrag/output/` is committed
+  (5.3 MB: parquet tables, LanceDB vectors, `index_run.json`), so teammates query
+  without re-indexing; `kg graphrag stats` prints the counts and the cost per run.
+- Sources: https://pypi.org/project/graphrag/3.3.0/,
+  https://aistudio.google.com/docs/pricing (prices above, 2026-11-19),
+  https://aistudio.google.com/docs/models (stable models, 2.5 access, the suggestion
+  for new projects), https://aistudio.google.com/docs/flex-inference (Flex: preview,
+  Interactions endpoint, latency, 503/429),
+  https://aistudio.google.com/docs/thinking (levels: Flash-Lite 3.1/3.5 default
+  `minimal`; Hydrogen `low`–`xhigh`, default `high`, no `minimal`),
+  https://aistudio.google.com/docs/rate-limits (Tier-1 limits are shown per project in
+  AI Studio, not on the page), and the graphrag 3.3.0 / graphrag-llm / LiteLLM 1.100.1
+  sources for the reader, chunker, cache, retry list and Gemini request mapping.
+
+## D25. Extraction quality against the ontology, measured without an LLM
+
+- `uv run kg graphrag quality` (`kg/kg/msgraphrag_quality.py`) aligns graphrag's
+  entities with the graph's nodes (exact ids in the title, a bare number typed RULE or
+  AGENT, or the title equal to a node's name; read through ReadOnlyGraph) and writes
+  `kg/msgraphrag/output/quality.json`. graphrag's relationships are untyped; one with
+  both ends aligned is checked for a direct relationship in the graph, alerts linking
+  the two (host, rule, detected technique), a 2-hop path, or none.
+- Results ([msgraphrag.md](msgraphrag.md#extraction-quality-against-the-ontology)):
+  entity recall per card 0.97 (539 / 558); 385 of 621 extracted entities have no node
+  (software, user accounts, IPs: values the ontology keeps as properties or does not
+  model, and a few wrongly typed ones); 77 of the 108 ontology entities in the cards
+  are split over 2–3 graphrag entities (every technique, 34 of 40 rules: `5712` in rule
+  cards, `RULE 5712` in activity cards); of 354 relationships with both ends aligned,
+  290 match a direct relationship, 25 alerts, 32 a 2-hop path, 7 none (all stated in
+  ATT&CK prose). Wrong or invented, checked by hand: rule 5715 → T1021.004 (the graph
+  has 5715 DETECTS T1021, T1078), the revoked T1562.001 with a name from the model, the
+  bastion's SSH service typed as a technique, and merged descriptions that drop the
+  alert counts.
+- graphrag's merge by exact title is kept as it is (no entity resolution): the splits
+  are part of what this comparison measures.
+- The alignment is lexical: generic words that equal an ATT&CK name align with that
+  technique and near-miss titles do not, so the counts are approximate both ways; the
+  examples were checked against the cards.
+
+## D26. GraphRAG strategies in the common interface, and the fairness rules
+
+- `kg ask|eval --strategy graphrag-local|graphrag-global|graphrag-drift`
+  (`kg/kg/retrieval/graphrag.py`). They read `kg/msgraphrag/output`, not Neo4j (`kg ask`
+  and `kg eval` open no database for them), and need `uv sync --extra msgraphrag`.
+- **graphrag-local**: graphrag's `LocalSearchMixedContext` with the parameters of its
+  own factory (top 10 entities by description embedding, 10 relationships each; text
+  units 50 %, community reports 15 %, entities and relationships the rest), budget
+  5000. Its text (graphrag's tables) is escaped and wrapped in `<context>` and goes to
+  kg's shared answer prompt and backend, so Local is compared with vector and hybrid
+  on retrieval only (one LLM call; `--backend local` works too).
+- **graphrag-global**: `GlobalSearch` with graphrag's map, reduce and knowledge
+  prompts (general knowledge off), static selection, map batches and reduce data of at
+  most 5000 tokens, graphrag's default answer lengths, over the reports of the 18 root
+  communities: community level 0, condition C0 of the GraphRAG paper (D27), as
+  `graphrag query --method global --community-level 0` does. graphrag's query default
+  is level 2, and in graphrag 3.3.0 the "roll-up" to the deepest community per entity
+  keeps every report up to the level (`read_indexer_reports` groups the communities
+  table by its own `title`): 128 reports, 16 map calls and a reduce per question. At
+  level 0 there is nothing to roll up (18 reports, all level 0, checked by a live
+  test): 3 map calls and a reduce.
+- **graphrag-drift**: `DRIFTSearch` with graphrag's prompts: a HyDE expansion with a
+  randomly chosen report as template (so DRIFT is not deterministic), a primer over the
+  k most similar reports, rounds of follow-up local searches (each context at most 5000
+  tokens; graphrag's DRIFT defaults: text units 90 %, reports 10 %), a reduce. Breadth
+  scaled down from graphrag's 20 reports / 5 folds / 3 rounds (up to 67 calls a
+  question) to 5 / 1 / 2 (at most 13). The 5 largest reports are 4 505 tokens, so the
+  primer's one call stays within the budget too. graphrag 3.3.0's DRIFT does not read
+  `data_max_tokens`, `primer_llm_max_tokens`, `reduce_max_tokens` or `concurrency`;
+  its reduce over the intermediate answers (at most 11) has no budget.
+- **Fairness rules** (with D17–D19):
+  - the same 111 cards, one text unit each; nothing else is indexed;
+  - the same 5000-token context budget per call, counted with the cards' Qwen3
+    tokenizer: graphrag's context builders get a tokenizer that counts through Ollama
+    (`QwenTokenizer`; long texts in pieces of at most 4000 characters, at most one
+    token high per piece);
+  - the same answer model for every call: `gemini-4-hydrogen`, thinking low, at most
+    4096 output tokens; no response cache at query time;
+  - the same embedding model; graphrag embeds the question as it is (its design),
+    without the Qwen3 query instruction kg's strategies use (D16);
+  - the same scoring: `correct` as before (every gold value as a whole token).
+    "Not found" also accepts graphrag's answers: its no-data sentence (Global, when
+    every map point scores 0) or a reply that says the data does not contain it
+    (graphrag's prompts say "just say so"; the pattern was fixed before the run).
+    Every verdict on an unanswerable question is read by hand;
+  - graphrag's citations (`[Data: Reports (2, 7, +more)]`, and table rows cited
+    without `Data:` under kg's prompt, `[Entity:5]`) are parsed; a cited record the
+    strategy did not read counts as cited outside the context;
+  - recall@k with the same entity ids: every record maps to the cards it came from
+    (text unit → document = card), the items are those cards, k their number.
+    `trace.cards` tells cards whose own text was in the context from cards reached only
+    through graphrag's descriptions and reports; for Global and DRIFT
+    `trace.answer_cards` holds the cards behind the records cited in what reached the
+    final call. Global reads every root report, and the roots partition the graph,
+    so its recall@k covers nearly the whole corpus; `answer_cards` is its selective
+    measure.
+- **Counting**: graphrag reports tokenizer estimates, so the query model is wrapped and
+  each call's usage comes from the API response (streamed calls are made unstreamed:
+  same prompt, one chunk). `kg eval` records `llm_calls` per question and, as
+  `tokens.retrieval`, the calls before the final one (as Text2Cypher for hybrid).
+  `--dry-run` estimates Global from graphrag's real map batches and DRIFT from its
+  call limits.
+- **graphrag-llm 3.3.0 sends no JSON mode**: it passes `response_format=None`, which
+  blocks its own `{"type": "json_object"}` default (checked on the fake endpoint). The
+  map and local-search replies are JSON because the prompts ask for it and graphrag
+  repairs them (json_repair); a reply it cannot parse is skipped with a warning, which
+  the strategies keep in `trace.warnings` (errors in `trace.errors`). The DRIFT primer's
+  structured output is sent (`response_json_schema`). Kept as released.
+- Tests: unit tests drive graphrag's own GlobalSearch and DRIFTSearch with a scripted
+  model on fixture tables (calls, citations, cards, the no-data answer); a live test
+  builds a Local context from the committed index (Ollama only).
+
+## D27. Smoke comparison of the five strategies; Global over the root reports (C0)
+
+- **Global reads the 18 root reports**, condition C0 of the GraphRAG paper: Edge et
+  al., "From Local to Global: A Graph RAG Approach to Query-Focused Summarization",
+  arXiv:2404.16130 (https://arxiv.org/abs/2404.16130, v2 of 19 Feb 2025; quotes from
+  its HTML version). C0 "Uses root-level community summaries (fewest in number) to
+  answer user queries" (§4.1.2). On cost, Table 2's caption: "Root-level community
+  summaries (C0) require dramatically fewer tokens per query (9x-43x)", and §5.1:
+  compared with source text summarization, "for root-level community summaries (C0),
+  it required over 97% fewer tokens". On quality, §5.1: "For a modest drop in
+  performance compared with other global methods, root-level GraphRAG offers a highly
+  efficient method for the iterative question answering that characterizes sensemaking
+  activity, while retaining advantages in comprehensiveness (72% win rate) and
+  diversity (62% win rate) over vector RAG." Those are LLM-judged head-to-head win rates
+  on global sensemaking questions over ~1M-token podcast and news corpora, with an 8k
+  context window; the same section finds that "vector RAG produces the most direct
+  responses across all comparisons". The smoke questions ask for specific facts and
+  are scored on exact values, which is closer to directness than to comprehensiveness.
+- Here the root reports are 12 595 Qwen3 tokens of the 65 759 in all 128 (5.2× fewer;
+  the hierarchy has 3 levels): 3 map batches instead of 16, $0.038 a question against
+  an estimated ≤ $0.28 for all 128 reports. graphrag's level filter keeps the 18
+  level-0 communities (0–17) and nothing else; the roll-up of D26 has nothing to merge
+  at level 0 (level 1 gives 85, level 2 all 128). A live test checks the 18.
+- **Smoke results** (eval/results/RESULTS.md, every graphrag answer read): hybrid 10/10,
+  graphrag-drift 7/10 (8/10 read), vector 5/10, graphrag-local 4/10, graphrag-global
+  4/10. Cost per question: Local $0.011, vector $0.013, hybrid $0.015, Global $0.038,
+  DRIFT $0.230 (13 calls, 51 s).
+  - **Global (C0)** answered the two single-hop questions from one report each. On the
+    other 8, every map point scored 0 and graphrag returned its canned no-data answer:
+    right for the unanswerable two, wrong for six. Re-running mh-1 and ag-1 with the
+    replies recorded ($0.076) showed parsed JSON with `"score": 0` and reasons ("the
+    provided data tables do not contain sufficient information to determine…"). The
+    root reports summarise ~33 entities each and keep themes, not host–rule links or
+    alert counts (D25: merged descriptions already drop counts).
+  - **DRIFT** answers from card text: its local searches give text units 90 % and
+    reports 10 % of each 5000-token context (graphrag's defaults), no report fits in
+    500 tokens, entities and relationships get 0 %. Over 10 follow-ups it read the
+    text of 49 cards per question (k 54): more context than any other strategy, at 15×
+    hybrid's cost.
+  - **Local** gets graphrag's entity and relationship tables plus the text of ~9
+    cards in the same 5000 tokens where vector fits ~20 cards; it lost the multi-hop,
+    aggregation and coverage-gap questions vector also lost, plus ag-1 and cg-1.
+- **Decline pattern**: DRIFT's un-2 ("it is not possible to identify any source IP
+  addresses… The dataset does not contain any security alerts…") is a correct decline
+  that the pattern, fixed before the run, missed. The pattern now also accepts
+  "dataset … does not contain" and "not possible to identify/determine"; the stored
+  verdict stays automatic, the table shows both. Unanswerable verdicts are still read.
+- **Every graphrag reply is kept** in `trace.replies`: graphrag scores a map reply
+  without its `points` as 0 silently, so a 0 must be checkable.
+- **Estimates**: DRIFT cost $2.30 against a dry-run bound of $2.11; its prompts were
+  below the estimate, its calls returned 1 443 output + thinking tokens on average,
+  above the assumed 1000. DRIFT's dry run now assumes 2000 per call.
+- **Stage 2c spend**: calibration $0.0173, index $0.6166, smoke Local $0.1076, Global
+  $0.3843, DRIFT $2.3044, Global reply check $0.0764: **$3.5066**.

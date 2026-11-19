@@ -1,0 +1,180 @@
+### Microsoft GraphRAG 3.3.0 over the shared card corpus (stage 2c, docs/decisions.md D24)
+## Run it through the kg CLI (`uv run kg graphrag ...`), not `graphrag` directly: kg puts
+## GEMINI_API_KEY from the repo's .env into the environment, points the Ollama
+## api_base at OLLAMA_API_BASE, and makes the relative paths below absolute
+## (relative to this directory). Prompts in prompts/ are graphrag's defaults
+## (`graphrag init`), unchanged: no auto-tuning.
+
+completion_models:
+  # Indexing: extraction, description summaries, community reports
+  index_model:
+    model_provider: gemini
+    model: gemini-3.1-flash-lite
+    api_key: ${GEMINI_API_KEY}
+    call_args:
+      max_tokens: 8192  # includes thinking; a 2000-word report fits
+      extra_body:  # LiteLLM 1.100.1 merges this into the generateContent body
+        generationConfig:
+          thinkingConfig:
+            thinkingLevel: minimal
+    retry: &retry
+      type: exponential_backoff
+      max_retries: 6
+      base_delay: 2.0
+      max_delay: 60
+      # graphrag-llm's default list without ServiceUnavailableError and
+      # APIConnectionError: Gemini's 503 "overloaded" is transient
+      exceptions_to_skip:
+        - BadRequestError
+        - UnsupportedParamsError
+        - ContextWindowExceededError
+        - ContentPolicyViolationError
+        - ImageFetchError
+        - InvalidRequestError
+        - AuthenticationError
+        - PermissionDeniedError
+        - NotFoundError
+        - UnprocessableEntityError
+        - APIError
+        - APIResponseValidationError
+        - BudgetExceededError
+    rate_limit: &rate_limit
+      type: sliding_window
+      period_in_seconds: 60
+      requests_per_period: 60
+  # Querying: Global and DRIFT map/reduce calls (Local answers with kg's own backend)
+  query_model:
+    model_provider: gemini
+    model: gemini-4-hydrogen
+    api_key: ${GEMINI_API_KEY}
+    call_args:
+      max_tokens: 4096  # as kg.retrieval.llm.MAX_OUTPUT_TOKENS
+      extra_body:
+        generationConfig:
+          thinkingConfig:
+            thinkingLevel: low
+    retry: *retry
+    rate_limit: *rate_limit
+
+embedding_models:
+  default_embedding_model:
+    model_provider: ollama
+    model: qwen3-embedding:0.6b
+    api_base: http://127.0.0.1:11434  # replaced by OLLAMA_API_BASE when set
+    api_key: unused  # graphrag-llm requires a value; Ollama ignores it
+    retry:
+      type: exponential_backoff
+
+concurrent_requests: 4
+
+### Input: one document per card, document id = card id
+
+input:
+  type: jsonl
+  file_pattern: "cards\\.jsonl$$"  # $$ = a literal dollar (env substitution)
+  id_column: id
+  title_column: id
+  text_column: text
+
+input_storage:
+  type: file
+  base_dir: "../data/corpus"
+
+chunking:  # graphrag's defaults; every card is < 1200 tokens, so one text unit each
+  type: tokens
+  size: 1200
+  overlap: 100
+  encoding_model: o200k_base
+
+### Storage
+
+output_storage:
+  type: file
+  base_dir: "output"
+
+reporting:  # gitignored
+  type: file
+  base_dir: "output/logs"
+
+cache:  # gitignored: an interrupted index resumes without paying twice
+  type: json
+  storage:
+    type: file
+    base_dir: "cache"
+
+vector_store:
+  type: lancedb
+  db_uri: output/lancedb
+  vector_size: 1024  # qwen3-embedding:0.6b
+
+### Indexing workflows
+
+embed_text:
+  embedding_model_id: default_embedding_model
+
+extract_graph:
+  completion_model_id: index_model
+  prompt: "prompts/extract_graph.txt"
+  # the ontology's node types instead of graphrag's organization/person/geo/event,
+  # plus three for values the cards name that are no ontology nodes
+  entity_types: [technique, tactic, mitigation, rule, host, team, agent, alert activity, runbook, ip address, user account, software]
+  max_gleanings: 1
+
+summarize_descriptions:
+  completion_model_id: index_model
+  prompt: "prompts/summarize_descriptions.txt"
+  max_length: 500
+
+cluster_graph:
+  max_cluster_size: 10
+
+extract_claims:
+  enabled: false
+  completion_model_id: index_model
+  prompt: "prompts/extract_claims.txt"
+
+community_reports:
+  completion_model_id: index_model
+  graph_prompt: "prompts/community_report_graph.txt"
+  text_prompt: "prompts/community_report_text.txt"
+  max_length: 2000
+  max_input_length: 8000
+
+snapshots:
+  graphml: false
+  embeddings: false
+
+### Query: the same 5000-token context budget as every kg strategy
+
+local_search:
+  completion_model_id: query_model
+  embedding_model_id: default_embedding_model
+  prompt: "prompts/local_search_system_prompt.txt"
+  max_context_tokens: 5000
+
+global_search:
+  completion_model_id: query_model
+  map_prompt: "prompts/global_search_map_system_prompt.txt"
+  reduce_prompt: "prompts/global_search_reduce_system_prompt.txt"
+  knowledge_prompt: "prompts/global_search_knowledge_system_prompt.txt"
+  max_context_tokens: 5000
+  data_max_tokens: 5000
+
+drift_search:
+  completion_model_id: query_model
+  embedding_model_id: default_embedding_model
+  prompt: "prompts/drift_search_system_prompt.txt"
+  reduce_prompt: "prompts/drift_reduce_prompt.txt"
+  data_max_tokens: 5000  # unused by graphrag 3.3.0's DRIFT; kept equal to the budget
+  local_search_max_data_tokens: 5000
+  # breadth scaled down from graphrag's 20 / 5 / 3 (up to 67 calls a question): the
+  # 5 most similar reports in one primer call (<= 4.5K tokens, D26), 2 rounds of at
+  # most 5 follow-up local searches, a reduce: at most 13 calls a question
+  drift_k_followups: 5
+  primer_folds: 1
+  n_depth: 2
+
+basic_search:
+  completion_model_id: query_model
+  embedding_model_id: default_embedding_model
+  prompt: "prompts/basic_search_system_prompt.txt"

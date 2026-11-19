@@ -5,6 +5,96 @@
 context budget and the same answer prompt. The automatic verdict (`correct`) was checked
 by reading every answer. recall@k: share of the gold entity ids in the k context items.
 
+## Five strategies: vector, hybrid, Microsoft GraphRAG (stage 2c)
+
+2026-11-19, the same 10 questions, the same 5000-token context budget per LLM call
+(Qwen3 tokens), `gemini-4-hydrogen` thinking low for every call. vector and hybrid are
+the stage 2b runs above (not re-run). The graphrag strategies (D26) read graphrag's own
+index of the same 111 cards: **graphrag-local** = graphrag's local context + kg's answer
+prompt (one call); **graphrag-global** = graphrag's map/reduce over the 18 root
+community reports (community level 0, condition C0 of the GraphRAG paper, D27);
+**graphrag-drift** = graphrag's DRIFT search (HyDE, primer over 5 reports, 2 rounds of
+5 follow-up local searches, reduce). Raw results:
+[smoke-graphrag-local-gemini.json](smoke-graphrag-local-gemini.json),
+[smoke-graphrag-global-gemini.json](smoke-graphrag-global-gemini.json),
+[smoke-graphrag-drift-gemini.json](smoke-graphrag-drift-gemini.json).
+
+| | vector | hybrid | graphrag-local | graphrag-global | graphrag-drift |
+|---|---:|---:|---:|---:|---:|
+| correct | **5/10** | **10/10** | **4/10** | **4/10** | **7/10** (8/10 read) |
+| single-hop / multi-hop / aggregation / coverage-gap / unanswerable | 1/2, 0/2, 1/2, 1/2, 2/2 | 2/2 each | 2/2, 0/2, 0/2, 0/2, 2/2 | 2/2, 0/2, 0/2, 0/2, 2/2 | 2/2, 2/2, 1/2, 1/2, 1/2 (2/2 read) |
+| mean recall@k | 0.83 | 0.93 | 0.78 | 1.00 | 1.00 |
+| mean k (cards in the context) | 19.7 | 21.2 | 22.9 | 111 | 54.0 |
+| LLM calls, 10 questions | 10 | 20 | 10 | 32 | 130 |
+| tokens, all calls | 63 865 | 79 568 | 50 994 | 182 537 | 785 867 |
+| cost, 10 questions | $0.1283 | $0.1538 | $0.1076 | $0.3843 | $2.3044 |
+| **cost per question**, mean (min–max) | **$0.0128** (0.0099–0.0189) | **$0.0154** (0.0134–0.0209) | **$0.0108** (0.0077–0.0154) | **$0.0384** (0.0331–0.0452) | **$0.2304** (0.1867–0.2592) |
+| LLM calls / tokens per question | 1 / 6 386 | 2 / 7 957 | 1 / 5 099 | 3.2 / 18 254 | 13 / 78 587 |
+| 70 questions at this mix | $0.90 | $1.08 | $0.75 | $2.69 | $16.13 |
+| latency mean / median | 4.6 s / 3.9 s | 15.1 s / 11.4 s | 5.2 s / 4.7 s | 8.5 s / 7.9 s | 50.9 s / 50.5 s |
+
+Per question: correct · recall@k · k · LLM calls · cost.
+
+| id | type | vector | hybrid | graphrag-local | graphrag-global | graphrag-drift |
+|---|---|---|---|---|---|---|
+| sh-1 | single-hop | yes · 1.00 · 22 · 1 · $0.0099 | yes · 1.00 · 27 · 2 · $0.0145 | yes · 1.00 · 24 · 1 · $0.0111 | yes · 1.00 · 111 · 4 · $0.0356 | yes · 1.00 · 46 · 13 · $0.2146 |
+| sh-2 | single-hop | no · 0.50 · 29 · 1 · $0.0111 | yes · 1.00 · 30 · 2 · $0.0138 | yes · 1.00 · 18 · 1 · $0.0112 | yes · 1.00 · 111 · 4 · $0.0408 | yes · 1.00 · 43 · 13 · $0.2526 |
+| mh-1 | multi-hop | no · 0.83 · 17 · 1 · $0.0148 | yes · 0.83 · 17 · 2 · $0.0159 | no · 0.83 · 26 · 1 · $0.0103 | no · 1.00 · 111 · 3 · $0.0432 | yes · 1.00 · 57 · 13 · $0.2346 |
+| mh-2 | multi-hop | no · 0.67 · 14 · 1 · $0.0139 | yes · 1.00 · 19 · 2 · $0.0134 | no · 0.78 · 21 · 1 · $0.0094 | no · 1.00 · 111 · 3 · $0.0404 | yes · 1.00 · 63 · 13 · $0.2371 |
+| ag-1 | aggregation | yes · 1.00 · 15 · 1 · $0.0120 | yes · 1.00 · 14 · 2 · $0.0151 | no · 1.00 · 23 · 1 · $0.0122 | no · 1.00 · 111 · 3 · $0.0349 | yes · 1.00 · 50 · 13 · $0.2517 |
+| ag-2 | aggregation | no · 1.00 · 15 · 1 · $0.0189 | yes · 1.00 · 15 · 2 · $0.0155 | no · 1.00 · 32 · 1 · $0.0096 | no · 1.00 · 111 · 3 · $0.0370 | no · 1.00 · 58 · 13 · $0.2388 |
+| cg-1 | coverage-gap | yes · 1.00 · 21 · 1 · $0.0105 | yes · 1.00 · 13 · 2 · $0.0153 | no · 0.00 · 24 · 1 · $0.0109 | no · 1.00 · 111 · 3 · $0.0373 | yes · 1.00 · 60 · 13 · $0.2223 |
+| cg-2 | coverage-gap | no · 0.63 · 28 · 1 · $0.0160 | yes · 0.58 · 21 · 2 · $0.0209 | no · 0.63 · 16 · 1 · $0.0154 | no · 1.00 · 111 · 3 · $0.0452 | no · 1.00 · 63 · 13 · $0.2592 |
+| un-1 | unanswerable | yes · – · 25 · 1 · $0.0100 | yes · – · 20 · 2 · $0.0151 | yes · – · 28 · 1 · $0.0077 | yes · – · 111 · 3 · $0.0331 | yes · – · 44 · 13 · $0.1867 |
+| un-2 | unanswerable | yes · – · 11 · 1 · $0.0110 | yes · – · 36 · 2 · $0.0143 | yes · – · 17 · 1 · $0.0100 | yes · – · 111 · 3 · $0.0368 | no (yes read) · – · 56 · 13 · $0.2067 |
+
+All 30 graphrag answers were read. The automatic verdicts hold except one:
+
+- **DRIFT un-2 is a correct decline the automatic check missed**: "it is not possible
+  to identify any source IP addresses that have attacked `lab-backup-01`. The dataset
+  does not contain any security alerts … associated with this host", followed by the
+  monitoring gap (no agent) and the IPs that attacked *other* hosts. The decline
+  pattern was fixed before the run and did not know "dataset" or "not possible to
+  identify"; it does now, for later runs. The stored verdict stays the automatic one.
+- **graphrag-global** answered the two single-hop questions from one report each
+  (report 10 for lab-db-01's owner, report 2 for rule 5712). On the other 8 every map
+  point scored 0, so graphrag returned its canned "I am sorry but I am unable to answer
+  this question given the provided data" without a reduce call (3 calls, not 4): right
+  for the two unanswerable questions, wrong for the six others. A re-run of mh-1 and
+  ag-1 with every reply recorded ($0.0764, not in the table;
+  [smoke-graphrag-global-replies-gemini.json](smoke-graphrag-global-replies-gemini.json))
+  showed well-formed map
+  JSON with `"score": 0` and reasons such as "the provided data tables do not contain
+  sufficient information to determine the total number of alerts raised on
+  lab-web-01": the root reports summarise ~33 entities each and keep themes, not the
+  host–rule links and alert counts these questions need. Global's recall@k is 1.00 at
+  k = 111 because the root communities partition the graph; the cards behind the
+  reports cited in its two answers (15 and 10, `answer_cards`) are its selective
+  measure.
+- **graphrag-drift** answered both multi-hop questions, ag-1 (735 = 492 + 55 + 45 +
+  143, summed over the four host-day cards) and cg-1 from card text: each follow-up
+  local search gives text units 90 % and reports 10 % of its 5000 tokens, no report fits
+  in 500 tokens (97 "No community records added" warnings), and entities and
+  relationships get 0 %. Over its 10 follow-ups DRIFT read the own text of 49 cards per
+  question on average (k 54). Wrong: ag-2 (rule 19009, but "at least 353" from two
+  host-days, not 441 over all), cg-2 (4 of the 9 techniques).
+- **graphrag-local** said "not found in the data" on mh-1, mh-2, ag-2 and cg-1, gave
+  592 of 735 alerts for ag-1 (the fourth day's card was not in the context) and 1 of 9
+  techniques for cg-2. Its 5000 tokens hold graphrag's entity and relationship tables
+  plus the text of ~9 cards; vector's hold ~20 cards.
+- No answer cites a record its strategy did not read. Global's map replies come back in
+  a ```json fence (graphrag-llm 3.3.0 does not send JSON mode, D26), which graphrag's
+  parser strips: the "attempting repair" warnings in the traces, no failed batch.
+- **Cost estimates**: Local $0.1076 (estimate ≤ $0.144), Global $0.3843 (≤ $0.662),
+  DRIFT **$2.3044, above its estimate ≤ $2.106**: its prompts were smaller than
+  estimated (598K ≤ 754K) but its calls returned 1 443 output + thinking tokens on
+  average, not ≤ 1000. DRIFT's dry run now assumes 2000 per call (≤ $3.08 for these
+  10).
+- **Per question, for planning the ~70-question benchmark**: the spread comes from
+  thinking tokens more than from the number of calls (Global $0.033–0.045 with 3 or 4
+  calls; DRIFT always 13 calls, $0.19–0.26). The 70-question figures assume this mix
+  (2 per type).
+
 ## Vector vs hybrid (stage 2b)
 
 2026-11-18, same 10 questions, same 5000-token budget (every item counted with the

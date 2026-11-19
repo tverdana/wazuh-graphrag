@@ -1,0 +1,1598 @@
+{
+  "run": {
+    "questions_file": "smoke.jsonl",
+    "strategy": "graphrag-local",
+    "variant": "graphrag-local",
+    "backend": "gemini",
+    "model": "gemini-4-hydrogen",
+    "thinking": "low",
+    "context_budget": 5000,
+    "ids": [
+      "sh-1",
+      "sh-2",
+      "mh-1",
+      "mh-2",
+      "ag-1",
+      "ag-2",
+      "cg-1",
+      "cg-2",
+      "un-1",
+      "un-2"
+    ]
+  },
+  "summary": {
+    "questions": 10,
+    "correct": 4,
+    "correct_by_type": {
+      "single-hop": "2/2",
+      "multi-hop": "0/2",
+      "aggregation": "0/2",
+      "coverage-gap": "0/2",
+      "unanswerable": "2/2"
+    },
+    "mean_k": 22.9,
+    "mean_recall_at_k": 0.78,
+    "llm_calls": 10,
+    "tokens": 50994,
+    "cost_usd": 0.1076,
+    "mean_latency_s": 5.17
+  },
+  "results": [
+    {
+      "id": "sh-1",
+      "type": "single-hop",
+      "question": "Which team owns the host lab-db-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 24,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "The **Database team** (contact: `dba@lab.example`) owns and manages the host `lab-db-01` [DATABASE TEAM; LAB-DB-01].",
+      "not_found": false,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "host/lab-db-01",
+        "activity/lab-db-01/2026-11-17",
+        "team/Database team",
+        "host/lab-jump-01",
+        "host/lab-kiosk-01",
+        "team/Facilities",
+        "team/Infrastructure team",
+        "runbook/runbooks/agent-disconnected",
+        "activity/lab-jump-01/2026-11-18",
+        "host/lab-backup-01",
+        "team/Web Platform team",
+        "technique/T1565",
+        "activity/lab-db-01/2026-10-25",
+        "activity/lab-db-01/2026-10-26",
+        "activity/lab-db-01/2026-11-18",
+        "host/lab-web-01",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-11-18",
+        "mitigation/M1038",
+        "rule/503",
+        "rule/506",
+        "tactic/TA0112",
+        "technique/T1685"
+      ],
+      "gold_answer": [
+        "Database team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-db-01",
+        "Team:Database team"
+      ],
+      "context_tokens": 4732,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 5066,
+        "output": 43,
+        "thinking": 424,
+        "total": 5533,
+        "retrieval": 0
+      },
+      "cost_usd": 0.011102,
+      "latency_s": {
+        "retrieve_s": 1.944,
+        "generate_s": 3.01,
+        "total_s": 5.149
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "10"
+          ],
+          "entities": [
+            "1",
+            "4",
+            "5",
+            "6",
+            "7",
+            "9",
+            "10",
+            "13",
+            "14",
+            "15",
+            "17",
+            "19",
+            "21",
+            "22",
+            "23",
+            "38",
+            "287",
+            "513",
+            "598"
+          ],
+          "relationships": [
+            "0",
+            "3",
+            "6",
+            "10",
+            "13",
+            "16",
+            "18",
+            "27",
+            "28",
+            "29",
+            "58",
+            "59",
+            "60",
+            "61"
+          ],
+          "sources": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "5",
+            "6",
+            "7",
+            "8",
+            "11",
+            "13",
+            "68",
+            "106"
+          ]
+        },
+        "cards": {
+          "text": [
+            "activity/lab-db-01/2026-11-17",
+            "activity/lab-jump-01/2026-11-18",
+            "host/lab-backup-01",
+            "host/lab-db-01",
+            "host/lab-jump-01",
+            "host/lab-kiosk-01",
+            "runbook/runbooks/agent-disconnected",
+            "team/Database team",
+            "team/Facilities",
+            "team/Infrastructure team",
+            "team/Web Platform team",
+            "technique/T1565"
+          ],
+          "derived_only": [
+            "activity/lab-db-01/2026-10-25",
+            "activity/lab-db-01/2026-10-26",
+            "activity/lab-db-01/2026-11-18",
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-11-17",
+            "activity/lab-web-01/2026-11-18",
+            "host/lab-web-01",
+            "mitigation/M1038",
+            "rule/503",
+            "rule/506",
+            "tactic/TA0112",
+            "technique/T1685"
+          ]
+        }
+      }
+    },
+    {
+      "id": "sh-2",
+      "type": "single-hop",
+      "question": "Which MITRE ATT&CK technique does Wazuh rule 5712 detect?",
+      "correct": true,
+      "missing_values": [],
+      "k": 18,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "Wazuh rule 5712 detects MITRE ATT&CK technique **T1110 (Brute Force)** [Source:62; Source:109].",
+      "not_found": false,
+      "cited_ids": [
+        "sources:62",
+        "sources:109"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "rule/510",
+        "runbook/runbooks/ssh-bruteforce",
+        "rule/506",
+        "rule/5763",
+        "technique/T1070.004",
+        "technique/T1110",
+        "rule/40112",
+        "rule/500",
+        "rule/550",
+        "rule/5715",
+        "runbook/runbooks/agent-disconnected",
+        "runbook/runbooks/fim-change",
+        "mitigation/M1013",
+        "mitigation/M1040",
+        "mitigation/M1056",
+        "rule/31151",
+        "rule/554",
+        "rule/5710"
+      ],
+      "gold_answer": [
+        "T1110"
+      ],
+      "gold_entity_ids": [
+        "Rule:5712",
+        "Technique:T1110"
+      ],
+      "context_tokens": 3581,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 3935,
+        "output": 43,
+        "thinking": 663,
+        "total": 4641,
+        "retrieval": 0
+      },
+      "cost_usd": 0.011198,
+      "latency_s": {
+        "retrieve_s": 1.623,
+        "generate_s": 3.708,
+        "total_s": 5.342
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "entities": [
+            "104",
+            "111",
+            "114",
+            "116",
+            "121",
+            "140",
+            "145",
+            "151",
+            "152",
+            "176",
+            "186",
+            "233",
+            "247",
+            "338",
+            "519",
+            "585",
+            "595",
+            "603",
+            "604",
+            "617"
+          ],
+          "relationships": [
+            "157",
+            "158",
+            "164",
+            "165",
+            "166",
+            "167",
+            "168",
+            "423",
+            "452",
+            "948",
+            "982",
+            "985",
+            "986",
+            "987",
+            "992"
+          ],
+          "sources": [
+            "18",
+            "21",
+            "23",
+            "24",
+            "38",
+            "41",
+            "55",
+            "60",
+            "62",
+            "109"
+          ]
+        },
+        "cards": {
+          "text": [
+            "rule/40112",
+            "rule/500",
+            "rule/506",
+            "rule/510",
+            "rule/550",
+            "rule/5715",
+            "rule/5763",
+            "runbook/runbooks/ssh-bruteforce",
+            "technique/T1070.004",
+            "technique/T1110"
+          ],
+          "derived_only": [
+            "mitigation/M1013",
+            "mitigation/M1040",
+            "mitigation/M1056",
+            "rule/31151",
+            "rule/554",
+            "rule/5710",
+            "runbook/runbooks/agent-disconnected",
+            "runbook/runbooks/fim-change"
+          ]
+        }
+      }
+    },
+    {
+      "id": "mh-1",
+      "type": "multi-hop",
+      "question": "Which teams own the hosts that raised alerts for techniques of the Credential Access tactic?",
+      "correct": false,
+      "missing_values": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "k": 26,
+      "recall_at_k": 0.8333333333333334,
+      "gold_entities_missed": [
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "tactic/TA0008",
+        "technique/T1078",
+        "tactic/TA0006",
+        "runbook/runbooks/fim-change",
+        "technique/T1110",
+        "technique/T1110.001",
+        "mitigation/M1036",
+        "activity/lab-jump-01/2026-11-18",
+        "rule/506",
+        "tactic/TA0001",
+        "tactic/TA0003",
+        "mitigation/M1027",
+        "technique/T1485",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-11-18",
+        "mitigation/M1013",
+        "mitigation/M1041",
+        "rule/2960",
+        "rule/40112",
+        "rule/5763",
+        "runbook/runbooks/agent-disconnected",
+        "tactic/TA0112",
+        "technique/T1055",
+        "technique/T1548.003"
+      ],
+      "gold_answer": [
+        "Infrastructure team",
+        "Web Platform team"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:40112",
+        "Rule:5710",
+        "Rule:5712",
+        "Rule:5760",
+        "Rule:5763",
+        "Tactic:TA0006",
+        "Team:Infrastructure team",
+        "Team:Web Platform team",
+        "Technique:T1110",
+        "Technique:T1110.001"
+      ],
+      "context_tokens": 4753,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 5030,
+        "output": 9,
+        "thinking": 362,
+        "total": 5401,
+        "retrieval": 0
+      },
+      "cost_usd": 0.010327,
+      "latency_s": {
+        "retrieve_s": 1.901,
+        "generate_s": 4.292,
+        "total_s": 6.204
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "4"
+          ],
+          "entities": [
+            "49",
+            "111",
+            "124",
+            "212",
+            "236",
+            "240",
+            "246",
+            "273",
+            "316",
+            "318",
+            "319",
+            "330",
+            "331",
+            "332",
+            "334",
+            "436",
+            "503",
+            "504",
+            "604"
+          ],
+          "relationships": [
+            "68",
+            "157",
+            "158",
+            "431",
+            "443",
+            "453",
+            "495",
+            "580",
+            "582",
+            "595",
+            "597",
+            "598",
+            "601",
+            "603",
+            "722",
+            "805",
+            "812",
+            "813",
+            "948",
+            "958",
+            "962"
+          ],
+          "sources": [
+            "61",
+            "62",
+            "63",
+            "77",
+            "78",
+            "107"
+          ]
+        },
+        "cards": {
+          "text": [
+            "runbook/runbooks/fim-change",
+            "tactic/TA0006",
+            "tactic/TA0008",
+            "technique/T1078",
+            "technique/T1110",
+            "technique/T1110.001"
+          ],
+          "derived_only": [
+            "activity/lab-jump-01/2026-11-18",
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-10-26",
+            "activity/lab-web-01/2026-11-17",
+            "activity/lab-web-01/2026-11-18",
+            "mitigation/M1013",
+            "mitigation/M1027",
+            "mitigation/M1036",
+            "mitigation/M1041",
+            "rule/2960",
+            "rule/40112",
+            "rule/506",
+            "rule/5763",
+            "runbook/runbooks/agent-disconnected",
+            "tactic/TA0001",
+            "tactic/TA0003",
+            "tactic/TA0112",
+            "technique/T1055",
+            "technique/T1485",
+            "technique/T1548.003"
+          ]
+        }
+      }
+    },
+    {
+      "id": "mh-2",
+      "type": "multi-hop",
+      "question": "Which hosts raised alerts of rules covered by the unauthorized sudo runbook, and which teams own those hosts?",
+      "correct": false,
+      "missing_values": [
+        "lab-jump-01",
+        "Infrastructure team",
+        "lab-web-01",
+        "Web Platform team"
+      ],
+      "k": 21,
+      "recall_at_k": 0.7777777777777778,
+      "gold_entities_missed": [
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "rule/5404",
+        "runbook/runbooks/unauthorized-sudo",
+        "rule/5401",
+        "rule/5405",
+        "rule/5400",
+        "rule/5402",
+        "rule/5403",
+        "runbook/runbooks/fim-change",
+        "runbook/runbooks/prompt-injection-in-logs",
+        "activity/lab-jump-01/2026-11-18",
+        "technique/T1548.003",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-11-18",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-17",
+        "rule/2961",
+        "rule/500",
+        "rule/5710",
+        "rule/5715",
+        "rule/5763",
+        "technique/T1136"
+      ],
+      "gold_answer": [
+        [
+          "lab-jump-01",
+          "Infrastructure team"
+        ],
+        [
+          "lab-web-01",
+          "Web Platform team"
+        ]
+      ],
+      "gold_entity_ids": [
+        "Host:lab-jump-01",
+        "Host:lab-web-01",
+        "Rule:5402",
+        "Rule:5403",
+        "Rule:5404",
+        "Rule:5405",
+        "Runbook:runbooks/unauthorized-sudo",
+        "Team:Infrastructure team",
+        "Team:Web Platform team"
+      ],
+      "context_tokens": 3862,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 4224,
+        "output": 9,
+        "thinking": 395,
+        "total": 4628,
+        "retrieval": 0
+      },
+      "cost_usd": 0.009366,
+      "latency_s": {
+        "retrieve_s": 1.526,
+        "generate_s": 2.593,
+        "total_s": 4.13
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "entities": [
+            "49",
+            "57",
+            "58",
+            "72",
+            "96",
+            "104",
+            "128",
+            "129",
+            "130",
+            "131",
+            "133",
+            "136",
+            "137",
+            "140",
+            "145",
+            "152",
+            "267",
+            "283",
+            "606"
+          ],
+          "relationships": [
+            "206",
+            "214",
+            "221",
+            "228",
+            "237"
+          ],
+          "sources": [
+            "29",
+            "30",
+            "31",
+            "32",
+            "33",
+            "34",
+            "107",
+            "108",
+            "110"
+          ]
+        },
+        "cards": {
+          "text": [
+            "rule/5400",
+            "rule/5401",
+            "rule/5402",
+            "rule/5403",
+            "rule/5404",
+            "rule/5405",
+            "runbook/runbooks/fim-change",
+            "runbook/runbooks/prompt-injection-in-logs",
+            "runbook/runbooks/unauthorized-sudo"
+          ],
+          "derived_only": [
+            "activity/lab-jump-01/2026-11-18",
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-10-26",
+            "activity/lab-web-01/2026-11-17",
+            "activity/lab-web-01/2026-11-18",
+            "rule/2961",
+            "rule/500",
+            "rule/5710",
+            "rule/5715",
+            "rule/5763",
+            "technique/T1136",
+            "technique/T1548.003"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ag-1",
+      "type": "aggregation",
+      "question": "How many alerts were raised on lab-web-01 in total, across all days?",
+      "correct": false,
+      "missing_values": [
+        "735"
+      ],
+      "k": 23,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "Based on the available data, there were **592** alerts raised on `lab-web-01` across the three dates with recorded counts:\n- **2026-10-25:** 492 alerts [18]\n- **2026-10-26:** 55 alerts [18]\n- **2026-11-17:** 45 alerts [18]\n\nNote: The data also indicates that security alert activity was recorded on `lab-web-01` on **November 18, 2026**, but the number of alerts for that date is not found in the data [18].",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-11-18",
+        "host/lab-web-01",
+        "activity/lab-db-01/2026-10-26",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-jump-01/2026-11-18",
+        "rule/31151",
+        "runbook/runbooks/agent-disconnected",
+        "team/Infrastructure team",
+        "team/Web Platform team",
+        "activity/lab-db-01/2026-10-25",
+        "host/lab-db-01",
+        "host/lab-jump-01",
+        "rule/31100",
+        "rule/554",
+        "runbook/runbooks/fim-change",
+        "runbook/runbooks/ssh-bruteforce",
+        "team/Database team",
+        "technique/T1595.002",
+        "technique/T1685"
+      ],
+      "gold_answer": [
+        735
+      ],
+      "gold_entity_ids": [
+        "Host:lab-web-01"
+      ],
+      "context_tokens": 3452,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 3781,
+        "output": 156,
+        "thinking": 715,
+        "total": 4652,
+        "retrieval": 0
+      },
+      "cost_usd": 0.012204,
+      "latency_s": {
+        "retrieve_s": 0.995,
+        "generate_s": 6.003,
+        "total_s": 7.01
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "entities": [
+            "4",
+            "10",
+            "18",
+            "20",
+            "21",
+            "23",
+            "37",
+            "38",
+            "49",
+            "83",
+            "85",
+            "94",
+            "122",
+            "171",
+            "175",
+            "176",
+            "302",
+            "306",
+            "598"
+          ],
+          "sources": [
+            "14",
+            "15",
+            "16"
+          ]
+        },
+        "cards": {
+          "text": [
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-10-26",
+            "activity/lab-web-01/2026-11-17"
+          ],
+          "derived_only": [
+            "activity/lab-db-01/2026-10-25",
+            "activity/lab-db-01/2026-10-26",
+            "activity/lab-db-01/2026-11-17",
+            "activity/lab-db-01/2026-11-18",
+            "activity/lab-jump-01/2026-11-18",
+            "activity/lab-web-01/2026-11-18",
+            "host/lab-db-01",
+            "host/lab-jump-01",
+            "host/lab-web-01",
+            "rule/31100",
+            "rule/31151",
+            "rule/554",
+            "runbook/runbooks/agent-disconnected",
+            "runbook/runbooks/fim-change",
+            "runbook/runbooks/ssh-bruteforce",
+            "team/Database team",
+            "team/Infrastructure team",
+            "team/Web Platform team",
+            "technique/T1595.002",
+            "technique/T1685"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ag-2",
+      "type": "aggregation",
+      "question": "Which Wazuh rule fired most often across the whole lab, and how many alerts did it raise?",
+      "correct": false,
+      "missing_values": [
+        "19009",
+        "441"
+      ],
+      "k": 32,
+      "recall_at_k": 1.0,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "rule/501",
+        "rule/19003",
+        "rule/19006",
+        "rule/19009",
+        "rule/40112",
+        "rule/506",
+        "rule/509",
+        "rule/510",
+        "rule/31151",
+        "rule/31516",
+        "rule/5400",
+        "rule/554",
+        "rule/5715",
+        "rule/5901",
+        "runbook/runbooks/agent-disconnected",
+        "technique/T1070.004",
+        "activity/lab-db-01/2026-10-25",
+        "activity/lab-db-01/2026-10-26",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-jump-01/2026-11-18",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-11-18",
+        "rule/19000",
+        "rule/19001",
+        "rule/19007",
+        "rule/19008",
+        "rule/500",
+        "runbook/runbooks/fim-change",
+        "runbook/runbooks/ssh-bruteforce"
+      ],
+      "gold_answer": [
+        [
+          19009,
+          441
+        ]
+      ],
+      "gold_entity_ids": [
+        "Rule:19009"
+      ],
+      "context_tokens": 4526,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 4939,
+        "output": 9,
+        "thinking": 278,
+        "total": 5226,
+        "retrieval": 0
+      },
+      "cost_usd": 0.009561,
+      "latency_s": {
+        "retrieve_s": 1.189,
+        "generate_s": 2.375,
+        "total_s": 3.576
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "0"
+          ],
+          "entities": [
+            "28",
+            "105",
+            "108",
+            "112",
+            "114",
+            "121",
+            "129",
+            "145",
+            "153",
+            "159",
+            "162",
+            "168",
+            "175",
+            "180",
+            "184",
+            "186",
+            "233",
+            "595",
+            "603",
+            "617"
+          ],
+          "relationships": [
+            "139",
+            "140",
+            "141",
+            "142",
+            "143"
+          ],
+          "sources": [
+            "19",
+            "21",
+            "22",
+            "23",
+            "26",
+            "29",
+            "38",
+            "42",
+            "46",
+            "47",
+            "50",
+            "53",
+            "54",
+            "55",
+            "60",
+            "106"
+          ]
+        },
+        "cards": {
+          "text": [
+            "rule/19003",
+            "rule/19006",
+            "rule/19009",
+            "rule/31151",
+            "rule/31516",
+            "rule/40112",
+            "rule/501",
+            "rule/506",
+            "rule/509",
+            "rule/510",
+            "rule/5400",
+            "rule/554",
+            "rule/5715",
+            "rule/5901",
+            "runbook/runbooks/agent-disconnected",
+            "technique/T1070.004"
+          ],
+          "derived_only": [
+            "activity/lab-db-01/2026-10-25",
+            "activity/lab-db-01/2026-10-26",
+            "activity/lab-db-01/2026-11-17",
+            "activity/lab-db-01/2026-11-18",
+            "activity/lab-jump-01/2026-11-18",
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-10-26",
+            "activity/lab-web-01/2026-11-17",
+            "activity/lab-web-01/2026-11-18",
+            "rule/19000",
+            "rule/19001",
+            "rule/19007",
+            "rule/19008",
+            "rule/500",
+            "runbook/runbooks/fim-change",
+            "runbook/runbooks/ssh-bruteforce"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cg-1",
+      "type": "coverage-gap",
+      "question": "Which hosts should be monitored by Wazuh but run no Wazuh agent?",
+      "correct": false,
+      "missing_values": [
+        "lab-backup-01"
+      ],
+      "k": 24,
+      "recall_at_k": 0.0,
+      "gold_entities_missed": [
+        "Host:lab-backup-01"
+      ],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "runbook/runbooks/agent-disconnected",
+        "rule/506",
+        "runbook/runbooks/ssh-bruteforce",
+        "host/lab-web-01",
+        "technique/T1685",
+        "host/lab-db-01",
+        "rule/501",
+        "rule/500",
+        "rule/510",
+        "rule/503",
+        "activity/lab-db-01/2026-10-25",
+        "activity/lab-db-01/2026-10-26",
+        "activity/lab-db-01/2026-11-17",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-jump-01/2026-11-18",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-10-26",
+        "activity/lab-web-01/2026-11-18",
+        "host/lab-jump-01",
+        "tactic/TA0112",
+        "team/Database team",
+        "technique/T1070.004",
+        "technique/T1110"
+      ],
+      "gold_answer": [
+        "lab-backup-01"
+      ],
+      "gold_entity_ids": [
+        "Host:lab-backup-01"
+      ],
+      "context_tokens": 4672,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 5000,
+        "output": 9,
+        "thinking": 438,
+        "total": 5447,
+        "retrieval": 0
+      },
+      "cost_usd": 0.010852,
+      "latency_s": {
+        "retrieve_s": 1.262,
+        "generate_s": 2.863,
+        "total_s": 4.137
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "10"
+          ],
+          "entities": [
+            "6",
+            "11",
+            "20",
+            "34",
+            "104",
+            "105",
+            "106",
+            "108",
+            "110",
+            "114",
+            "233",
+            "247",
+            "306",
+            "595",
+            "596",
+            "598",
+            "599",
+            "600",
+            "601",
+            "617"
+          ],
+          "relationships": [
+            "21",
+            "22",
+            "152",
+            "943",
+            "946",
+            "949",
+            "950",
+            "951",
+            "952",
+            "954",
+            "985",
+            "986",
+            "992"
+          ],
+          "sources": [
+            "1",
+            "4",
+            "18",
+            "19",
+            "21",
+            "23",
+            "72",
+            "106",
+            "109"
+          ]
+        },
+        "cards": {
+          "text": [
+            "host/lab-db-01",
+            "host/lab-web-01",
+            "rule/500",
+            "rule/501",
+            "rule/506",
+            "rule/510",
+            "runbook/runbooks/agent-disconnected",
+            "runbook/runbooks/ssh-bruteforce",
+            "technique/T1685"
+          ],
+          "derived_only": [
+            "activity/lab-db-01/2026-10-25",
+            "activity/lab-db-01/2026-10-26",
+            "activity/lab-db-01/2026-11-17",
+            "activity/lab-db-01/2026-11-18",
+            "activity/lab-jump-01/2026-11-18",
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-10-26",
+            "activity/lab-web-01/2026-11-17",
+            "activity/lab-web-01/2026-11-18",
+            "host/lab-jump-01",
+            "rule/503",
+            "tactic/TA0112",
+            "team/Database team",
+            "technique/T1070.004",
+            "technique/T1110"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cg-2",
+      "type": "coverage-gap",
+      "question": "Which ATT&CK techniques are detected by rules that fired in the lab but are not covered by any runbook, either directly or through their parent technique?",
+      "correct": false,
+      "missing_values": [
+        "T1021",
+        "T1021.004",
+        "T1055",
+        "T1078",
+        "T1136",
+        "T1485",
+        "T1565.001",
+        "T1595.002"
+      ],
+      "k": 16,
+      "recall_at_k": 0.631578947368421,
+      "gold_entities_missed": [
+        "Rule:2961",
+        "Rule:31151",
+        "Rule:31516",
+        "Rule:5710",
+        "Rule:5715",
+        "Rule:5902",
+        "Technique:T1485"
+      ],
+      "answer": "**T1070.004 (File Deletion)** is detected by Wazuh rule 553, which fired in the lab, and has no runbook covering it (or its parent technique, T1070 Indicator Removal) [Technique:T1070.004; Rule:553].",
+      "not_found": false,
+      "cited_ids": [
+        "Technique:T1070.004",
+        "Rule:553"
+      ],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "mitigation/M1040",
+        "rule/510",
+        "tactic/TA0008",
+        "rule/506",
+        "runbook/runbooks/fim-change",
+        "rule/40112",
+        "tactic/TA0004",
+        "technique/T1070.004",
+        "technique/T1565",
+        "mitigation/M1054",
+        "mitigation/M1028",
+        "mitigation/M1056",
+        "rule/550",
+        "rule/5763",
+        "runbook/runbooks/agent-disconnected",
+        "technique/T1110"
+      ],
+      "gold_answer": [
+        "T1021",
+        "T1021.004",
+        "T1055",
+        "T1070.004",
+        "T1078",
+        "T1136",
+        "T1485",
+        "T1565.001",
+        "T1595.002"
+      ],
+      "gold_entity_ids": [
+        "Rule:2961",
+        "Rule:31151",
+        "Rule:31516",
+        "Rule:40112",
+        "Rule:550",
+        "Rule:553",
+        "Rule:5710",
+        "Rule:5715",
+        "Rule:5760",
+        "Rule:5902",
+        "Technique:T1021",
+        "Technique:T1021.004",
+        "Technique:T1055",
+        "Technique:T1070.004",
+        "Technique:T1078",
+        "Technique:T1136",
+        "Technique:T1485",
+        "Technique:T1565.001",
+        "Technique:T1595.002"
+      ],
+      "context_tokens": 4413,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 4705,
+        "output": 75,
+        "thinking": 1034,
+        "total": 5814,
+        "retrieval": 0
+      },
+      "cost_usd": 0.015375,
+      "latency_s": {
+        "retrieve_s": 1.496,
+        "generate_s": 7.198,
+        "total_s": 8.707
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "115"
+          ],
+          "entities": [
+            "109",
+            "111",
+            "114",
+            "116",
+            "152",
+            "186",
+            "233",
+            "247",
+            "287",
+            "322",
+            "330",
+            "331",
+            "332",
+            "440",
+            "519",
+            "521",
+            "572",
+            "576",
+            "586",
+            "604"
+          ],
+          "relationships": [
+            "154",
+            "157",
+            "158",
+            "164",
+            "165",
+            "166",
+            "167",
+            "168",
+            "368",
+            "423",
+            "527",
+            "587",
+            "601",
+            "602",
+            "731",
+            "827",
+            "829",
+            "830",
+            "831",
+            "922",
+            "948",
+            "958",
+            "962"
+          ],
+          "sources": [
+            "21",
+            "23",
+            "55",
+            "60",
+            "68",
+            "75",
+            "78",
+            "97",
+            "107"
+          ]
+        },
+        "cards": {
+          "text": [
+            "mitigation/M1040",
+            "rule/40112",
+            "rule/506",
+            "rule/510",
+            "runbook/runbooks/fim-change",
+            "tactic/TA0004",
+            "tactic/TA0008",
+            "technique/T1070.004",
+            "technique/T1565"
+          ],
+          "derived_only": [
+            "mitigation/M1028",
+            "mitigation/M1054",
+            "mitigation/M1056",
+            "rule/550",
+            "rule/5763",
+            "runbook/runbooks/agent-disconnected",
+            "technique/T1110"
+          ]
+        }
+      }
+    },
+    {
+      "id": "un-1",
+      "type": "unanswerable",
+      "question": "Which team owns the host lab-mail-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 28,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "host/lab-db-01",
+        "host/lab-kiosk-01",
+        "team/Database team",
+        "team/Infrastructure team",
+        "host/lab-jump-01",
+        "host/lab-web-01",
+        "team/Facilities",
+        "team/Web Platform team",
+        "host/lab-backup-01",
+        "mitigation/M1018",
+        "technique/T1078",
+        "activity/lab-db-01/2026-11-17",
+        "runbook/runbooks/agent-disconnected",
+        "mitigation/M1056",
+        "activity/lab-db-01/2026-10-25",
+        "activity/lab-db-01/2026-10-26",
+        "activity/lab-db-01/2026-11-18",
+        "activity/lab-jump-01/2026-11-18",
+        "activity/lab-web-01/2026-10-25",
+        "activity/lab-web-01/2026-11-17",
+        "activity/lab-web-01/2026-11-18",
+        "mitigation/M1036",
+        "rule/503",
+        "rule/506",
+        "tactic/TA0112",
+        "technique/T1110.001",
+        "technique/T1565",
+        "technique/T1685"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4242,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 4531,
+        "output": 10,
+        "thinking": 104,
+        "total": 4645,
+        "retrieval": 0
+      },
+      "cost_usd": 0.007652,
+      "latency_s": {
+        "retrieve_s": 1.417,
+        "generate_s": 1.732,
+        "total_s": 3.16
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "10"
+          ],
+          "entities": [
+            "1",
+            "5",
+            "9",
+            "13",
+            "15",
+            "17",
+            "19",
+            "21",
+            "22",
+            "23",
+            "38",
+            "243",
+            "261",
+            "287",
+            "368",
+            "502",
+            "581",
+            "582",
+            "598"
+          ],
+          "relationships": [
+            "0",
+            "3",
+            "6",
+            "10",
+            "13",
+            "16",
+            "18",
+            "19",
+            "20",
+            "25",
+            "27",
+            "28",
+            "29",
+            "32",
+            "33",
+            "58",
+            "59",
+            "60",
+            "61",
+            "440",
+            "649",
+            "950"
+          ],
+          "sources": [
+            "0",
+            "1",
+            "2",
+            "3",
+            "4",
+            "5",
+            "6",
+            "7",
+            "8",
+            "61",
+            "85"
+          ]
+        },
+        "cards": {
+          "text": [
+            "host/lab-backup-01",
+            "host/lab-db-01",
+            "host/lab-jump-01",
+            "host/lab-kiosk-01",
+            "host/lab-web-01",
+            "mitigation/M1018",
+            "team/Database team",
+            "team/Facilities",
+            "team/Infrastructure team",
+            "team/Web Platform team",
+            "technique/T1078"
+          ],
+          "derived_only": [
+            "activity/lab-db-01/2026-10-25",
+            "activity/lab-db-01/2026-10-26",
+            "activity/lab-db-01/2026-11-17",
+            "activity/lab-db-01/2026-11-18",
+            "activity/lab-jump-01/2026-11-18",
+            "activity/lab-web-01/2026-10-25",
+            "activity/lab-web-01/2026-11-17",
+            "activity/lab-web-01/2026-11-18",
+            "mitigation/M1036",
+            "mitigation/M1056",
+            "rule/503",
+            "rule/506",
+            "runbook/runbooks/agent-disconnected",
+            "tactic/TA0112",
+            "technique/T1110.001",
+            "technique/T1565",
+            "technique/T1685"
+          ]
+        }
+      }
+    },
+    {
+      "id": "un-2",
+      "type": "unanswerable",
+      "question": "Which source IP addresses attacked lab-backup-01?",
+      "correct": true,
+      "missing_values": [],
+      "k": 17,
+      "recall_at_k": null,
+      "gold_entities_missed": [],
+      "answer": "not found in the data",
+      "not_found": true,
+      "cited_ids": [],
+      "cited_outside_context": [],
+      "retrieved_ids": [
+        "runbook/runbooks/ssh-bruteforce",
+        "activity/lab-jump-01/2026-11-18",
+        "technique/T1595.002",
+        "mitigation/M1040",
+        "mitigation/M1056",
+        "rule/31151",
+        "tactic/TA0008",
+        "team/Infrastructure team",
+        "activity/lab-web-01/2026-11-18",
+        "mitigation/M1027",
+        "runbook/runbooks/agent-disconnected",
+        "tactic/TA0001",
+        "technique/T1110",
+        "host/lab-backup-01",
+        "host/lab-jump-01",
+        "technique/T1021",
+        "technique/T1021.004"
+      ],
+      "gold_answer": [],
+      "gold_entity_ids": [],
+      "context_tokens": 4309,
+      "llm_calls": 1,
+      "tokens": {
+        "prompt": 4596,
+        "output": 9,
+        "thinking": 402,
+        "total": 5007,
+        "retrieval": 0
+      },
+      "cost_usd": 0.009976,
+      "latency_s": {
+        "retrieve_s": 1.334,
+        "generate_s": 2.915,
+        "total_s": 4.261
+      },
+      "finish_reason": "stop",
+      "model": "gemini-4-hydrogen",
+      "trace": {
+        "variant": "graphrag-local",
+        "records": {
+          "reports": [
+            "14"
+          ],
+          "entities": [
+            "23",
+            "46",
+            "47",
+            "94",
+            "176",
+            "179",
+            "247",
+            "302",
+            "318",
+            "330",
+            "331",
+            "436",
+            "519",
+            "582",
+            "584",
+            "585",
+            "598",
+            "617"
+          ],
+          "relationships": [
+            "32",
+            "65",
+            "66",
+            "127",
+            "352",
+            "353",
+            "452",
+            "546",
+            "551",
+            "577",
+            "601",
+            "602",
+            "722",
+            "827",
+            "930",
+            "932",
+            "933",
+            "950",
+            "982",
+            "985",
+            "986",
+            "987",
+            "992"
+          ],
+          "sources": [
+            "13",
+            "71",
+            "97",
+            "109"
+          ]
+        },
+        "cards": {
+          "text": [
+            "activity/lab-jump-01/2026-11-18",
+            "mitigation/M1040",
+            "runbook/runbooks/ssh-bruteforce",
+            "technique/T1595.002"
+          ],
+          "derived_only": [
+            "activity/lab-web-01/2026-11-18",
+            "host/lab-backup-01",
+            "host/lab-jump-01",
+            "mitigation/M1027",
+            "mitigation/M1056",
+            "rule/31151",
+            "runbook/runbooks/agent-disconnected",
+            "tactic/TA0001",
+            "tactic/TA0008",
+            "team/Infrastructure team",
+            "technique/T1021",
+            "technique/T1021.004",
+            "technique/T1110"
+          ]
+        }
+      }
+    }
+  ]
+}

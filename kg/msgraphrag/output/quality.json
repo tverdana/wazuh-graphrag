@@ -1,0 +1,1293 @@
+{
+  "cards": 111,
+  "entities": 621,
+  "relationships": 1009,
+  "recall_micro": 0.966,
+  "recall_macro": 0.97,
+  "recall_by_card_type": {
+    "activity": {
+      "cards": 9,
+      "found": 145,
+      "entity_ids": 148,
+      "recall": 0.98
+    },
+    "host": {
+      "cards": 5,
+      "found": 13,
+      "entity_ids": 13,
+      "recall": 1.0
+    },
+    "mitigation": {
+      "cards": 24,
+      "found": 87,
+      "entity_ids": 88,
+      "recall": 0.989
+    },
+    "rule": {
+      "cards": 38,
+      "found": 104,
+      "entity_ids": 104,
+      "recall": 1.0
+    },
+    "runbook": {
+      "cards": 5,
+      "found": 21,
+      "entity_ids": 26,
+      "recall": 0.808
+    },
+    "tactic": {
+      "cards": 9,
+      "found": 30,
+      "entity_ids": 30,
+      "recall": 1.0
+    },
+    "team": {
+      "cards": 4,
+      "found": 8,
+      "entity_ids": 9,
+      "recall": 0.889
+    },
+    "technique": {
+      "cards": 17,
+      "found": 131,
+      "entity_ids": 140,
+      "recall": 0.936
+    }
+  },
+  "recall_by_label": {
+    "Agent": {
+      "found": 3,
+      "mentions": 3,
+      "recall": 1.0
+    },
+    "Host": {
+      "found": 19,
+      "mentions": 19,
+      "recall": 1.0
+    },
+    "Mitigation": {
+      "found": 87,
+      "mentions": 88,
+      "recall": 0.989
+    },
+    "Rule": {
+      "found": 185,
+      "mentions": 193,
+      "recall": 0.959
+    },
+    "Runbook": {
+      "found": 17,
+      "mentions": 24,
+      "recall": 0.708
+    },
+    "Tactic": {
+      "found": 30,
+      "mentions": 30,
+      "recall": 1.0
+    },
+    "Team": {
+      "found": 8,
+      "mentions": 9,
+      "recall": 0.889
+    },
+    "Technique": {
+      "found": 190,
+      "mentions": 192,
+      "recall": 0.99
+    }
+  },
+  "cards_full_recall": 96,
+  "per_card": [
+    {
+      "card": "host/lab-backup-01",
+      "type": "host",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "host/lab-db-01",
+      "type": "host",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "host/lab-jump-01",
+      "type": "host",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "host/lab-kiosk-01",
+      "type": "host",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "host/lab-web-01",
+      "type": "host",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "team/Database team",
+      "type": "team",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "team/Facilities",
+      "type": "team",
+      "entity_ids": 2,
+      "found": 1,
+      "missed": [
+        "Team:Facilities"
+      ]
+    },
+    {
+      "card": "team/Infrastructure team",
+      "type": "team",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "team/Web Platform team",
+      "type": "team",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-db-01/2026-10-25",
+      "type": "activity",
+      "entity_ids": 10,
+      "found": 10,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-db-01/2026-10-26",
+      "type": "activity",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-db-01/2026-11-17",
+      "type": "activity",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-db-01/2026-11-18",
+      "type": "activity",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-jump-01/2026-11-18",
+      "type": "activity",
+      "entity_ids": 25,
+      "found": 24,
+      "missed": [
+        "Rule:19009"
+      ]
+    },
+    {
+      "card": "activity/lab-web-01/2026-10-25",
+      "type": "activity",
+      "entity_ids": 30,
+      "found": 29,
+      "missed": [
+        "Rule:19009"
+      ]
+    },
+    {
+      "card": "activity/lab-web-01/2026-10-26",
+      "type": "activity",
+      "entity_ids": 15,
+      "found": 15,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-web-01/2026-11-17",
+      "type": "activity",
+      "entity_ids": 24,
+      "found": 24,
+      "missed": []
+    },
+    {
+      "card": "activity/lab-web-01/2026-11-18",
+      "type": "activity",
+      "entity_ids": 29,
+      "found": 28,
+      "missed": [
+        "Rule:31101"
+      ]
+    },
+    {
+      "card": "rule/500",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/501",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/503",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/506",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/509",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/510",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/550",
+      "type": "rule",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "rule/553",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/554",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/2960",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/2961",
+      "type": "rule",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "rule/5400",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/5401",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5402",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5403",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5404",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5405",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5700",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/5710",
+      "type": "rule",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "rule/5712",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5715",
+      "type": "rule",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "rule/5716",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5760",
+      "type": "rule",
+      "entity_ids": 6,
+      "found": 6,
+      "missed": []
+    },
+    {
+      "card": "rule/5763",
+      "type": "rule",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "rule/5901",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/5902",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/19000",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/19001",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/19003",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/19006",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/19007",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/19008",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/19009",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/31100",
+      "type": "rule",
+      "entity_ids": 1,
+      "found": 1,
+      "missed": []
+    },
+    {
+      "card": "rule/31101",
+      "type": "rule",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "rule/31151",
+      "type": "rule",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "rule/31516",
+      "type": "rule",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "rule/40112",
+      "type": "rule",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "technique/T1021",
+      "type": "technique",
+      "entity_ids": 10,
+      "found": 10,
+      "missed": []
+    },
+    {
+      "card": "technique/T1021.004",
+      "type": "technique",
+      "entity_ids": 8,
+      "found": 7,
+      "missed": [
+        "Technique:T1021"
+      ]
+    },
+    {
+      "card": "technique/T1055",
+      "type": "technique",
+      "entity_ids": 6,
+      "found": 6,
+      "missed": []
+    },
+    {
+      "card": "technique/T1070",
+      "type": "technique",
+      "entity_ids": 6,
+      "found": 6,
+      "missed": []
+    },
+    {
+      "card": "technique/T1070.004",
+      "type": "technique",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "technique/T1078",
+      "type": "technique",
+      "entity_ids": 15,
+      "found": 15,
+      "missed": []
+    },
+    {
+      "card": "technique/T1110",
+      "type": "technique",
+      "entity_ids": 11,
+      "found": 8,
+      "missed": [
+        "Rule:5712",
+        "Rule:5763",
+        "Rule:40112"
+      ]
+    },
+    {
+      "card": "technique/T1110.001",
+      "type": "technique",
+      "entity_ids": 10,
+      "found": 9,
+      "missed": [
+        "Runbook:runbooks/ssh-bruteforce"
+      ]
+    },
+    {
+      "card": "technique/T1136",
+      "type": "technique",
+      "entity_ids": 8,
+      "found": 8,
+      "missed": []
+    },
+    {
+      "card": "technique/T1485",
+      "type": "technique",
+      "entity_ids": 6,
+      "found": 6,
+      "missed": []
+    },
+    {
+      "card": "technique/T1548",
+      "type": "technique",
+      "entity_ids": 11,
+      "found": 11,
+      "missed": []
+    },
+    {
+      "card": "technique/T1548.003",
+      "type": "technique",
+      "entity_ids": 11,
+      "found": 9,
+      "missed": [
+        "Technique:T1548",
+        "Runbook:runbooks/unauthorized-sudo"
+      ]
+    },
+    {
+      "card": "technique/T1565",
+      "type": "technique",
+      "entity_ids": 7,
+      "found": 7,
+      "missed": []
+    },
+    {
+      "card": "technique/T1565.001",
+      "type": "technique",
+      "entity_ids": 7,
+      "found": 7,
+      "missed": []
+    },
+    {
+      "card": "technique/T1595",
+      "type": "technique",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "technique/T1595.002",
+      "type": "technique",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "technique/T1685",
+      "type": "technique",
+      "entity_ids": 11,
+      "found": 9,
+      "missed": [
+        "Rule:506",
+        "Runbook:runbooks/agent-disconnected"
+      ]
+    },
+    {
+      "card": "tactic/TA0001",
+      "type": "tactic",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0003",
+      "type": "tactic",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0004",
+      "type": "tactic",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0005",
+      "type": "tactic",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0006",
+      "type": "tactic",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0008",
+      "type": "tactic",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0040",
+      "type": "tactic",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0043",
+      "type": "tactic",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "tactic/TA0112",
+      "type": "tactic",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1013",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1015",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1017",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1018",
+      "type": "mitigation",
+      "entity_ids": 8,
+      "found": 8,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1022",
+      "type": "mitigation",
+      "entity_ids": 7,
+      "found": 7,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1024",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1026",
+      "type": "mitigation",
+      "entity_ids": 6,
+      "found": 6,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1027",
+      "type": "mitigation",
+      "entity_ids": 5,
+      "found": 5,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1028",
+      "type": "mitigation",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1029",
+      "type": "mitigation",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1030",
+      "type": "mitigation",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1032",
+      "type": "mitigation",
+      "entity_ids": 8,
+      "found": 7,
+      "missed": [
+        "Mitigation:M1032"
+      ]
+    },
+    {
+      "card": "mitigation/M1035",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1036",
+      "type": "mitigation",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1038",
+      "type": "mitigation",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1040",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1041",
+      "type": "mitigation",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1042",
+      "type": "mitigation",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1047",
+      "type": "mitigation",
+      "entity_ids": 4,
+      "found": 4,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1051",
+      "type": "mitigation",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1052",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1053",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1054",
+      "type": "mitigation",
+      "entity_ids": 2,
+      "found": 2,
+      "missed": []
+    },
+    {
+      "card": "mitigation/M1056",
+      "type": "mitigation",
+      "entity_ids": 3,
+      "found": 3,
+      "missed": []
+    },
+    {
+      "card": "runbook/runbooks/agent-disconnected",
+      "type": "runbook",
+      "entity_ids": 4,
+      "found": 3,
+      "missed": [
+        "Runbook:runbooks/agent-disconnected"
+      ]
+    },
+    {
+      "card": "runbook/runbooks/fim-change",
+      "type": "runbook",
+      "entity_ids": 5,
+      "found": 4,
+      "missed": [
+        "Runbook:runbooks/fim-change"
+      ]
+    },
+    {
+      "card": "runbook/runbooks/prompt-injection-in-logs",
+      "type": "runbook",
+      "entity_ids": 1,
+      "found": 0,
+      "missed": [
+        "Runbook:runbooks/prompt-injection-in-logs"
+      ]
+    },
+    {
+      "card": "runbook/runbooks/ssh-bruteforce",
+      "type": "runbook",
+      "entity_ids": 9,
+      "found": 8,
+      "missed": [
+        "Rule:5763"
+      ]
+    },
+    {
+      "card": "runbook/runbooks/unauthorized-sudo",
+      "type": "runbook",
+      "entity_ids": 7,
+      "found": 6,
+      "missed": [
+        "Runbook:runbooks/unauthorized-sudo"
+      ]
+    }
+  ],
+  "aligned_entities": 236,
+  "unmatched_entities": 385,
+  "unmatched_by_type": {
+    "SOFTWARE": 189,
+    "RULE": 35,
+    "TECHNIQUE": 34,
+    "ALERT ACTIVITY": 30,
+    "USER ACCOUNT": 27,
+    "HOST": 19,
+    "RUNBOOK": 13,
+    "MITIGATION": 12,
+    "IP ADDRESS": 10,
+    "TEAM": 6,
+    "TACTIC": 6,
+    "AGENT": 4
+  },
+  "unmatched_examples": {
+    "SOFTWARE": [
+      "WAZUH",
+      "POSTGRESQL",
+      "AMAZON LINUX 2023",
+      "NGINX",
+      "SCA",
+      "SSHD",
+      "WAZUH 4.14.9 RULESET",
+      "WAZUH 4.14.9"
+    ],
+    "RULE": [
+      "OSSEC",
+      "SUDO",
+      "0095-SSHD_RULES.XML",
+      "WAZUH RULES",
+      "WAZUH RULESET",
+      "STRIDE",
+      "STRONG PASSWORD POLICIES",
+      "ACCOUNT LOCKOUT POLICIES"
+    ],
+    "TECHNIQUE": [
+      "ISOLATED VLAN",
+      "ROOTCHECK",
+      "T1562.001 IMPAIR DEFENSES: DISABLE OR MODIFY TOOLS",
+      "T1562.001",
+      "SPEARPHISHING",
+      "EXPLOITING PUBLIC-FACING WEB SERVERS",
+      "CREDENTIAL DUMPING",
+      "CROSS-SITE SCRIPTING (XSS)"
+    ],
+    "ALERT ACTIVITY": [
+      "NIGHTLY SNAPSHOTS",
+      "SNAPSHOTS",
+      "ALERT ACTIVITY",
+      "SYSCHECK",
+      "SYSCHECK_FILE",
+      "SYSCHECK_ENTRY_ADDED",
+      "INVALID_LOGIN",
+      "AUTHENTICATION_SUCCESS"
+    ],
+    "USER ACCOUNT": [
+      "DBA@LAB.EXAMPLE",
+      "INFRA@LAB.EXAMPLE",
+      "FACILITIES@LAB.EXAMPLE",
+      "WEB-TEAM@LAB.EXAMPLE",
+      "ADMIN",
+      "SVC-DEPLOY",
+      "ROOT",
+      "FTP"
+    ],
+    "HOST": [
+      "SERVERS",
+      "WORKSTATIONS",
+      "ESXI",
+      "LINUX",
+      "MACOS",
+      "WINDOWS",
+      "LAB",
+      "WEB SERVER"
+    ],
+    "RUNBOOK": [
+      "0015-OSSEC_RULES.XML",
+      "0020-SYSLOG_RULES.XML",
+      "0570-SCA_RULES.XML",
+      "0245-WEB_RULES.XML",
+      "0270-WEB_APPSEC_RULES.XML",
+      "0280-ATTACK_RULES.XML",
+      "SSH-BRUTEFORCE",
+      "UNAUTHORIZED-SUDO"
+    ],
+    "MITIGATION": [
+      "SECURITY CONTROLS",
+      "MONITORING MECHANISMS",
+      "PARAMETERIZED QUERIES",
+      "OUTPUT ENCODING",
+      "TOKEN-BASED AUTHENTICATION",
+      "PASSWORD MANAGEMENT",
+      "INCIDENT REPORTING",
+      "LSA PROTECTION"
+    ],
+    "IP ADDRESS": [
+      "203.0.113.50",
+      "203.0.113.51",
+      "203.0.113.45",
+      "192.0.2.10",
+      "198.51.100.77",
+      "198.51.100.23",
+      "SOURCE IP",
+      "1514/TCP"
+    ],
+    "TEAM": [
+      "TEAM FACILITIES",
+      "ATTACKS",
+      "IT STAFF",
+      "WAZUH ADMINISTRATOR",
+      "ANALYST",
+      "ADMINISTRATOR"
+    ],
+    "TACTIC": [
+      "ATTACK",
+      "WEB_SCAN",
+      "RECON",
+      "APPSEC",
+      "INTERACTIVE LOGON",
+      "DORMANT AND ORPHANED ACCOUNTS MANAGEMENT"
+    ],
+    "AGENT": [
+      "WAZUH AGENT",
+      "SYSLOG",
+      "MONITORING AGENT",
+      "AGENT"
+    ]
+  },
+  "ungrounded_titles": 7,
+  "ungrounded_examples": [
+    {
+      "title": "T1562.001 IMPAIR DEFENSES: DISABLE OR MODIFY TOOLS",
+      "type": "TECHNIQUE",
+      "missing": [
+        "IMPAIR",
+        "DEFENSES"
+      ],
+      "cards": [
+        "rule/506"
+      ]
+    },
+    {
+      "title": "WAZUH RULE 553",
+      "type": "RULE",
+      "missing": [
+        "RULE"
+      ],
+      "cards": [
+        "technique/T1070.004",
+        "technique/T1485"
+      ]
+    },
+    {
+      "title": "VPN",
+      "type": "SOFTWARE",
+      "missing": [
+        "VPN"
+      ],
+      "cards": [
+        "technique/T1078"
+      ]
+    },
+    {
+      "title": "VLAN",
+      "type": "TECHNIQUE",
+      "missing": [
+        "VLAN"
+      ],
+      "cards": [
+        "mitigation/M1030",
+        "mitigation/M1035"
+      ]
+    },
+    {
+      "title": "ACL",
+      "type": "RULE",
+      "missing": [
+        "ACL"
+      ],
+      "cards": [
+        "mitigation/M1030"
+      ]
+    },
+    {
+      "title": "NETWORK FLOW MONITORING",
+      "type": "ALERT ACTIVITY",
+      "missing": [
+        "MONITORING"
+      ],
+      "cards": [
+        "mitigation/M1030"
+      ]
+    },
+    {
+      "title": "MONITORING AGENT",
+      "type": "AGENT",
+      "missing": [
+        "AGENT"
+      ],
+      "cards": [
+        "mitigation/M1047"
+      ]
+    }
+  ],
+  "ontology_ids_in_cards": 108,
+  "ontology_ids_aligned": 108,
+  "split_ids": 77,
+  "split_ids_in_cards": 77,
+  "split_sizes": {
+    "2": 51,
+    "3": 26
+  },
+  "split_examples": {
+    "Mitigation:M1022": [
+      "M1022",
+      "M1022 RESTRICT FILE AND DIRECTORY PERMISSIONS",
+      "RESTRICT FILE AND DIRECTORY PERMISSIONS"
+    ],
+    "Mitigation:M1047": [
+      "AUDIT",
+      "M1047",
+      "M1047 AUDIT"
+    ],
+    "Rule:2961": [
+      "2961",
+      "RULE 2961",
+      "WAZUH RULE 2961"
+    ],
+    "Rule:31151": [
+      "31151",
+      "RULE 31151",
+      "WAZUH RULE 31151"
+    ],
+    "Rule:31516": [
+      "31516",
+      "RULE 31516",
+      "WAZUH RULE 31516"
+    ],
+    "Rule:550": [
+      "550",
+      "RULE 550",
+      "WAZUH RULE 550"
+    ],
+    "Rule:553": [
+      "553",
+      "RULE 553",
+      "WAZUH RULE 553"
+    ],
+    "Rule:554": [
+      "554",
+      "RULE 554",
+      "WAZUH RULE 554"
+    ]
+  },
+  "relationship_type_pairs": {
+    "MITIGATION -> TECHNIQUE": 109,
+    "SOFTWARE -> MITIGATION": 108,
+    "RULE -> TECHNIQUE": 81,
+    "RULE -> SOFTWARE": 54,
+    "RULE -> RULE": 50,
+    "TECHNIQUE -> TACTIC": 48,
+    "RULE -> RUNBOOK": 46,
+    "MITIGATION -> SOFTWARE": 46,
+    "TECHNIQUE -> TECHNIQUE": 39,
+    "RULE -> ALERT ACTIVITY": 38,
+    "TECHNIQUE -> SOFTWARE": 37,
+    "TECHNIQUE -> MITIGATION": 27,
+    "RULE -> AGENT": 21,
+    "SOFTWARE -> RULE": 21,
+    "SOFTWARE -> TECHNIQUE": 17
+  },
+  "relationships_outside_ontology": {
+    "one end": 586,
+    "no end": 66
+  },
+  "relationships_aligned": 354,
+  "relationships_by_graph_support": {
+    "direct": 290,
+    "alerts": 25,
+    "2 hops": 32,
+    "no path": 7
+  },
+  "graph_relationship_types": {
+    "MITIGATED_BY": 107,
+    "DETECTS": 69,
+    "IN_TACTIC": 47,
+    "CHILD_OF": 26,
+    "COVERS": 20,
+    "SUBTECHNIQUE_OF": 11,
+    "OWNED_BY": 6,
+    "RUNS_AGENT": 4
+  },
+  "no_path_examples": [
+    {
+      "source": "T1110.001 PASSWORD GUESSING",
+      "target": "VNC",
+      "aligned": [
+        "Technique:T1021.005",
+        "Technique:T1110.001"
+      ],
+      "description": "Technique often targets VNC management services",
+      "cards": [
+        "technique/T1110.001"
+      ]
+    },
+    {
+      "source": "T1595",
+      "target": "EXTERNAL REMOTE SERVICES",
+      "aligned": [
+        "Technique:T1133",
+        "Technique:T1595"
+      ],
+      "description": "Information from active scans may reveal opportunities for initial access via external remote services",
+      "cards": [
+        "technique/T1595"
+      ]
+    },
+    {
+      "source": "LATERAL MOVEMENT",
+      "target": "REMOTE ACCESS TOOLS",
+      "aligned": [
+        "Tactic:TA0008",
+        "Technique:T1219"
+      ],
+      "description": "Adversaries install remote access tools to accomplish Lateral Movement",
+      "cards": [
+        "tactic/TA0008"
+      ]
+    },
+    {
+      "source": "LATERAL MOVEMENT",
+      "target": "CREDENTIALS",
+      "aligned": [
+        "Tactic:TA0008",
+        "Technique:T1589.001"
+      ],
+      "description": "Adversaries use legitimate credentials to pivot through systems and accounts during Lateral Movement",
+      "cards": [
+        "tactic/TA0008"
+      ]
+    },
+    {
+      "source": "POWERSHELL",
+      "target": "M1015 ACTIVE DIRECTORY CONFIGURATION",
+      "aligned": [
+        "Mitigation:M1015",
+        "Technique:T1059.001"
+      ],
+      "description": "PowerShell is used to automate the implementation of M1015 configurations",
+      "cards": [
+        "mitigation/M1015"
+      ]
+    },
+    {
+      "source": "M1015 ACTIVE DIRECTORY CONFIGURATION",
+      "target": "REMOTE DESKTOP PROTOCOL",
+      "aligned": [
+        "Mitigation:M1015",
+        "Technique:T1021.001"
+      ],
+      "description": "M1015 limits access to Remote Desktop Protocol to authorized users only",
+      "cards": [
+        "mitigation/M1015"
+      ]
+    },
+    {
+      "source": "POWERSHELL",
+      "target": "M1024 RESTRICT REGISTRY PERMISSIONS",
+      "aligned": [
+        "Mitigation:M1024",
+        "Technique:T1059.001"
+      ],
+      "description": "PowerShell is used to automate the registry permission adjustments required by M1024.",
+      "cards": [
+        "mitigation/M1024"
+      ]
+    }
+  ]
+}

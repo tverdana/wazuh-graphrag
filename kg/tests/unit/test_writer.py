@@ -226,7 +226,7 @@ def test_retrieval_does_not_load_the_writer() -> None:
     """The read path (kg.retrieval) loads neither kg.writer nor the ETL package."""
     code = (
         "import sys, kg.retrieval, kg.retrieval.vector, kg.retrieval.llm, "
-        "kg.retrieval.hybrid, kg.retrieval.guard; "
+        "kg.retrieval.hybrid, kg.retrieval.guard, kg.retrieval.graphrag; "
         "print(sorted(m for m in sys.modules if m in ('kg.writer', 'kg.etl')))"
     )
     out = subprocess.run(

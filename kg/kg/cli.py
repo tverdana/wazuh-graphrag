@@ -18,13 +18,19 @@
     uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
+    uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
+                                               MS GraphRAG index of the cards (LLM
+                                               calls; needs `uv sync --extra msgraphrag`)
+    uv run kg graphrag stats [--out DIR]       index counts and the run's tokens/$
+    uv run kg graphrag quality [--out DIR]     extraction vs the ontology (no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
 `stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
-kg.client.ReadOnlyGraph.
+kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import logging
@@ -36,7 +42,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg import corpus, evaluation, retrieval
+from kg import corpus, evaluation, msgraphrag, retrieval
 from kg.client import ReadOnlyGraph
 from kg.embeddings import EmbeddingError
 from kg.etl import (
@@ -332,7 +338,7 @@ def cmd_ask(
     options = strategy_options(
         strategy, backend, thinking, top_k, text2cypher, expansion
     )
-    with ReadOnlyGraph.connect() as graph:
+    with _graph_for(strategy) as graph:
         result = retrieval.answer(
             question,
             retrieval.make_strategy(strategy, graph, **options),
@@ -384,7 +390,31 @@ def cmd_ask(
 
 
 def _print_trace(trace: dict) -> None:
-    """Hybrid: the linked entities and what happened to the generated Cypher."""
+    """Hybrid: the linked entities and what happened to the generated Cypher;
+    graphrag-*: the records read, the cards behind them, graphrag's own calls."""
+    if "records" in trace:
+        records = ", ".join(f"{k} {len(v)}" for k, v in trace["records"].items())
+        cards = trace["cards"]
+        print(f"{'records read:':15} {records or '-'}")
+        print(
+            f"{'cards:':15} {len(cards['text'])} with their text in the context, "
+            f"{len(cards['derived_only'])} only through descriptions/reports"
+        )
+        steps = [
+            f"{key.replace('_', ' ')} {trace[key] if isinstance(trace[key], int) else len(trace[key])}"
+            for key in ("map_batches", "reports_read", "primer_reports", "actions")
+            if key in trace
+        ]
+        if "llm_calls" in trace:
+            print(f"{'llm calls:':15} {trace['llm_calls']} ({', '.join(steps)})")
+        if "answer_cards" in trace:
+            print(
+                f"{'reduce input:':15} cites records of {len(trace['answer_cards'])} cards"
+            )
+        for error in trace.get("errors", []):
+            print(f"{'':15} ! {error}")
+        for warning, n in trace.get("warnings", {}).items():
+            print(f"{'':15} warning ({n}x): {warning[:150]}")
     if "links" in trace:
         links = ", ".join(
             f"{lk['entity_id']} ({lk['how']} {lk['score']})" for lk in trace["links"]
@@ -465,7 +495,7 @@ def cmd_eval(
     if stale:
         raise evaluation.QuestionError(f"no gold answers for {stale}; run `kg gold`")
     rows = []
-    with ReadOnlyGraph.connect() as graph:
+    with _graph_for(strategy) as graph:
         options = strategy_options(
             strategy, backend, thinking, None, text2cypher, expansion, dry_run
         )
@@ -480,8 +510,14 @@ def cmd_eval(
             print(
                 f"{row['id']:6} {'ok ' if row['correct'] else 'NO '} "
                 f"k {row['k']:3}  recall {_fmt_recall(row['recall_at_k'])}  "
-                f"{row['tokens']['total']:5} tok  {row['latency_s']['total_s']:5.1f} s"
+                f"{row['llm_calls']:2} calls {row['tokens']['total']:6} tok  "
+                f"{row['latency_s']['total_s']:5.1f} s"
                 + (f"  text2cypher {t2c}" if t2c else "")
+                + (
+                    f"  ! {len(row['trace']['errors'])} errors"
+                    if row["trace"].get("errors")
+                    else ""
+                )
             )
     summary = evaluation.summary(rows)
     _print_table(rows, summary, backend)
@@ -504,13 +540,44 @@ def cmd_eval(
     return 0
 
 
+def _estimate_search(questions: list[dict], strat) -> int:
+    total = llm.Usage()
+    calls = 0
+    for q in questions:
+        est = strat.estimate(q["question"])
+        usage = llm.Usage(
+            prompt_tokens=est["prompt_tokens"], output_tokens=est["output_tokens"]
+        )
+        total = total + usage
+        calls += est["calls"]
+        print(
+            f"{q['id']:6} {est['calls']:3} LLM calls  prompt ~{usage.prompt_tokens:6}  "
+            f"output+thinking <= ~{usage.output_tokens:5}  {est['detail']}"
+        )
+    print(
+        f"\n{len(questions)} questions, {calls} LLM calls: ~{total.prompt_tokens} "
+        f"prompt tokens, at most ~{total.output_tokens} output + thinking tokens: "
+        f"~${total.cost_usd('gemini'):.3f} on Gemini"
+    )
+    return 0
+
+
 def _fmt_recall(value) -> str:
     return "  - " if value is None else f"{value:.2f}"
+
+
+def _graph_for(strategy: str):
+    """Neo4j for the strategies that read it; graphrag-* read their own index."""
+    if retrieval.needs_graph(strategy):
+        return ReadOnlyGraph.connect()
+    return contextlib.nullcontext(None)
 
 
 def _estimate(questions: list[dict], strat, backend: str) -> int:
     from kg.retrieval import prompt
 
+    if hasattr(strat, "estimate"):  # graphrag-global / -drift: graphrag's own calls
+        return _estimate_search(questions, strat)
     system = retrieval.estimate_tokens(prompt.SYSTEM_PROMPT)
     reserve = getattr(strat, "reserve_tokens", 0)  # e.g. Text2Cypher rows, not run
     total_in, calls = 0, 0
@@ -572,6 +639,150 @@ def _ablation_flags(parser: argparse.ArgumentParser) -> None:
         action="store_true",
         help="hybrid: 0 hops, only the linked entities' own facts",
     )
+
+
+def cmd_graphrag_index(
+    out: Path | None = None, ids: list[str] | None = None, phase: str = "all"
+) -> int:
+    msgraphrag.require()
+    out = out or msgraphrag.OUTPUT_DIR
+    what = f"{len(ids)} cards" if ids else "all cards"
+    print(f"MS GraphRAG index of {what}, phase {phase} -> {out}")
+    record = msgraphrag.run_index(out, ids, phase)
+    _print_run(record)
+    print()
+    _print_stats(msgraphrag.stats(out))
+    if record["workflow_errors"] or record["logged_errors"]:
+        print(
+            "\n! errors (see above): the index is incomplete; run the same command "
+            "again (cached calls are not paid twice)"
+        )
+        return 1
+    return 0
+
+
+def cmd_graphrag_stats(out: Path | None = None) -> int:
+    msgraphrag.require()
+    out = out or msgraphrag.OUTPUT_DIR
+    runs = msgraphrag.load_runs(out)
+    for run in runs:
+        print(f"\n== run: phase {run['phase']}, cards {run['cards']}")
+        _print_run(run)
+    if len(runs) > 1:
+        print("\n== all runs")
+        _print_run(
+            {
+                **msgraphrag.runs_total(runs),
+                "seconds": sum(r["seconds"] for r in runs),
+                "graphrag": runs[-1]["graphrag"],
+                "workflow_errors": [],
+                "logged_errors": [],
+            }
+        )
+    print()
+    _print_stats(msgraphrag.stats(out))
+    return 0
+
+
+def cmd_graphrag_quality(out: Path | None = None) -> int:
+    from kg import msgraphrag_quality
+
+    msgraphrag.require()
+    out = out or msgraphrag.OUTPUT_DIR
+    with ReadOnlyGraph.connect() as graph:
+        q = msgraphrag_quality.analyse(graph, out)
+    path = out / "quality.json"
+    path.write_text(json.dumps(q, indent=2, ensure_ascii=False, default=str) + "\n")
+    found = sum(r["found"] for r in q["per_card"])
+    mentions = sum(r["entity_ids"] for r in q["per_card"])
+    print(
+        f"entity recall per card: micro {q['recall_micro']} ({found}/{mentions}), "
+        f"macro {q['recall_macro']}; every entity found in "
+        f"{q['cards_full_recall']}/{q['cards']} cards"
+    )
+    for kind, r in q["recall_by_card_type"].items():
+        print(
+            f"  {kind:11} {r['cards']:3} cards  {r['found']:4}/{r['entity_ids']:<4} {r['recall']}"
+        )
+    print(
+        "  by label: "
+        + ", ".join(
+            f"{label} {r['found']}/{r['mentions']}"
+            for label, r in q["recall_by_label"].items()
+        )
+    )
+    print(
+        f"\nextracted entities {q['entities']}: aligned with a graph node "
+        f"{q['aligned_entities']}, no counterpart {q['unmatched_entities']} "
+        f"{q['unmatched_by_type']}"
+    )
+    for kind, titles in q["unmatched_examples"].items():
+        print(f"  {kind:15} {', '.join(titles)}")
+    print(f"titles with a word in none of their source cards: {q['ungrounded_titles']}")
+    for u in q["ungrounded_examples"][: SHOW_ROWS * 2]:
+        print(
+            f"  {u['title']} [{u['type']}] missing {u['missing']} ({', '.join(u['cards'][:2])})"
+        )
+    print(
+        f"\nsplits: {q['split_ids']} ontology entities ({q['split_ids_in_cards']} of the "
+        f"{q['ontology_ids_in_cards']} in the cards) are 2+ graphrag entities, "
+        f"sizes {q['split_sizes']}"
+    )
+    for eid, titles in q["split_examples"].items():
+        print(f"  {eid:24} {' | '.join(titles)}")
+    support = q["relationships_by_graph_support"]
+    print(
+        f"\nrelationships {q['relationships']}: both ends aligned "
+        f"{q['relationships_aligned']} -> {support}; "
+        f"outside the ontology {q['relationships_outside_ontology']}"
+    )
+    print(
+        f"  graph relationship types behind direct ones: {q['graph_relationship_types']}"
+    )
+    print(f"  graphrag type pairs: {q['relationship_type_pairs']}")
+    for ex in q["no_path_examples"][:SHOW_FINDINGS]:
+        print(
+            f"  no path: {ex['source']} -> {ex['target']} ({', '.join(ex['aligned'])}): "
+            f"{ex['description'][:140]} [{', '.join(ex['cards'])}]"
+        )
+    print(f"\nwrote {path}")
+    return 0
+
+
+def _print_run(record: dict) -> None:
+    print(
+        f"\n{'step':24} {'calls':>6} {'prompt':>9} {'output':>8} {'thinking':>8} {'$':>8}"
+    )
+    for step, u in [*record["steps"].items(), ("total", record["total"])]:
+        print(
+            f"{step:24} {u['calls']:6} {u['prompt_tokens']:9} {u['output_tokens']:8} "
+            f"{u['thinking_tokens']:8} {u['cost_usd']:8.4f}"
+        )
+    print(
+        f"(calls = requests made in this run; cached responses are free. "
+        f"{record['seconds']} s, graphrag {record['graphrag']})"
+    )
+    for error in record["workflow_errors"] + record["logged_errors"]:
+        print(f"  ! {error}")
+
+
+def _print_stats(s: dict) -> None:
+    print(
+        f"documents {s['documents']}, text units {s['text_units']} "
+        f"(per document: {s['text_units_per_document']}), "
+        f"entities {s['entities']}, relationships {s['relationships']}"
+    )
+    print(f"entities by type: {s['entities_by_type']}")
+    print(
+        f"communities per level: {s['communities_per_level']}; "
+        f"reports per level: {s['reports_per_level']}"
+    )
+    if s["text_units_without_entities"]:
+        print(
+            "! text units without entities: "
+            + ", ".join(s["text_units_without_entities"])
+        )
+    print(f"index size: {s['size_mb']} MB")
 
 
 READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
@@ -668,7 +879,37 @@ def main(argv: list[str] | None = None) -> int:
         help="retrieve only, no LLM call: context sizes and a cost estimate",
     )
     _ablation_flags(ev)
+    gr = sub.add_parser(
+        "graphrag", help="Microsoft GraphRAG index over the cards (kg/msgraphrag/)"
+    )
+    gr_sub = gr.add_subparsers(dest="graphrag_command", required=True)
+    gr_index = gr_sub.add_parser(
+        "index", help="index the corpus with graphrag (LLM calls; cached)"
+    )
+    gr_index.add_argument(
+        "--ids", help="comma-separated card ids only (calibration; needs --out)"
+    )
+    gr_index.add_argument(
+        "--phase",
+        default="all",
+        choices=["all", *msgraphrag.PHASES],
+        help="graph = extraction, summaries, communities; reports = community "
+        "reports and embeddings (on the graph phase's tables)",
+    )
+    gr_stats = gr_sub.add_parser("stats", help="index counts and the run's usage")
+    gr_quality = gr_sub.add_parser(
+        "quality",
+        help="extraction quality against the ontology (no LLM; reads Neo4j)",
+    )
+    for p in (gr_index, gr_stats, gr_quality):
+        p.add_argument(
+            "--out",
+            type=Path,
+            help=f"index directory (default {msgraphrag.OUTPUT_DIR.relative_to(msgraphrag.MSGRAPHRAG_DIR.parent)})",
+        )
     args = parser.parse_args(argv)
+    if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
+        parser.error("graphrag index --ids needs --out (keep samples out of the index)")
     if args.command == "load":
         if args.from_snapshot and args.what not in ("rules", "runtime"):
             parser.error("--from-snapshot only applies to `load rules|runtime`")
@@ -717,8 +958,16 @@ def main(argv: list[str] | None = None) -> int:
                 not args.no_text2cypher,
                 not args.no_expansion,
             )
+        if args.command == "graphrag":
+            if args.graphrag_command == "index":
+                ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
+                return cmd_graphrag_index(args.out, ids, args.phase)
+            if args.graphrag_command == "quality":
+                return cmd_graphrag_quality(args.out)
+            return cmd_graphrag_stats(args.out)
         return READ_COMMANDS[args.command]()
     except (
+        msgraphrag.GraphragError,
         LoadError,
         EmbeddingError,
         llm.AnswerError,

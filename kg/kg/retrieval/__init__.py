@@ -10,8 +10,11 @@ while they fit the budget (~5K tokens, so the local model's 8K context has room
 for the prompt and the answer) and wraps each one as data, not instructions.
 Every strategy shares the answer prompt (kg.retrieval.prompt) and the backends
 (kg.retrieval.llm: Gemini or the local Ollama model). The graph is read through
-kg.client.ReadOnlyGraph only. Strategies: `vector` (the baseline, D18) and
-`hybrid` (linking, expansion and Text2Cypher, kg.retrieval.hybrid).
+kg.client.ReadOnlyGraph only. Strategies: `vector` (the baseline, D18),
+`hybrid` (linking, expansion and Text2Cypher, kg.retrieval.hybrid) and the
+Microsoft GraphRAG family (kg.retrieval.graphrag, its own index files, D26):
+`graphrag-local` builds its own context (`build`), `graphrag-global` and
+`graphrag-drift` answer with graphrag's own prompts (`answer`).
 """
 
 import math
@@ -57,7 +60,7 @@ class Answer:
     backend: str
     model: str
     text: str
-    cited_ids: list[str]  # entity ids cited in the answer, in order
+    cited_ids: list[str]  # entity ids cited, in order (graphrag-*: also `reports:12`)
     cited_outside_context: list[str]  # cited, but in no context item
     not_found: bool  # the answer says "not found in the data"
     retrieval: Retrieval
@@ -78,7 +81,11 @@ class Answer:
 
 class Strategy(Protocol):
     """Ranks items for a question. Optional attributes, about the last call:
-    `usage` (llm.Usage of LLM calls made while retrieving) and `trace` (a dict)."""
+    `usage` (llm.Usage of LLM calls made while retrieving) and `trace` (a dict).
+    Optional methods: `build(question, budget) -> Retrieval` (a context of its own
+    instead of packed items), `answer(question, backend, thinking, budget) -> Answer`
+    (its own prompts and calls), `cite(text, retrieval) -> (cited, outside)` (its own
+    citation format)."""
 
     name: str
 
@@ -129,6 +136,11 @@ def strategy_names() -> list[str]:
     return list(_STRATEGIES)
 
 
+def needs_graph(name: str) -> bool:
+    """False for graphrag-*: they read kg/msgraphrag/output, not Neo4j."""
+    return not name.startswith("graphrag-")
+
+
 def make_strategy(name: str, graph: ReadOnlyGraph, **options) -> Strategy:
     if name not in _STRATEGIES:
         raise ValueError(f"unknown strategy {name!r}; choose from {strategy_names()}")
@@ -140,6 +152,8 @@ def retrieve(
     strategy: Strategy,
     budget: int = CONTEXT_BUDGET,
 ) -> Retrieval:
+    if hasattr(strategy, "build"):
+        return strategy.build(question, budget)
     start = time.perf_counter()
     candidates = strategy.candidates(question)
     context, kept, dropped, tokens = pack(candidates, budget)
@@ -163,6 +177,8 @@ def answer(
     thinking: str = llm.DEFAULT_THINKING,
     budget: int = CONTEXT_BUDGET,
 ) -> Answer:
+    if hasattr(strategy, "answer"):
+        return strategy.answer(question, backend, thinking, budget)
     start = time.perf_counter()
     retrieval = retrieve(question, strategy, budget)
     generation = llm.generate(
@@ -171,8 +187,12 @@ def answer(
         backend,
         thinking,
     )
-    cited = prompt.cited_ids(generation.text)
-    in_context = {e for item in retrieval.items for e in item.entity_ids}
+    if hasattr(strategy, "cite"):
+        cited, outside = strategy.cite(generation.text, retrieval)
+    else:
+        cited = prompt.cited_ids(generation.text)
+        in_context = {e for item in retrieval.items for e in item.entity_ids}
+        outside = [e for e in cited if e not in in_context]
     return Answer(
         question=question,
         strategy=strategy.name,
@@ -180,7 +200,7 @@ def answer(
         model=generation.model,
         text=generation.text,
         cited_ids=cited,
-        cited_outside_context=[e for e in cited if e not in in_context],
+        cited_outside_context=outside,
         not_found=prompt.is_not_found(generation.text),
         retrieval=retrieval,
         usage=retrieval.usage + generation.usage,
@@ -205,5 +225,20 @@ def _hybrid(graph: ReadOnlyGraph, **options) -> Strategy:
     return HybridStrategy(graph, **options)
 
 
+def _graphrag(cls_name: str):
+    def factory(graph: ReadOnlyGraph, **options) -> Strategy:
+        from kg.retrieval import graphrag
+
+        return getattr(graphrag, cls_name)(**options)  # its own index, not Neo4j
+
+    return factory
+
+
 # name -> factory(graph, **options)
-_STRATEGIES = {"vector": _vector, "hybrid": _hybrid}
+_STRATEGIES = {
+    "vector": _vector,
+    "hybrid": _hybrid,
+    "graphrag-local": _graphrag("GraphragLocal"),
+    "graphrag-global": _graphrag("GraphragGlobal"),
+    "graphrag-drift": _graphrag("GraphragDrift"),
+}

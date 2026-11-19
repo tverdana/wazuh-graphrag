@@ -175,12 +175,14 @@ def result_row(question: dict, answer: Answer) -> dict:
         "gold_answer": question["gold_answer"],
         "gold_entity_ids": question["gold_entity_ids"],
         "context_tokens": answer.retrieval.context_tokens,
+        "llm_calls": llm_calls(answer),
         "tokens": {
             "prompt": u.prompt_tokens,
             "output": u.output_tokens,
             "thinking": u.thinking_tokens,
             "total": u.total_tokens,
-            "retrieval": answer.retrieval.usage.total_tokens,  # Text2Cypher
+            # Text2Cypher; graphrag-global/-drift: every call before the final one
+            "retrieval": answer.retrieval.usage.total_tokens,
         },
         "cost_usd": round(u.cost_usd(answer.backend), 6),
         "latency_s": {k: round(v, 3) for k, v in answer.latency.items()},
@@ -188,6 +190,15 @@ def result_row(question: dict, answer: Answer) -> dict:
         "model": answer.model,
         "trace": answer.retrieval.trace,  # hybrid: links and the generated Cypher
     }
+
+
+def llm_calls(answer: Answer) -> int:
+    """LLM calls for the answer: graphrag's own count, else the answer call plus one
+    when retrieval called an LLM (hybrid's Text2Cypher)."""
+    calls = answer.retrieval.trace.get("llm_calls")
+    if calls is not None:
+        return calls
+    return 1 + bool(answer.retrieval.usage.total_tokens)
 
 
 def summary(rows: list[dict]) -> dict:
@@ -201,6 +212,7 @@ def summary(rows: list[dict]) -> dict:
         "correct_by_type": {t: f"{sum(v)}/{len(v)}" for t, v in by_type.items()},
         "mean_k": round(sum(r["k"] for r in rows) / len(rows), 1) if rows else None,
         "mean_recall_at_k": round(sum(recalls) / len(recalls), 3) if recalls else None,
+        "llm_calls": sum(r.get("llm_calls", 1) for r in rows),
         "tokens": sum(r["tokens"]["total"] for r in rows),
         "cost_usd": round(sum(r["cost_usd"] for r in rows), 4),
         "mean_latency_s": round(
