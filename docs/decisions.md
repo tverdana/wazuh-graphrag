@@ -720,3 +720,28 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
   https://aistudio.google.com/docs/rate-limits (Tier-1 limits are shown per project in
   AI Studio, not on the page), and the graphrag 3.3.0 / graphrag-llm / LiteLLM 1.100.1
   sources for the reader, chunker, cache, retry list and Gemini request mapping.
+
+## D25. Extraction quality against the ontology, measured without an LLM
+
+- `uv run kg graphrag quality` (`kg/kg/msgraphrag_quality.py`) aligns graphrag's
+  entities with the graph's nodes (exact ids in the title, a bare number typed RULE or
+  AGENT, or the title equal to a node's name; read through ReadOnlyGraph) and writes
+  `kg/msgraphrag/output/quality.json`. graphrag's relationships are untyped; one with
+  both ends aligned is checked for a direct relationship in the graph, alerts linking
+  the two (host, rule, detected technique), a 2-hop path, or none.
+- Results ([msgraphrag.md](msgraphrag.md#extraction-quality-against-the-ontology)):
+  entity recall per card 0.97 (539 / 558); 385 of 621 extracted entities have no node
+  (software, user accounts, IPs: values the ontology keeps as properties or does not
+  model, and a few wrongly typed ones); 77 of the 108 ontology entities in the cards
+  are split over 2–3 graphrag entities (every technique, 34 of 40 rules: `5712` in rule
+  cards, `RULE 5712` in activity cards); of 354 relationships with both ends aligned,
+  290 match a direct relationship, 25 alerts, 32 a 2-hop path, 7 none (all stated in
+  ATT&CK prose). Wrong or invented, checked by hand: rule 5715 → T1021.004 (the graph
+  has 5715 DETECTS T1021, T1078), the revoked T1562.001 with a name from the model, the
+  bastion's SSH service typed as a technique, and merged descriptions that drop the
+  alert counts.
+- graphrag's merge by exact title is kept as it is (no entity resolution): the splits
+  are part of what this comparison measures.
+- The alignment is lexical: generic words that equal an ATT&CK name align with that
+  technique and near-miss titles do not, so the counts are approximate both ways; the
+  examples were checked against the cards.

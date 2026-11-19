@@ -22,6 +22,7 @@
                                                MS GraphRAG index of the cards (LLM
                                                calls; needs `uv sync --extra msgraphrag`)
     uv run kg graphrag stats [--out DIR]       index counts and the run's tokens/$
+    uv run kg graphrag quality [--out DIR]     extraction vs the ontology (no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
 `stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
@@ -621,6 +622,71 @@ def cmd_graphrag_stats(out: Path | None = None) -> int:
     return 0
 
 
+def cmd_graphrag_quality(out: Path | None = None) -> int:
+    from kg import msgraphrag_quality
+
+    msgraphrag.require()
+    out = out or msgraphrag.OUTPUT_DIR
+    with ReadOnlyGraph.connect() as graph:
+        q = msgraphrag_quality.analyse(graph, out)
+    path = out / "quality.json"
+    path.write_text(json.dumps(q, indent=2, ensure_ascii=False, default=str) + "\n")
+    found = sum(r["found"] for r in q["per_card"])
+    mentions = sum(r["entity_ids"] for r in q["per_card"])
+    print(
+        f"entity recall per card: micro {q['recall_micro']} ({found}/{mentions}), "
+        f"macro {q['recall_macro']}; every entity found in "
+        f"{q['cards_full_recall']}/{q['cards']} cards"
+    )
+    for kind, r in q["recall_by_card_type"].items():
+        print(
+            f"  {kind:11} {r['cards']:3} cards  {r['found']:4}/{r['entity_ids']:<4} {r['recall']}"
+        )
+    print(
+        "  by label: "
+        + ", ".join(
+            f"{label} {r['found']}/{r['mentions']}"
+            for label, r in q["recall_by_label"].items()
+        )
+    )
+    print(
+        f"\nextracted entities {q['entities']}: aligned with a graph node "
+        f"{q['aligned_entities']}, no counterpart {q['unmatched_entities']} "
+        f"{q['unmatched_by_type']}"
+    )
+    for kind, titles in q["unmatched_examples"].items():
+        print(f"  {kind:15} {', '.join(titles)}")
+    print(f"titles with a word in none of their source cards: {q['ungrounded_titles']}")
+    for u in q["ungrounded_examples"][: SHOW_ROWS * 2]:
+        print(
+            f"  {u['title']} [{u['type']}] missing {u['missing']} ({', '.join(u['cards'][:2])})"
+        )
+    print(
+        f"\nsplits: {q['split_ids']} ontology entities ({q['split_ids_in_cards']} of the "
+        f"{q['ontology_ids_in_cards']} in the cards) are 2+ graphrag entities, "
+        f"sizes {q['split_sizes']}"
+    )
+    for eid, titles in q["split_examples"].items():
+        print(f"  {eid:24} {' | '.join(titles)}")
+    support = q["relationships_by_graph_support"]
+    print(
+        f"\nrelationships {q['relationships']}: both ends aligned "
+        f"{q['relationships_aligned']} -> {support}; "
+        f"outside the ontology {q['relationships_outside_ontology']}"
+    )
+    print(
+        f"  graph relationship types behind direct ones: {q['graph_relationship_types']}"
+    )
+    print(f"  graphrag type pairs: {q['relationship_type_pairs']}")
+    for ex in q["no_path_examples"][:SHOW_FINDINGS]:
+        print(
+            f"  no path: {ex['source']} -> {ex['target']} ({', '.join(ex['aligned'])}): "
+            f"{ex['description'][:140]} [{', '.join(ex['cards'])}]"
+        )
+    print(f"\nwrote {path}")
+    return 0
+
+
 def _print_run(record: dict) -> None:
     print(
         f"\n{'step':24} {'calls':>6} {'prompt':>9} {'output':>8} {'thinking':>8} {'$':>8}"
@@ -769,7 +835,11 @@ def main(argv: list[str] | None = None) -> int:
         "reports and embeddings (on the graph phase's tables)",
     )
     gr_stats = gr_sub.add_parser("stats", help="index counts and the run's usage")
-    for p in (gr_index, gr_stats):
+    gr_quality = gr_sub.add_parser(
+        "quality",
+        help="extraction quality against the ontology (no LLM; reads Neo4j)",
+    )
+    for p in (gr_index, gr_stats, gr_quality):
         p.add_argument(
             "--out",
             type=Path,
@@ -830,6 +900,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.graphrag_command == "index":
                 ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
                 return cmd_graphrag_index(args.out, ids, args.phase)
+            if args.graphrag_command == "quality":
+                return cmd_graphrag_quality(args.out)
             return cmd_graphrag_stats(args.out)
         return READ_COMMANDS[args.command]()
     except (
