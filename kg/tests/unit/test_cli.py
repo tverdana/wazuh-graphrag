@@ -238,7 +238,8 @@ def test_gold_check_fails_on_stale_gold_or_an_undescribed_entity(
         "gold_cypher": "MATCH ...",
         "gold_entity_ids": ["Tactic:TA0006", "Technique:T1003"],
         "gold_answer": ["TA0006"],
-        "notes": "",
+        "gold_key_points": [],
+        "notes": "Technique -> Tactic.",
     }
     path = tmp_path / "q.jsonl"
     path.write_text(evaluation.dumps_questions([q]))
@@ -257,6 +258,54 @@ def test_gold_check_fails_on_stale_gold_or_an_undescribed_entity(
     assert "sh-9 need entities that no card describes" in out
     assert cli.main(["gold", str(path)]) == 0  # writing still works, with a warning
     assert "! sh-9: gold entities described by no card" in capsys.readouterr().out
+
+
+def test_gold_checks_both_splits_and_the_freeze(monkeypatch, tmp_path, capsys) -> None:
+    from kg import evaluation
+
+    q = {
+        "id": "sh-1",
+        "type": "single-hop",
+        "question": "Which team owns lab-db-01?",
+        "gold_cypher": "MATCH ...",
+        "gold_entity_ids": ["Host:lab-db-01"],
+        "gold_answer": ["Database team"],
+        "gold_key_points": [],
+        "notes": "Host -> Team.",
+    }
+    dev, test = tmp_path / "dev.jsonl", tmp_path / "test.jsonl"
+    manifest = tmp_path / "test.manifest.json"
+    dev.write_text(evaluation.dumps_questions([q]))
+    test.write_text(evaluation.dumps_questions([{**q, "id": "sh-2"}]))
+    monkeypatch.setattr(evaluation, "SPLITS", {"dev": dev, "test": test})
+    monkeypatch.setattr(evaluation, "MANIFEST", manifest)
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: FakeGraph({}))
+    monkeypatch.setattr(evaluation, "fill_gold", lambda graph, qs: qs)
+    monkeypatch.setattr(evaluation, "undescribed", lambda graph, q: [])
+    assert cli.main(["gold", "--check"]) == 1  # same question text in both splits
+    out = capsys.readouterr().out
+    assert "! test shares ids or question texts with dev: sh-2" in out
+    assert "single-hop       1     1" in out and "total            1     1" in out
+
+    test.write_text(
+        evaluation.dumps_questions([{**q, "id": "sh-2", "question": "Other?"}])
+    )
+    assert cli.main(["eval", str(test), "--dry-run"]) == 1
+    assert "is not frozen" in capsys.readouterr().err
+    assert cli.main(["eval", "freeze"]) == 0
+    assert "froze test.jsonl: 1 questions" in capsys.readouterr().out
+    assert cli.main(["gold", "--check"]) == 0
+    assert "test.jsonl: frozen, matches test.manifest.json" in capsys.readouterr().out
+    monkeypatch.setattr(
+        evaluation,
+        "fill_gold",
+        lambda graph, qs: [{**x, "gold_answer": ["DBA"]} for x in qs],
+    )
+    assert cli.main(["gold"]) == 1  # would rewrite the frozen file
+    assert "test.jsonl is frozen" in capsys.readouterr().err
+    test.write_text(test.read_text().replace("Other?", "Changed?"))
+    assert cli.main(["gold", "--check"]) == 1
+    assert "changed after it was frozen" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(

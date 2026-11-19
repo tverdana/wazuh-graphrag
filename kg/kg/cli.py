@@ -15,9 +15,19 @@
     uv run kg ask "QUESTION" [--strategy vector|hybrid] [--backend gemini|local]
                 [--no-text2cypher] [--no-expansion]
                                                answer from the graph (read-only, LLM calls)
-    uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
+    uv run kg gold [FILE] [--check]            gold answers of a question set, default
+                                               both splits (eval/README.md)
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
+    uv run kg eval freeze                      freeze the test split (SHA-256 manifest)
+    uv run kg bench --split dev|test --strategies a,b|all [--subset N --seed S]
+                [--backend B] [--max-usd X] [--dry-run] [--out DIR] [--no-judge]
+                                               benchmark run: resumable JSONL per
+                                               strategy, budget guard (LLM calls)
+    uv run kg report [DIR]                     REPORT.md + PNG figures of a bench run
+                                               (no LLM, deterministic)
+    uv run kg judge-check [--max-usd X] [--dry-run]
+                                               the judge vs hand labels (LLM calls)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
                                                MS GraphRAG index of the cards (LLM
                                                calls; needs `uv sync --extra msgraphrag`)
@@ -25,12 +35,13 @@
     uv run kg graphrag quality [--out DIR]     extraction vs the ontology (no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval` and `bench` read through
 kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import json
 import logging
@@ -42,7 +53,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg import corpus, evaluation, msgraphrag, retrieval
+from kg import bench, corpus, evaluation, msgraphrag, retrieval
 from kg.client import ReadOnlyGraph
 from kg.embeddings import EmbeddingError
 from kg.etl import (
@@ -429,40 +440,100 @@ def _print_trace(trace: dict) -> None:
             print(f"{'':15} {line}")
 
 
-def cmd_gold(path: Path, check: bool = False) -> int:
-    questions = evaluation.load_questions(path)
+def cmd_gold(path: Path | None = None, check: bool = False) -> int:
+    """Gold of one question file, or of both splits (dev, test) without one."""
+    paths = [path] if path else list(evaluation.SPLITS.values())
+    sets = {p: evaluation.load_questions(p) for p in paths}
+    failed = False
     with ReadOnlyGraph.connect() as graph:
-        filled = evaluation.fill_gold(graph, questions)
-        unfair = {q["id"]: evaluation.undescribed(graph, q) for q in filled}
+        for p, questions in sets.items():
+            failed |= _gold_file(graph, p, questions, check)
+    if not path:
+        dev, test = (sets[p] for p in evaluation.SPLITS.values())
+        if shared := evaluation.leaks(dev, test):
+            print(
+                f"\n! test shares ids or question texts with dev: {', '.join(shared)}"
+            )
+            failed = True
+        print(f"\n{'type':13} {'dev':>4} {'test':>5}")
+        counts = [evaluation.by_type(dev), evaluation.by_type(test)]
+        for t in evaluation.TYPES:
+            print(f"{t:13} {counts[0][t]:4} {counts[1][t]:5}")
+        print(f"{'total':13} {len(dev):4} {len(test):5}")
+    return 1 if failed and check else 0
+
+
+def _gold_file(graph, path: Path, questions: list[dict], check: bool) -> bool:
+    """Fill (or with `check`, compare) one file's gold; True if a check failed."""
+    print(f"== {path}")
+    problems = evaluation.schema_problems(questions)
+    filled = evaluation.fill_gold(graph, questions)
+    unfair = {q["id"]: evaluation.undescribed(graph, q) for q in filled}
     for q in filled:
         shown = json.dumps(q["gold_answer"], ensure_ascii=False)
         shown = shown if len(shown) <= 70 else shown[:67] + "..."
-        print(f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}")
+        points = f"  + {len(q['gold_key_points'])} key points" * bool(
+            q["gold_key_points"]
+        )
+        print(
+            f"{q['id']:6} {q['type']:13} {len(q['gold_entity_ids']):3} ids  {shown}{points}"
+        )
         if unfair[q["id"]]:
             print(
                 f"{'':6} ! described by no card (the corpus cannot answer it): "
                 + ", ".join(unfair[q["id"]])
             )
+    for problem in problems:
+        print(f"! {problem}")
     unfair_ids = [qid for qid, missing in unfair.items() if missing]
     text = evaluation.dumps_questions(filled)
+    stale = path.read_text(encoding="utf-8") != text
+    frozen = path.resolve() == evaluation.SPLITS["test"].resolve() and (
+        evaluation.MANIFEST.is_file()
+    )
     if check:
-        failed = False
-        if path.read_text(encoding="utf-8") != text:
-            print(f"\n{path} has stale gold answers; run `uv run kg gold {path}`")
+        failed = bool(problems)
+        if stale:
+            print(f"{path} has stale gold answers; run `uv run kg gold {path}`")
             failed = True
         if unfair_ids:
             print(
-                f"\n{path}: {', '.join(unfair_ids)} need entities that no card "
+                f"{path}: {', '.join(unfair_ids)} need entities that no card "
                 "describes; rewrite them (eval/README.md, fairness)"
             )
             failed = True
+        if frozen:
+            try:
+                evaluation.check_frozen(path)
+                print(f"{path.name}: frozen, matches {evaluation.MANIFEST.name}")
+            except evaluation.QuestionError as e:
+                print(f"! {e}")
+                failed = True
         if not failed:
-            print(f"\n{path}: gold answers are current; every gold entity has a card")
-        return 1 if failed else 0
+            print(
+                f"{path}: {len(filled)} questions, schema ok, gold answers are "
+                "current, every gold entity has a card"
+            )
+        print()
+        return failed
+    if frozen and stale:
+        raise evaluation.QuestionError(
+            f"{path.name} is frozen ({evaluation.MANIFEST.name}); its gold would change"
+        )
     path.write_text(text, encoding="utf-8")
-    print(f"\nwrote {path}")
+    print(f"wrote {path}")
     if unfair_ids:
         print(f"! {', '.join(unfair_ids)}: gold entities described by no card")
+    print()
+    return False
+
+
+def cmd_freeze() -> int:
+    doc = evaluation.freeze()
+    print(
+        f"froze {doc['file']}: {doc['questions']} questions {doc['by_type']}, "
+        f"sha256 {doc['sha256']} -> {evaluation.MANIFEST}"
+    )
     return 0
 
 
@@ -481,6 +552,7 @@ def cmd_eval(
     text2cypher: bool = True,
     expansion: bool = True,
 ) -> int:
+    evaluation.check_frozen(path)
     questions = evaluation.load_questions(path)
     if ids:
         unknown = set(ids) - {q["id"] for q in questions}
@@ -537,6 +609,212 @@ def cmd_eval(
     doc = {"run": run, "summary": summary, "results": rows}
     out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
     print(f"\nwrote {out}")
+    return 0
+
+
+def cmd_bench(
+    split: str,
+    strategies: str,
+    subset: int | None = None,
+    seed: int = 0,
+    backend: str = "gemini",
+    max_usd: float | None = None,
+    dry_run: bool = False,
+    out: Path | None = None,
+    use_judge: bool = True,
+) -> int:
+    from kg import judge as judging
+
+    names = bench.parse_strategies(strategies)
+    thinking = llm.DEFAULT_THINKING
+    judge = judging.Judge() if use_judge else None
+    version = judge.version if judge else None
+    run = bench.plan(split, names, backend, subset, seed, out, version, thinking)
+    estimates = bench.estimate(run, judging.cost_per_question if judge else None)
+    _print_plan(run, estimates, max_usd)
+    print(f"judge: {version or 'none (automatic `contains` verdicts)'}")
+    upper = sum(e.max_usd for e in estimates)
+    if dry_run:
+        return 0
+    if not any(run.todo.values()):
+        print("\nnothing to do: every file holds these questions")
+        return 0
+    if upper > 0 and max_usd is None:
+        raise bench.BenchError(
+            "a run with Gemini calls needs --max-usd (see the estimate above)"
+        )
+    if max_usd is not None and upper > max_usd:
+        raise bench.BenchError(
+            f"the upper estimate ${upper:.2f} is above --max-usd {max_usd}; "
+            "raise it, or run fewer strategies or a --subset"
+        )
+    if judge or backend == "gemini":
+        llm.gemini_api_key()  # fail before any work when there is no key
+    print()
+    graph = ReadOnlyGraph.connect() if bench.needs_graph(names) else None
+    with graph or contextlib.nullcontext():
+        strategies_ = bench.make_strategies(names, graph, backend, thinking)
+        spent, stopped = bench.run_plan(
+            run,
+            strategies_,
+            score=functools.partial(judging.score, judge)
+            if judge
+            else bench.deterministic,
+            max_usd=max_usd,
+            upper={e.strategy: e.answer[1] + e.judge[1] for e in estimates},
+        )
+    _print_bench_summary(run, spent)
+    return 2 if stopped else 0
+
+
+def _print_plan(run: "bench.Plan", estimates: list, max_usd: float | None) -> None:
+    subset = run.settings["subset"]
+    chosen = (
+        f", stratified subset of {len(run.questions)} (seed {subset['seed']}): "
+        + ", ".join(q["id"] for q in run.questions)
+        if subset
+        else ""
+    )
+    print(
+        f"split {run.split}: {run.path.name}, sha256 "
+        f"{run.settings['questions_sha256'][:12]}, {len(run.questions)} questions"
+        f"{chosen}"
+    )
+    print(f"results: {run.out}/<strategy>-{run.backend}.jsonl")
+    print(
+        f"\n{'strategy':22} {'todo':>4} {'done':>4}  {'answer $/q mean (max)':>21}  "
+        f"{'judge $/q mean (max)':>20}  {'total mean':>10} {'total max':>9}"
+    )
+    for e in estimates:
+        print(
+            f"{e.strategy:22} {e.questions:4} {run.done[e.strategy]:4}  "
+            f"{e.answer[0]:12.4f} ({e.answer[1]:.4f})  "
+            f"{e.judge[0]:11.4f} ({e.judge[1]:.4f})  "
+            f"{e.mean_usd:10.2f} {e.max_usd:9.2f}"
+        )
+    mean, upper = sum(e.mean_usd for e in estimates), sum(e.max_usd for e in estimates)
+    print(f"{'total':22} {'':4} {'':4}  {'':21}  {'':20}  {mean:10.2f} {upper:9.2f}")
+    print(
+        "(answer $/q: measured on the smoke run, D27, and the dev calibration, D30; "
+        + (
+            f"Gemini, thinking {run.thinking})"
+            if run.backend == "gemini"
+            else "local: free)"
+        )
+    )
+    if max_usd is not None:
+        verdict = "within" if upper <= max_usd else "ABOVE"
+        print(f"--max-usd {max_usd}: the upper estimate ${upper:.2f} is {verdict} it")
+
+
+def _print_bench_summary(run: "bench.Plan", spent: float) -> None:
+    ids = {q["id"] for q in run.questions}
+    print(f"\nthis run spent ${spent:.4f}\n")
+    print(f"{'strategy':22} {'rows':>4} {'correct':>8} {'answers $':>9} {'judge $':>8}")
+    for s in run.strategies:
+        rows = [
+            r
+            for r in bench.load_rows(bench.results_path(run.out, s, run.backend))
+            if r["id"] in ids
+        ]
+        judge = sum((r.get("judge") or {}).get("cost_usd", 0.0) for r in rows)
+        print(
+            f"{s:22} {len(rows):4} {sum(r['correct'] for r in rows):4}/{len(rows):<3} "
+            f"{sum(r['cost_usd'] for r in rows):9.4f} {judge:8.4f}"
+        )
+    print(f"\nnext: uv run kg report {run.out}")
+
+
+def cmd_judge_check(
+    max_usd: float | None = None, dry_run: bool = False, out: Path | None = None
+) -> int:
+    from datetime import date
+
+    from kg import judge as judging
+
+    judge = judging.Judge()
+    labels = judging.load_labels()
+    questions = {
+        q["id"]: q for q in evaluation.load_questions(evaluation.SPLITS["dev"])
+    }
+    free = [
+        lb
+        for lb in labels
+        if lb["kind"] == "correctness"
+        and judging.plain_decline(lb["answer"])
+        and evaluation.scorer_for(questions[lb["question_id"]]) != "key-points"
+    ]
+    kinds = Counter(lb["kind"] for lb in labels if lb not in free)
+    mean = sum(n * judging.CHECK_COST[k][0] for k, n in kinds.items())
+    upper = sum(n * judging.CHECK_COST[k][1] for k, n in kinds.items())
+    print(
+        f"{len(labels)} labels ({judging.LABELS.name}): "
+        + ", ".join(f"{k} {n}" for k, n in Counter(lb["kind"] for lb in labels).items())
+        + f"; {len(free)} plain declines need no call"
+    )
+    print(f"judge {judge.version}: ~${mean:.2f} (at most ~${upper:.2f})")
+    if dry_run:
+        return 0
+    if max_usd is None or upper > max_usd:
+        raise bench.BenchError(
+            f"judge-check needs --max-usd at or above the upper estimate ${upper:.2f}"
+        )
+    llm.gemini_api_key()
+    results, spent = [], 0.0
+    for lb in labels:
+        if spent + judging.CHECK_COST[lb["kind"]][1] > max_usd:
+            print(
+                f"stopped before {lb['id']}: ${spent:.4f} spent (--max-usd {max_usd})"
+            )
+            break
+        r = judging.check_label(judge, lb, questions[lb["question_id"]])
+        results.append(r)
+        spent += r["cost_usd"]
+        mark = "ok " if r["agree"] else "DIFF"
+        print(
+            f"{mark} {r['id']:34} expected {r['expected']!s:5} judge "
+            f"{r['predicted']!s:5}"
+            + (f" contains {r['contains']!s:5}" if "contains" in r else "")
+            + f"  ${r['cost_usd']:.4f}"
+            + (f"  ! {r['error']}" if r.get("error") else "")
+        )
+    summary = {
+        kind: judging.agreement([r for r in results if r["kind"] == kind])
+        for kind in ("correctness", "faithfulness")
+    }
+    summary["correctness_contains"] = judging.agreement(
+        [r for r in results if r["kind"] == "correctness"], "contains"
+    )
+    print()
+    for name, a in summary.items():
+        if a["n"]:
+            print(
+                f"{name:22} agree {a['agree']}/{a['n']} ({a['share']}), kappa "
+                f"{a['kappa']}; false pos {a['false_pos']}, false neg "
+                f"{a['false_neg']}, no verdict {a['no_verdict']}"
+            )
+    print(f"spent ${spent:.4f}")
+    out = out or evaluation.RESULTS_DIR / f"judge-check-{date.today().isoformat()}.json"
+    doc = {
+        "judge": judge.version,
+        "labels": judging.LABELS.name,
+        "summary": summary,
+        "cost_usd": round(spent, 4),
+        "results": results,
+    }
+    out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    print(f"wrote {out}")
+    return 0
+
+
+def cmd_report(out: Path | None = None) -> int:
+    from kg import report
+
+    out = out or report.latest_dir()
+    path = report.write_report(out)
+    print(f"wrote {path}")
+    for name in report.FIGURES:
+        print(f"wrote {out / name}")
     return 0
 
 
@@ -856,14 +1134,27 @@ def main(argv: list[str] | None = None) -> int:
     gold = sub.add_parser(
         "gold", help="gold answers of a question set from gold_cypher"
     )
-    gold.add_argument("file", type=Path)
+    gold.add_argument(
+        "file", type=Path, nargs="?", help="default: both splits (dev and test)"
+    )
     gold.add_argument(
         "--check",
         action="store_true",
-        help="exit 1 if stale, or if a gold entity is described by no card",
+        help="write nothing; exit 1 on a schema problem, stale gold, a gold entity "
+        "described by no card, dev/test overlap, or a test file that changed after "
+        "`kg eval freeze`",
     )
-    ev = sub.add_parser("eval", help="answer and score a question set (LLM calls)")
-    ev.add_argument("file", type=Path)
+    ev = sub.add_parser(
+        "eval",
+        help="answer and score a question set (LLM calls); `kg eval freeze` freezes "
+        "the test split",
+    )
+    ev.add_argument(
+        "file",
+        type=Path,
+        help="a question file, or `freeze`: write eval/questions/test.manifest.json "
+        "(SHA-256 of test.jsonl)",
+    )
     ev.add_argument("--strategy", default="vector", choices=retrieval.strategy_names())
     ev.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
     ev.add_argument(
@@ -879,6 +1170,61 @@ def main(argv: list[str] | None = None) -> int:
         help="retrieve only, no LLM call: context sizes and a cost estimate",
     )
     _ablation_flags(ev)
+    be = sub.add_parser(
+        "bench",
+        help="benchmark: every strategy on one split, resumable, with a budget guard",
+    )
+    be.add_argument("--split", required=True, choices=list(evaluation.SPLITS))
+    be.add_argument(
+        "--strategies",
+        required=True,
+        help=f"comma-separated, or `all`: {', '.join(bench.STRATEGIES)}",
+    )
+    be.add_argument(
+        "--subset",
+        type=int,
+        metavar="N",
+        help="a stratified sample of N questions by type (e.g. for graphrag-drift)",
+    )
+    be.add_argument("--seed", type=int, default=0, help="seed of --subset (default 0)")
+    be.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
+    be.add_argument(
+        "--max-usd",
+        type=float,
+        help="needed with Gemini calls: refuse to start above it, stop before passing it",
+    )
+    be.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="no LLM call, no Neo4j: what would run and its estimated cost",
+    )
+    be.add_argument(
+        "--out",
+        type=Path,
+        help="results directory (default eval/results/bench-<date>[-dev]); the same "
+        "directory resumes a run",
+    )
+    be.add_argument(
+        "--no-judge",
+        action="store_true",
+        help="no LLM judge: automatic `contains` correctness, no faithfulness",
+    )
+    rep = sub.add_parser(
+        "report",
+        help="REPORT.md and figures from a bench directory (no LLM, deterministic)",
+    )
+    rep.add_argument(
+        "dir", type=Path, nargs="?", help="default: the bench-* directory written last"
+    )
+    jc = sub.add_parser(
+        "judge-check",
+        help="the judge on hand-labelled answers (eval/judge/labels.jsonl; LLM calls)",
+    )
+    jc.add_argument("--max-usd", type=float, help="needed unless --dry-run")
+    jc.add_argument("--dry-run", action="store_true", help="labels and cost estimate")
+    jc.add_argument(
+        "--out", type=Path, help="default eval/results/judge-check-<date>.json"
+    )
     gr = sub.add_parser(
         "graphrag", help="Microsoft GraphRAG index over the cards (kg/msgraphrag/)"
     )
@@ -935,6 +1281,8 @@ def main(argv: list[str] | None = None) -> int:
             return cmd_corpus(args.check)
         if args.command == "gold":
             return cmd_gold(args.file, args.check)
+        if args.command == "eval" and args.file == Path("freeze"):
+            return cmd_freeze()
         if args.command == "eval":
             ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
             return cmd_eval(
@@ -948,6 +1296,22 @@ def main(argv: list[str] | None = None) -> int:
                 not args.no_text2cypher,
                 not args.no_expansion,
             )
+        if args.command == "bench":
+            return cmd_bench(
+                args.split,
+                args.strategies,
+                args.subset,
+                args.seed,
+                args.backend,
+                args.max_usd,
+                args.dry_run,
+                args.out,
+                not args.no_judge,
+            )
+        if args.command == "report":
+            return cmd_report(args.dir)
+        if args.command == "judge-check":
+            return cmd_judge_check(args.max_usd, args.dry_run, args.out)
         if args.command == "ask":
             return cmd_ask(
                 args.question,
@@ -972,6 +1336,7 @@ def main(argv: list[str] | None = None) -> int:
         EmbeddingError,
         llm.AnswerError,
         evaluation.QuestionError,
+        bench.BenchError,
         WazuhError,
         LabOnlyError,
         OSError,

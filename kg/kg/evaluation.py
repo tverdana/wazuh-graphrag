@@ -5,22 +5,37 @@ QUESTION_KEYS. `gold_cypher` is a read-only query on the snapshot graph; each ro
 has `answer` (a value, or a list of values) and `entity_ids` (typed ids of the
 nodes on the answer's path, alerts excluded). `kg gold` runs it and writes
 `gold_answer` (the row answers, in query order) and `gold_entity_ids` (sorted,
-unique); no rows means the data cannot answer the question.
+unique); no rows means the data cannot answer the question. `sensemaking`
+questions also carry `gold_key_points`, written by hand and backed by the rows
+of their gold_cypher; the judge scores answers against them (kg.judge).
 
-Scoring, per answer:
-- correct (automatic): an unanswerable question (empty gold_answer) needs
-  "not found in the data"; otherwise every gold value must appear in the answer
-  (case-insensitive, as a whole token: T1110 does not match T1110.001);
+Splits (SPLITS): `dev` may be used to tune retrieval code and prompts; `test` is
+frozen (`kg eval freeze` writes MANIFEST, the SHA-256 of the file) and runs refuse
+a test file that does not match it (check_frozen).
+
+Scoring, per answer (score(); `kg eval` and `kg bench --no-judge`):
+- correct (automatic, "contains"): an unanswerable question (empty gold_answer)
+  needs "not found in the data"; otherwise every gold value must appear in the
+  answer (case-insensitive, as a whole token: T1110 does not match T1110.001);
 - recall@k: the share of gold_entity_ids found in the entity ids of the k
-  context items (none for unanswerable questions).
+  context items; precision@k: the share of the k items that hold a gold entity
+  (both none without gold entities).
+
+With the judge (`kg bench`, kg.judge), scorer_for() picks the correctness scorer:
+`set` and `numeric` compare the values the judge extracted from the answer with the
+gold rows (compare_set, compare_numeric: exact, no extra item), `decline` needs a
+declined answer without values, `key-points` counts the key points the judge found
+covered (compare_key_points).
 
 Fairness: every gold entity must be described by a card (undescribed()), so a
 question is answerable from the data the shared text corpus covers.
 """
 
+import hashlib
 import json
 import re
 from collections import Counter
+from datetime import date
 from pathlib import Path
 
 from kg.client import ReadOnlyGraph
@@ -34,11 +49,23 @@ QUESTION_KEYS = (
     "gold_cypher",
     "gold_entity_ids",
     "gold_answer",
+    "gold_key_points",
     "notes",
 )
-TYPES = ("single-hop", "multi-hop", "aggregation", "coverage-gap", "unanswerable")
+# type -> id prefix
+TYPES = {
+    "single-hop": "sh-",
+    "multi-hop": "mh-",
+    "aggregation": "ag-",
+    "coverage-gap": "cg-",
+    "unanswerable": "un-",
+    "sensemaking": "sm-",
+}
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = ROOT / "eval" / "results"
+QUESTIONS_DIR = ROOT / "eval" / "questions"
+SPLITS = {"dev": QUESTIONS_DIR / "dev.jsonl", "test": QUESTIONS_DIR / "test.jsonl"}
+MANIFEST = QUESTIONS_DIR / "test.manifest.json"
 
 
 class QuestionError(ValueError):
@@ -56,12 +83,102 @@ def load_questions(path: Path) -> list[dict]:
                 f"{path.name}:{n}: keys must be {list(QUESTION_KEYS)}, got {list(q)}"
             )
         if q["type"] not in TYPES:
-            raise QuestionError(f"{path.name}:{n}: type {q['type']!r} not in {TYPES}")
+            raise QuestionError(
+                f"{path.name}:{n}: type {q['type']!r} not in {list(TYPES)}"
+            )
         questions.append(q)
     ids = Counter(q["id"] for q in questions)
     if dupes := [i for i, c in ids.items() if c > 1]:
         raise QuestionError(f"{path.name}: duplicate ids {dupes}")
     return questions
+
+
+def schema_problems(questions: list[dict]) -> list[str]:
+    """What `kg gold --check` reports beyond the keys and types load_questions
+    enforces: id prefixes, empty fields, key points only and always on sensemaking."""
+    problems = []
+    for q in questions:
+        qid = q["id"]
+        if not qid.startswith(TYPES[q["type"]]):
+            problems.append(f"{qid}: a {q['type']} id starts with {TYPES[q['type']]}")
+        for key in ("question", "gold_cypher", "notes"):
+            if not str(q[key]).strip():
+                problems.append(f"{qid}: empty {key}")
+        points = q["gold_key_points"]
+        if not isinstance(points, list) or not all(
+            isinstance(p, str) and p.strip() for p in points
+        ):
+            problems.append(f"{qid}: gold_key_points must be a list of strings")
+        elif (q["type"] == "sensemaking") != bool(points):
+            problems.append(
+                f"{qid}: gold_key_points are required for sensemaking questions "
+                "and empty for every other type"
+            )
+    return problems
+
+
+def leaks(dev: list[dict], test: list[dict]) -> list[str]:
+    """Ids or question texts (case and spacing ignored) the two splits share."""
+
+    def norm(text: str) -> str:
+        return " ".join(text.lower().split())
+
+    dev_ids, dev_texts = {q["id"] for q in dev}, {norm(q["question"]) for q in dev}
+    return [
+        q["id"] for q in test if q["id"] in dev_ids or norm(q["question"]) in dev_texts
+    ]
+
+
+def by_type(questions: list[dict]) -> dict[str, int]:
+    counts = Counter(q["type"] for q in questions)
+    return {t: counts[t] for t in TYPES}
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def freeze(path: Path | None = None, manifest: Path | None = None) -> dict:
+    """Write the manifest of the test split: its SHA-256 and counts."""
+    path, manifest = path or SPLITS["test"], manifest or MANIFEST
+    questions = load_questions(path)
+    if not questions:
+        raise QuestionError(f"{path.name} has no questions; nothing to freeze")
+    if problems := schema_problems(questions):
+        raise QuestionError(f"{path.name}: " + "; ".join(problems))
+    if stale := [
+        q["id"]
+        for q in questions
+        if q["type"] != "unanswerable" and not q["gold_answer"]
+    ]:
+        raise QuestionError(f"no gold answers for {stale}; run `kg gold` first")
+    doc = {
+        "file": path.name,
+        "sha256": sha256_file(path),
+        "questions": len(questions),
+        "by_type": by_type(questions),
+        "frozen": date.today().isoformat(),
+    }
+    manifest.write_text(json.dumps(doc, indent=2) + "\n")
+    return doc
+
+
+def check_frozen(path: Path, manifest: Path | None = None) -> None:
+    """A run on the test split needs the file the manifest froze."""
+    manifest = manifest or MANIFEST
+    if path.resolve() != SPLITS["test"].resolve():
+        return
+    if not manifest.is_file():
+        raise QuestionError(
+            f"{path.name} is not frozen; run `kg gold --check`, then `kg eval freeze`"
+        )
+    frozen = json.loads(manifest.read_text())
+    if sha256_file(path) != frozen["sha256"]:
+        raise QuestionError(
+            f"{path.name} changed after it was frozen on {frozen['frozen']} "
+            f"(sha256 {frozen['sha256'][:12]}…); the test split is read-only: restore "
+            "it, or freeze a new version on purpose and say so in the report"
+        )
 
 
 def dumps_questions(questions: list[dict]) -> str:
@@ -138,6 +255,100 @@ def value_present(value: str, text: str) -> bool:
     return re.search(pattern, text or "", re.IGNORECASE) is not None
 
 
+def scorer_for(question: dict) -> str:
+    """decline (unanswerable), key-points (sensemaking, or gold rows that are not
+    short values), numeric (one number), else set (rows of short values)."""
+    rows = question["gold_answer"]
+    if question["type"] == "unanswerable":
+        return "decline"
+    if question["type"] == "sensemaking":
+        return "key-points"
+    if len(rows) == 1 and _is_number(rows[0]):
+        return "numeric"
+    if all(_short(v) for row in rows for v in _parts(row)):
+        return "set"
+    return "key-points"
+
+
+def _parts(row) -> list:
+    return row if isinstance(row, list) else [row]
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _short(value) -> bool:
+    return (isinstance(value, str) or _is_number(value)) and len(str(value)) <= 80
+
+
+def compare_set(gold_answer: list, items: list[str]) -> dict:
+    """Exact set match: every gold row (all of its values, as whole tokens) is in some
+    extracted item, and every item matches a gold row."""
+    rows = [[str(v) for v in _parts(row)] for row in gold_answer]
+    matched, extra = set(), []
+    for item in items:
+        hits = {
+            i
+            for i, values in enumerate(rows)
+            if all(value_present(v, item) for v in values)
+        }
+        matched |= hits
+        if not hits:
+            extra.append(item)
+    missing = [gold_answer[i] for i in range(len(rows)) if i not in matched]
+    return {
+        "correct": not missing and not extra,
+        "items": items,
+        "matched": len(matched),
+        "missing": missing,
+        "extra": extra,
+    }
+
+
+NUMBER = re.compile(r"(?<![\w.-])\d[\d,]*(?:\.\d+)?(?![\w-])")
+
+
+def item_number(item: str) -> float | None:
+    """The number an extracted item states: the last stand-alone one (`735 alerts`,
+    `... = 735`); digits inside ids (lab-web-01, T1110) do not count."""
+    found = NUMBER.findall(item)
+    return float(found[-1].replace(",", "")) if found else None
+
+
+def compare_numeric(gold_answer: list, items: list[str]) -> dict:
+    """One extracted item whose number equals the gold number."""
+    numbers = [item_number(item) for item in items]
+    expected = float(gold_answer[0])
+    return {
+        "correct": len(numbers) == 1 and numbers[0] == expected,
+        "items": items,
+        "numbers": numbers,
+        "expected": gold_answer[0],
+    }
+
+
+def row_key_points(gold_answer: list) -> list[str]:
+    """Key points for gold rows that are not short values: one per row."""
+    return ["; ".join(str(v) for v in _parts(row)) for row in gold_answer]
+
+
+# a sensemaking answer is correct when it covers this share of the key points
+KEY_POINTS_PASS = 0.75
+
+
+def compare_key_points(points: list[str], covered: list[bool], sensemaking: bool):
+    """Sensemaking: covered share >= KEY_POINTS_PASS; key points from gold rows: all."""
+    share = sum(covered) / len(points)
+    return {
+        "correct": share >= (KEY_POINTS_PASS if sensemaking else 1.0),
+        "key_points": len(points),
+        "covered": sum(covered),
+        "share": round(share, 3),
+        "missed": [p for p, ok in zip(points, covered, strict=True) if not ok],
+    }
+
+
 def score(question: dict, answer: Answer) -> dict:
     gold = set(question["gold_entity_ids"])
     context = set(answer.context_entity_ids)
@@ -151,11 +362,14 @@ def score(question: dict, answer: Answer) -> dict:
     else:
         missing = []
         correct = answer.not_found
+    k = len(answer.retrieval.items)
+    relevant = [i for i in answer.retrieval.items if gold & set(i.entity_ids)]
     return {
         "correct": correct,
         "missing_values": missing,
-        "k": len(answer.retrieval.items),
+        "k": k,
         "recall_at_k": len(gold & context) / len(gold) if gold else None,
+        "precision_at_k": len(relevant) / k if gold and k else None,
         "gold_entities_missed": sorted(gold - context),
     }
 

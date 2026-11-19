@@ -275,6 +275,14 @@ def test_gemini_backend_config_and_usage() -> None:
     assert gen.finish_reason == "stop"
     # $1.50 / 1M input, $7.50 / 1M output incl. thinking
     assert gen.usage.cost_usd("gemini") == pytest.approx((2000 * 1.5 + 150 * 7.5) / 1e6)
+    assert config.response_mime_type is None and config.response_json_schema is None
+    schema = {"type": "object", "properties": {"ok": {"type": "boolean"}}}
+    llm.generate_gemini(
+        "SYS", "USER", client=SimpleNamespace(models=models), json_schema=schema
+    )
+    config = models.calls[-1][2]
+    assert config.response_mime_type == "application/json"
+    assert config.response_json_schema == schema
 
 
 def test_gemini_errors_and_thinking_levels() -> None:

@@ -5,7 +5,10 @@ Gemini: google-genai `generate_content` with the system prompt as
 on 429/503 like the agent. No `temperature`: Gemini 4 models ignore sampling
 parameters and answer with a deprecation warning
 (https://aistudio.google.com/docs/text-generation). `max_output_tokens` includes
-thinking tokens (https://aistudio.google.com/docs/thinking).
+thinking tokens (https://aistudio.google.com/docs/thinking). With `json_schema`
+(the benchmark's judge) the reply is JSON constrained by that JSON Schema:
+`response_mime_type="application/json"` + `response_json_schema`
+(https://googleapis.github.io/python-genai/, "JSON Response Schema").
 
 Local: Ollama /api/chat with wg-qwen9b (models/Modelfile.qwen9b: 8K context,
 temperature 0), thinking off (`think: false`), `num_ctx` and `num_predict` set
@@ -98,7 +101,11 @@ def gemini_api_key() -> str:
 
 
 def generate_gemini(
-    system: str, user: str, thinking: str = DEFAULT_THINKING, client=None
+    system: str,
+    user: str,
+    thinking: str = DEFAULT_THINKING,
+    client=None,
+    json_schema: dict | None = None,
 ) -> Generation:
     from google import genai
     from google.genai import errors, types
@@ -120,10 +127,16 @@ def generate_gemini(
             ),
         ),
     )
+    json_output = (
+        {"response_mime_type": "application/json", "response_json_schema": json_schema}
+        if json_schema
+        else {}
+    )
     config = types.GenerateContentConfig(
         system_instruction=system,
         thinking_config=types.ThinkingConfig(thinking_level=thinking),
         max_output_tokens=MAX_OUTPUT_TOKENS,
+        **json_output,
     )
     start = time.perf_counter()
     try:

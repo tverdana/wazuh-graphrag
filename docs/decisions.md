@@ -872,3 +872,148 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
   above the assumed 1000. DRIFT's dry run now assumes 2000 per call.
 - **Stage 2c spend**: calibration $0.0173, index $0.6166, smoke Local $0.1076, Global
   $0.3843, DRIFT $2.3044, Global reply check $0.0764: **$3.5066**.
+
+# Stage 3 — benchmark harness
+
+Built so the teammates' question set can be run as soon as it is frozen. Numbers
+measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to use it:
+[eval/README.md](../eval/README.md).
+
+## D28. Dev/test split, a frozen test file, and sensemaking questions
+
+- **Two splits.** `eval/questions/dev.jsonl` (the 10 smoke questions and 2 sensemaking
+  ones) may be used to tune retrieval code and prompts; `test.jsonl` (the teammates'
+  set) never is. The smoke set guided the hybrid's design (RESULTS.md, stage 2b caveat),
+  so its scores cannot be reported as a benchmark; the test split is the answer to that.
+- **Freezing** is mechanical, not a promise: `kg eval freeze` writes
+  `test.manifest.json` (SHA-256 of the file, counts per type), and `kg bench` and
+  `kg eval` refuse a test file that does not match it; `kg gold` will not rewrite a
+  frozen file. A deliberate new version means deleting the manifest and saying so.
+- **`kg gold [--check]`** covers both splits by default: schema (keys, type, id prefix
+  per type, key points only and always on sensemaking), gold from Cypher, fairness (every
+  gold entity has a card, D19), no id or question text shared between the splits, and
+  counts per type.
+- **Sensemaking** (`sm-`): open questions over the whole lab ("what are the main attack
+  themes…", "how well is the lab covered by monitoring and runbooks…"). GraphRAG's
+  Global and DRIFT search were designed for exactly these (Edge et al.,
+  arXiv:2404.16130, D27), and the five fact-lookup types alone would test them only
+  outside that design. The gold is 4–6 hand-written `gold_key_points` (a new key, empty
+  for the other types) scored by the judge (D30); the question's `gold_cypher` returns
+  the evidence behind them, so `gold_entity_ids` exist for recall@k and fairness, and the
+  key points can be checked against the rows. The two dev examples' key points were
+  written from those rows (sm-1: 13 detected techniques with alert counts; sm-2: agent
+  status, monitored host without an agent, runbook coverage of fired techniques, 9
+  techniques without a runbook).
+
+## D29. Runner: same questions, resumable files, subsets, a budget guard
+
+- **`kg bench`** runs strategies question by question (every strategy on a question
+  before the next one), so a run stopped by the budget or an API error leaves the
+  strategies on the same questions, which the paired test needs. One JSONL per
+  strategy and backend; one line per question, appended as soon as it is scored.
+- **Resuming**: a re-run with the same directory skips finished questions. Every row
+  carries the run settings (split, question-file SHA-256, subset, thinking level, judge
+  version) and a file must not mix them, so a changed question file or judge prompt
+  cannot silently merge with old rows. Rows also record the git commit (`+dirty` when
+  kg/ or the questions have uncommitted changes) and the UTC time.
+- **Ablations as strategies**: `hybrid-no-text2cypher` and `hybrid-no-expansion` (the
+  flags of `kg eval`, D23), so they are reported and tested like any strategy.
+- **Subsets**: `--subset N --seed S` draws a stratified sample (largest-remainder
+  quotas by type, every type at least once, `random.Random(seed)` over sorted ids), for
+  graphrag-drift at ~$0.23 a question. The report compares strategies on the questions
+  they share.
+- **Budget**: the dry run needs neither Neo4j nor an LLM: questions left × measured
+  cost per question (mean and max: the smoke run, D27, for the graphrag strategies; the
+  dev calibration for vector and hybrid, whose sensemaking answers cost ~50 % more than
+  the smoke mean) plus the judge's. A Gemini run must pass `--max-usd`; it refuses to
+  start when the upper estimate is above it, and stops before a question whose upper
+  estimate could take the actual spend (answers + judge) past it.
+- Unit tests now cannot create a real Gemini client (`tests/unit/conftest.py`): while
+  the judge was being wired in, one CLI test reached it and 5 unit-test runs made real
+  judge calls (~$0.04) before the guard was added.
+
+## D30. Metrics and the LLM judge
+
+- **Correctness, with the scorer recorded per row.** The automatic check of stages
+  2a–2c (`contains`: every gold value appears in the answer) misses extra, wrong items
+  (RESULTS.md), and a regex extraction of "the answer's set" from free text fails the
+  other way: long answers (DRIFT, Global) name many entities as context (DRIFT's
+  correct cg-1 answer lists every host's agent status). So the judge only *extracts*
+  what the answer gives as its answer (`items`, or `declined`), seeing the question and
+  the answer but neither the gold nor the context, and the comparison is deterministic:
+  - `set`: every gold row matched by an item that contains all its values as whole
+    tokens, and every item matching a row (an extra item is wrong);
+  - `numeric`: one item whose number (the last stand-alone one) equals the gold;
+  - `decline` (unanswerable): declined, no item; an answer that is exactly "not found in
+    the data" or GraphRAG's canned no-data reply needs no call;
+  - `key-points` (sensemaking, or gold rows that are not short values): the judge marks
+    each key point covered or not, with a quoted reason; correct at ≥ 75 % (4 of 5),
+    since a good overview may phrase one point differently or leave it out;
+  - `contains` stays in every row (`correct_contains`), and is the verdict when the
+    judge is off or fails twice.
+- **Retrieval**: recall@k (share of gold entities in the k items' entity ids) and
+  precision@k (share of the k items holding a gold entity: k differs per strategy,
+  9–36 cards or blocks for vector/hybrid on dev, 111 for Global, so recall alone rewards
+  reading everything).
+- **Faithfulness** (RAGAS-style): the judge splits the answer into factual claims and
+  marks each supported or not by the context, without the gold; score = share
+  supported, none for an answer without claims. The context is what the answering model
+  saw; for graphrag-global/-drift, which answer through graphrag's own prompts, the
+  records their search read (reports' full text, card texts, descriptions), the records
+  behind the reduce input's citations first, up to 24K estimated tokens (~18K for
+  Global's 18 root reports, up to the cap for DRIFT; checked on the smoke traces, not
+  run live). Plus the deterministic check that no cited id is outside the context.
+- **Judge**: `gemini-4-hydrogen`, thinking low (the same model as the answers: the
+  benchmark compares retrieval strategies, not models, so self-preference bias affects
+  all strategies alike). Prompts are files in `eval/judge/`; `judge_version` (model,
+  thinking, SHA-256 of the prompts) is in every row. Replies are JSON constrained by a
+  JSON Schema (`response_mime_type` application/json + `response_json_schema`,
+  https://googleapis.github.io/python-genai/, "JSON Response Schema"); the prompts
+  describe the fields in words without an example of the output, as that page advises.
+  Each schema puts the reason or claim before the verdict. A reply that does not parse
+  or fit is asked again once. Judge tokens and cost are kept apart from the strategy's.
+- **Sanity check** (`kg judge-check`, eval/judge/labels.jsonl, $0.2703): 57 correctness
+  labels (the 50 smoke answers of the five strategies as read in stages 2a–2c, DRIFT
+  un-2 corrected to a decline; 3 hand-made extra-item traps; 4 hand-written sensemaking
+  answers) and 10 faithfulness labels (5 vector answers checked claim by claim against
+  their contexts, rebuilt with `retrieve`, identical cards; 5 copies with one false or
+  context-absent fact). Correctness 56/57 (κ 0.96; `contains` 53/57, κ 0.85, passing
+  both wrong extra-item traps), faithfulness 10/10. The miss: a team the answer named
+  only as context was extracted as an answer (strict, not lenient). The prompt was not
+  tuned to that label.
+- **Dev calibration** (vector, hybrid, 12 questions, $0.7569; RESULTS.md): the judged
+  verdicts equal the stage 2b ones on the 10 smoke questions; every judged answer was
+  read, and the 4 sensemaking verdicts agree with a reading (the judge is strict on a few
+  borderline key points, which would not change a final verdict). Faithfulness was 1.00
+  for all 19 answers with claims: on this prompt Gemini stays within its context, so the
+  metric is expected to matter for strategies with their own prompts (Global, DRIFT).
+  Judge cost $0.0166 / $0.0147 a question (max $0.0377), now the dry run's default.
+
+## D31. Statistics in the report
+
+- `kg report` writes REPORT.md and two PNGs from the JSONL files only: no LLM, no clock,
+  a fixed bootstrap seed, PNGs saved without a software tag (tested: two runs give the
+  same bytes), so a report can be regenerated and diffed.
+- **Confidence intervals**: percentile bootstrap over questions, 10 000 resamples, seed
+  0, for accuracy, recall@k and faithfulness. One method for every metric, shares and
+  means alike; with ~70 questions it is adequate, with the 2 questions per type of dev it
+  is not (an interval collapses to a point when every value is equal), so the per-type
+  tables give counts, not intervals.
+- **Paired test**: correctness is paired by question, so hybrid (the strategy this
+  project proposes) is compared with each other strategy by the exact McNemar test:
+  the discordant pairs b (hybrid right only) and c (other right only), two-sided
+  p = 2·P(X ≤ min(b, c)), X ~ Binomial(b + c, 1/2). Exact rather than the χ²
+  approximation because b + c is small; the exact conditional test is conservative (the
+  mid-p variant has more power, Fagerland, Lydersen & Laake, BMC Med. Res. Methodol.
+  13:91, 2013), which suits a claim that one strategy is better. Only shared questions
+  count, so DRIFT on a 20-question subset is compared on those 20. Holm's step-down
+  correction over the comparisons with hybrid (up to 6).
+- Cost and latency are reported next to accuracy (table and a log-cost scatter with the
+  intervals), answers and judge apart. Figures follow the dataviz method: one sequential
+  blue ramp with every heatmap cell labelled; one series colour with every point
+  labelled in the scatter (more than three categorical colours in a scatter cannot be
+  told apart reliably).
+- Dev calibration: vector 50 % [25–75], hybrid 83 % [58–100], McNemar b = 5, c = 1,
+  p = 0.22 on 12 questions: the harness works; 12 questions cannot separate them.
+- **Stage 3 spend**: unit-test leak ~$0.04 (D29), judge check $0.2703, dev calibration
+  $0.7569: **~$1.07**.

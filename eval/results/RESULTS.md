@@ -1,9 +1,33 @@
 # Smoke runs
 
-`eval/questions/smoke.jsonl` (10 questions, 2 per type) on the snapshot graph built by
+`eval/questions/smoke.jsonl` (10 questions, 2 per type; since stage 3 the first 10
+questions of the dev split, `eval/questions/dev.jsonl`) on the snapshot graph built by
 `kg load all --offline` (throwaway Neo4j). Every strategy gets the same 5000-token
 context budget and the same answer prompt. The automatic verdict (`correct`) was checked
 by reading every answer. recall@k: share of the gold entity ids in the k context items.
+
+## Dev calibration of the benchmark harness (stage 3)
+
+2026-11-19, `kg bench --split dev --strategies vector,hybrid` on the 12 dev questions
+(the 10 smoke questions and 2 sensemaking ones), with the LLM judge; report:
+[bench-2026-11-19-dev/REPORT.md](bench-2026-11-19-dev/REPORT.md). Run to check the
+metrics and the report end to end, not to compare the strategies (12 questions).
+
+- vector 6/12, hybrid 10/12 (95 % bootstrap intervals 25–75 % and 58–100 %; exact
+  McNemar p = 0.22). On the 10 smoke questions the judged verdicts equal the stage 2b
+  ones (vector 5/10, hybrid 10/10).
+- Sensemaking: vector 1/2 (sm-1 5/5 key points; sm-2 3/5: only two runbook cards were
+  in its context, so it said SSH brute force and sudo have no runbook), hybrid 0/2
+  (Text2Cypher turned sm-1 into tactic counts, 0/5 key points; sm-2 1/5). The judge's
+  verdicts were read and agree; it is strict on a few borderline key points (tactic
+  names for themes), which would not change a final verdict.
+- Faithfulness 1.00 for every answer with claims (9 vector, 10 hybrid), no cited id
+  outside a context. The judge does catch planted false claims (10/10 in
+  `kg judge-check`), so on these answers the metric does not separate the two.
+- Cost $0.7569 (estimate $0.77, cap $1.40): answers $0.3807, judge $0.3763 ($0.0166 /
+  $0.0147 a question). Judge check against 67 hand labels:
+  [judge-check-2026-11-19.json](judge-check-2026-11-19.json), $0.2703; correctness 56/57
+  (κ 0.96; `contains` 53/57), faithfulness 10/10.
 
 ## Five strategies: vector, hybrid, Microsoft GraphRAG (stage 2c)
 

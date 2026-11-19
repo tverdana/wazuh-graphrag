@@ -1,16 +1,48 @@
-# Benchmark questions
+# Benchmark: questions, runs, metrics
 
-Question sets for comparing retrieval strategies (vector RAG, graph strategies, …) on
-the same frozen data: the **snapshot graph** that `uv run kg load all --offline` builds
-(Wazuh 4.14.9 rules, ATT&CK 20.1, runbooks, the lab state of 2026-11-18, 111 text
-cards). Every strategy answers with the same prompt, the same 5000-token context budget
-and the same backends ([docs/decisions.md](../docs/decisions.md), D17).
+Question sets for comparing retrieval strategies (vector RAG, the hybrid graph
+retriever, Microsoft GraphRAG, …) on the same frozen data: the **snapshot graph** that
+`uv run kg load all --offline` builds (Wazuh 4.14.9 rules, ATT&CK 20.1, runbooks, the
+lab state of 2026-11-18, 111 text cards). Every strategy answers with the same 5000-token
+context budget and the same backends ([docs/decisions.md](../docs/decisions.md), D17).
 
 ```
 eval/
-  questions/smoke.jsonl     10 questions, 2 per type: the template
-  results/                  one JSON file per run (kg eval), plus RESULTS.md
+  questions/dev.jsonl            dev split: 12 questions, 2 per type; tuning allowed
+  questions/test.jsonl           test split: the teammates' set, frozen
+  questions/test.manifest.json   written by `kg eval freeze`: SHA-256 of test.jsonl
+  judge/extract.md, grade.md,    the LLM judge's prompts
+        faithfulness.md
+  judge/labels.jsonl             hand-labelled answers for `kg judge-check`
+  results/bench-<date>/          one benchmark run on test: <strategy>-<backend>.jsonl,
+                                 REPORT.md, accuracy_by_type.png, cost_vs_accuracy.png
+  results/bench-<date>-dev/      the same on dev
+  results/judge-check-<date>.json   the judge against the hand labels
+  results/RESULTS.md, smoke-*    the smoke runs of stages 2a-2c (`kg eval`)
 ```
+
+All commands run from `kg/` on the snapshot graph. Without the lab, build it in the
+throwaway Neo4j: `scripts/throwaway.sh up`, then prefix commands with
+`KG_ENV_FILE=.env.throwaway` ([docs/onboarding.md](../docs/onboarding.md)).
+
+## Dev and test
+
+| | dev (`dev.jsonl`) | test (`test.jsonl`) |
+|---|---|---|
+| who writes it | us, while building strategies | the teammates (Taufiq's set) |
+| tuning | allowed: read answers, change retrieval code and prompts, re-run | **never**: its questions and results must not change retrieval code, prompts, few-shot examples, budgets or the judge |
+| changes | add or fix questions any time | frozen by `kg eval freeze`; `kg bench` and `kg eval` refuse a test file whose SHA-256 differs from the manifest |
+| results | `results/bench-<date>-dev/` | `results/bench-<date>/`, the numbers we report |
+
+Rules:
+
+- Write the test questions without running any strategy on them, and don't look at what
+  a strategy retrieves while writing (that would tune the set to one strategy).
+- Freeze the test file once `kg gold --check` passes, before the first benchmark run.
+  After that, a change to `test.jsonl` (even a typo fix) is a new version: delete the
+  manifest on purpose, freeze again, and say so in the report.
+- Dev and test share no id and no question text (`kg gold --check` fails otherwise).
+- `kg gold` will not rewrite a frozen test file.
 
 ## Question schema
 
@@ -18,24 +50,25 @@ One JSON object per line (JSONL), UTF-8, with exactly these keys:
 
 | Key | Type | Written by | Meaning |
 |---|---|---|---|
-| `id` | string | you | unique in the file; prefix by type: `sh-`, `mh-`, `ag-`, `cg-`, `un-` |
-| `type` | string | you | `single-hop`, `multi-hop`, `aggregation`, `coverage-gap` or `unanswerable` |
+| `id` | string | you | unique in both splits; prefix by type: `sh-`, `mh-`, `ag-`, `cg-`, `un-`, `sm-` |
+| `type` | string | you | `single-hop`, `multi-hop`, `aggregation`, `coverage-gap`, `unanswerable` or `sensemaking` |
 | `question` | string | you | what an analyst would ask, in plain English |
 | `gold_cypher` | string | you | read-only Cypher on the snapshot graph that answers it (conventions below) |
 | `gold_entity_ids` | list of strings | `kg gold` | sorted, unique entity ids from the gold rows |
 | `gold_answer` | list | `kg gold` | the `answer` value of every gold row, in query order; `[]` = not answerable |
+| `gold_key_points` | list of strings | you | sensemaking only: the points a good answer covers; `[]` for every other type |
 | `notes` | string | you | why the question is interesting, which path it needs, traps |
 
 Write `gold_entity_ids: []` and `gold_answer: []` and let `kg gold` fill them; never
 type them by hand.
 
-Example (from `smoke.jsonl`, gold filled):
+Example (from `dev.jsonl`, gold filled):
 
 ```json
 {"id": "sh-1", "type": "single-hop", "question": "Which team owns the host lab-db-01?",
  "gold_cypher": "MATCH (h:Host {id: 'lab-db-01'})-[:OWNED_BY]->(t:Team) RETURN t.id AS answer, ['Host:' + h.id, 'Team:' + t.id] AS entity_ids",
  "gold_entity_ids": ["Host:lab-db-01", "Team:Database team"], "gold_answer": ["Database team"],
- "notes": "Host -> Team. The host card states the owner."}
+ "gold_key_points": [], "notes": "Host -> Team. The host card states the owner."}
 ```
 
 ## Entity ids
@@ -63,6 +96,10 @@ answers cite them in square brackets, and every card lists the ids it describes.
   that does not exist; alerts of a host without an agent). `kg gold` rejects an
   `unanswerable` question whose query returns rows, and any other question whose
   query returns none.
+- Sensemaking: the query returns the evidence behind the key points (one row per
+  technique, finding or status), so `gold_entity_ids` covers what a good answer draws
+  on and recall@k can be measured. `UNION ALL` inside `CALL { … }` joins several
+  kinds of evidence (see `sm-2`).
 - Use the property values of the graph (`docs/ontology.md`): `Host.should_be_monitored`,
   `Agent.status`, `Alert.timestamp` (UTC, `…Z`), `Rule.level`, `Tactic.name`, …
 
@@ -85,56 +122,187 @@ hold the counts per host and day).
 
 ## Question types
 
-| Type | What it needs | Smoke examples |
-|---|---|---|
-| `single-hop` | one relationship from a named entity | team of a host; technique of a rule |
-| `multi-hop` | a path of 3+ relationships, joining facts that sit in different cards | teams owning hosts with Credential Access alerts; hosts and owners for a runbook's rules |
-| `aggregation` | counting, summing or ranking over many alerts or nodes | total alerts on a host over all days; most frequent rule |
-| `coverage-gap` | what is *missing*: a node without an expected relationship | monitored host without an agent; detected technique without a runbook |
-| `unanswerable` | looks answerable, but the data has no answer (gold: no rows) | owner of a host that does not exist; attackers of a host without alerts |
+| Type | What it needs | Dev examples | Scored by |
+|---|---|---|---|
+| `single-hop` | one relationship from a named entity | team of a host; technique of a rule | `set` |
+| `multi-hop` | a path of 3+ relationships, joining facts that sit in different cards | teams owning hosts with Credential Access alerts; hosts and owners for a runbook's rules | `set` |
+| `aggregation` | counting, summing or ranking over many alerts or nodes | total alerts on a host (`numeric`); most frequent rule and its count (`set` of one [rule, count] row) | `numeric` / `set` |
+| `coverage-gap` | what is *missing*: a node without an expected relationship | monitored host without an agent; detected technique without a runbook | `set` |
+| `unanswerable` | looks answerable, but the data has no answer (gold: no rows) | owner of a host that does not exist; attackers of a host without alerts | `decline` |
+| `sensemaking` | an open question over the whole lab, answered with themes, not one list | main attack themes; monitoring and runbook coverage and its gaps | `key-points` |
 
-Guidelines:
+Sensemaking is what GraphRAG's Global and DRIFT search were designed for ("global
+sensemaking questions", Edge et al., arXiv:2404.16130, D27), so the benchmark tests
+them there too, not only on fact lookups.
 
-- Ask like an analyst would; don't copy card wording, and don't check what the vector
-  baseline retrieves while writing (that would tune the set to one strategy).
+### Writing sensemaking questions
+
+- Ask about the lab as a whole ("what are the main …", "how well is … covered"), not
+  about one entity.
+- Write 4–6 `gold_key_points`, each one short statement that a good answer makes,
+  with the ids that pin it down: "Privilege escalation through sudo: unauthorized or
+  failed sudo attempts (T1548.003) on lab-web-01 and lab-jump-01."
+- Every key point must follow from the rows of the question's `gold_cypher` (or from
+  card text you can point to in `notes`); check them against `kg gold`'s output.
+- When a key point lists evidence, say how much of it an answer must name ("an answer
+  that names some of them correctly covers this point"), or the judge will expect all.
+- An answer is correct when it covers at least 75 % of the key points (4 of 5).
+
+Guidelines for every type:
+
+- Ask like an analyst would; don't copy card wording.
 - Mix names and ids: some questions name entities by id (`rule 5712`), some by
   description ("sshd brute force with a non-existent user").
 - Keep `answer` values short and literal: ids, names, numbers. A correct answer must
-  contain every value, so prefer `T1110` over a long technique name.
+  give every value and nothing else, so prefer `T1110` over a long technique name.
 - For `unanswerable`, make the trap plausible (`lab-backup-01` exists, but has no
   alerts; other hosts do).
 - Note the expected difficulty or trap in `notes`.
 
-## Commands
+## Adding questions
 
-From `kg/`, with the snapshot graph loaded (`uv run kg load all --offline`):
+1. Add one JSON line per question to `questions/test.jsonl` (teammates) or
+   `questions/dev.jsonl` (tuning), with the keys above; `gold_entity_ids: []`,
+   `gold_answer: []`, and `gold_key_points: []` unless the type is `sensemaking`.
+2. Try `gold_cypher` in Neo4j Browser first: it must return `answer` and `entity_ids`.
+3. Fill the gold and check both splits:
+
+   ```bash
+   uv run kg gold          # runs gold_cypher, writes the gold fields of dev and test
+   uv run kg gold --check  # writes nothing; exit 1 on a schema problem, stale gold, a
+                           # gold entity without a card, dev/test overlap, or a test
+                           # file that changed after the freeze; counts per type
+   ```
+
+4. When the test set is complete and `--check` passes: `uv run kg eval freeze` and
+   commit `test.jsonl` with `test.manifest.json`.
+
+Aim for a balanced test set: ~10–12 questions per type (≈ 70 in all) gives 95 %
+intervals of roughly ±25 points per type and ±10–12 points overall; 2 per type (dev)
+only shows whether the pipeline works.
+
+## Running a benchmark
 
 ```bash
-uv run kg gold ../eval/questions/smoke.jsonl            # run gold_cypher, write the gold fields
-uv run kg gold ../eval/questions/smoke.jsonl --check    # exit 1 if stale or a gold entity has no card
-uv run kg eval ../eval/questions/smoke.jsonl --dry-run  # retrieval only: context sizes, cost estimate
-uv run kg eval ../eval/questions/smoke.jsonl                       # Gemini, strategy vector
-uv run kg eval ../eval/questions/smoke.jsonl --backend local --ids sh-1,mh-1,un-2
-uv run kg eval ../eval/questions/smoke.jsonl --strategy hybrid     # + --no-text2cypher / --no-expansion
+uv run kg bench --split test --strategies all --dry-run         # what would run, cost
+uv run kg bench --split test --strategies vector,hybrid,hybrid-no-text2cypher,hybrid-no-expansion,graphrag-local,graphrag-global --max-usd 30
+uv run kg bench --split test --strategies graphrag-drift --subset 20 --seed 1 --max-usd 7
+uv run kg report                                                 # newest bench-* directory
 ```
 
-`kg eval` makes one LLM call per question with `vector` (Gemini ≈ $0.013 per question at
-the full budget) and two with `hybrid` (the Cypher, then the answer; ≈ $0.015); run
-`--dry-run` first. It writes `eval/results/<set>-<variant>-<backend>.json` (variant:
-`vector`, `hybrid`, `hybrid-no-t2c`, `hybrid-no-expansion`): the run settings, a summary
-and one row per question (answer, cited ids, retrieved item ids, gold, scores, tokens
-with the Text2Cypher share, cost, latency, and for `hybrid` a `trace` with the linked
-entities and the generated Cypher, its status and the reason for a rejection).
+- Strategies: `vector`, `hybrid`, the two hybrid ablations `hybrid-no-text2cypher`
+  (linking + expansion, no generated Cypher) and `hybrid-no-expansion` (0 hops), and
+  `graphrag-local`, `graphrag-global`, `graphrag-drift` (need `uv sync --extra
+  msgraphrag`; Global and DRIFT run on Gemini only). `all` = every one of them.
+- Every strategy answers the same questions, question by question; each writes one
+  JSON line per question to `results/bench-<date>/<strategy>-<backend>.jsonl`
+  (`bench-<date>-dev/` for dev; `--out DIR` to choose).
+- **Resuming**: run the same command with the same `--out` directory; finished
+  questions are skipped. A file's rows must share the run settings (split, question
+  file SHA-256, subset, thinking level, judge version); `kg bench` refuses to mix
+  them, so use a new directory after changing one of these.
+- **`--subset N --seed S`**: a stratified, seeded sample of N questions by type (every
+  type at least once), for graphrag-drift at ~$0.23 a question. The report compares
+  strategies paired on the questions they share, so a DRIFT subset is compared with
+  hybrid on those questions only.
+- **Budget**: a run with Gemini calls needs `--max-usd`. The dry run estimates each
+  strategy from measured per-question costs (the smoke run, D27; the dev calibration,
+  D30) plus the judge's; the run refuses to start when the upper estimate is above
+  `--max-usd`, and
+  stops before a question whose upper estimate could take the spend past it (run again
+  to resume).
+- `--backend local` answers with the local model (free; not for Global/DRIFT); the
+  judge still runs on Gemini unless `--no-judge`.
+- `--no-judge`: no LLM judge (free apart from the answers): correctness is the
+  automatic `contains` check, no faithfulness.
+
+`kg report [DIR]` reads the JSONL files (no LLM) and writes `REPORT.md` and the two
+figures into the directory: overall and per-type tables with 95 % bootstrap intervals,
+hybrid against each strategy (exact McNemar test on the shared questions, Holm
+correction), cost and latency against accuracy, and a per-question matrix. The same
+files give the same report, byte for byte.
+
+## What it costs
+
+Gemini `gemini-4-hydrogen` at list price ($1.50 / $7.50 per 1M input / output tokens,
+thinking billed as output), thinking low. Per question, mean (max), as the dry run
+uses them:
+
+| strategy | answer | judge |
+|---|---:|---:|
+| vector | $0.0145 (0.0219), dev calibration | $0.0166 (0.0377), dev calibration |
+| hybrid | $0.0172 (0.0304), dev calibration | $0.0147 (0.0294), dev calibration |
+| hybrid-no-text2cypher | as vector (one answer call; not measured) | as vector |
+| hybrid-no-expansion | as hybrid (two calls; not measured) | as hybrid |
+| graphrag-local | $0.0108 (0.0154), smoke run | as vector |
+| graphrag-global | $0.0384 (0.0452), smoke run | ~$0.036 (estimate: ~18K-token evidence) |
+| graphrag-drift | $0.2304 (0.2592), smoke run | ~$0.050 (estimate: ~24K-token evidence) |
+
+The smoke run (D27) had no sensemaking question; on dev, sensemaking answers cost
+about 50 % more than the mean. A full test run of 70 questions with the six cheaper
+strategies and DRIFT on a 20-question subset: **~$22 expected** (answers ~$12.5, judge
+~$9.5), upper bound ~$36; ~$12.5 with `--no-judge`. Run `--dry-run` for the current
+numbers. `kg judge-check` (67 labels) costs ~$0.27.
 
 ## Scores
 
-- **correct** (automatic): for an answerable question, every value of `gold_answer`
-  appears in the answer text, case-insensitive and as a whole token (`T1110` does not
-  match `T1110.001`, `735` does not match `7350`); for an unanswerable one, the answer
-  says "not found in the data". Read the answers too: the check does not catch extra,
-  wrong items in a list or a correct value stated with a wrong claim.
+Every row records which scorer decided `correct` (`scorer`), and the automatic check of
+`kg eval` as `correct_contains` for comparison.
+
+- **set** (single-hop, multi-hop, coverage-gap; aggregations with a non-numeric row):
+  the judge lists the values the answer gives as its answer (`items`; ids, names,
+  numbers as written; for "which X and which Y" one item per row). It sees the question
+  and the answer only, not the gold and not the context. The comparison is
+  deterministic: every gold row must be matched by an item that contains all of the
+  row's values as whole tokens (`T1110` does not match `T1110.001`), and every item must
+  match a gold row: **an extra item makes the answer wrong** (exact set match).
+- **numeric** (one number, e.g. a count): one item whose number equals the gold.
+- **decline** (unanswerable): the answer declines and gives no value. An answer that is
+  exactly "not found in the data" (or GraphRAG's canned no-data reply) needs no judge
+  call.
+- **key-points** (sensemaking): the judge marks each gold key point covered or not
+  (with a quoted reason); correct when ≥ 75 % are covered.
+- **contains** (no judge, or the judge failed twice): every gold value appears in the
+  answer as a whole token, or "not found in the data" for unanswerable questions. It
+  misses extra, wrong items.
+
+Retrieval and grounding, per question:
+
 - **recall@k**: the share of `gold_entity_ids` that appear in the entity ids of the k
-  context items (cards). It measures retrieval, independent of the LLM. Not defined for
-  unanswerable questions.
-- Also recorded: cited ids (and cited ids that were in no context card), prompt /
-  output / thinking tokens, Gemini cost, latency (retrieval, generation, total).
+  context items (cards or fact blocks). It measures retrieval, independent of the LLM.
+- **precision@k**: the share of the k items that hold at least one gold entity.
+  Both are undefined for questions without gold entities (unanswerable).
+- **faithfulness**: the judge splits the answer into factual claims and marks each one
+  supported or not by the context the strategy gave its answering model (for
+  graphrag-global/-drift, which answer through graphrag's own calls: the reports, card
+  texts and descriptions their search read, up to 24K tokens); the score is the share
+  supported, undefined for an answer without claims. Each claim is kept in the row.
+- **citations_in_context** (deterministic): no id the answer cites is outside its
+  context.
+- Also recorded: k, prompt / output / thinking tokens, the Text2Cypher (or graphrag
+  pre-answer) share, LLM calls, Gemini cost, latency, and the judge's own calls, tokens
+  and cost under `judge` (counted apart from the strategy's).
+
+## The judge
+
+`gemini-4-hydrogen`, thinking low, replies constrained to a JSON Schema; prompts in
+`judge/` (`judge_version` in every row pins the model, the thinking level and the
+SHA-256 of the prompts). Changing a prompt changes the version, so a new run directory
+is needed. Its agreement with hand labels (`uv run kg judge-check --max-usd 0.70`, run
+on 2026-11-19, [results](results/judge-check-2026-11-19.json)): correctness 56/57
+(Cohen's κ 0.96; the automatic `contains` check: 53/57, κ 0.85), faithfulness 10/10.
+The one miss counted a team the answer named only as context as one of its answers:
+the extraction errs on the strict side. See D30.
+
+## `kg eval`: single runs
+
+The tuning tool of stages 2a–2c, one strategy and one file, automatic scoring only:
+
+```bash
+uv run kg eval ../eval/questions/dev.jsonl --dry-run           # retrieval only: sizes, cost
+uv run kg eval ../eval/questions/dev.jsonl --strategy hybrid   # + --no-text2cypher / --no-expansion
+uv run kg eval ../eval/questions/dev.jsonl --backend local --ids sh-1,mh-1,un-2
+```
+
+It writes `results/<set>-<variant>-<backend>.json` (see `RESULTS.md` for the smoke
+runs) and also refuses an unfrozen or changed test file.
