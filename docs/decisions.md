@@ -621,7 +621,7 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
   imported lazily; kg works without the extra. A plain `uv sync` removes it again.
 - **Project directory** `kg/msgraphrag/`: `settings.yaml`, `prompts/` (graphrag's
   defaults as `graphrag init` writes them, unchanged: no auto-tuning), `output/` (the
-  index); `cache/` and `logs/` are gitignored. It is run through `uv run kg graphrag
+  index); `cache/` and `output/logs/` are gitignored. It is run through `uv run kg graphrag
   index|stats`, which puts `GEMINI_API_KEY` (environment, or the repo's `.env`, by name)
   into the environment for the `${GEMINI_API_KEY}` in settings.yaml, makes the relative
   paths absolute instead of graphrag's `chdir()` into the config directory, and points
@@ -666,10 +666,15 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
   on a card text).
 - **Entity types**: the ontology's node types, `technique, tactic, mitigation, rule,
   host, team, agent, alert activity, runbook`, instead of graphrag's
-  `organization, person, geo, event`. "alert activity" stands for the alert counts of
-  the activity cards (alerts are never cards, D15). One configuration: no prompt
-  tuning, no ablation. graphrag's relationships stay untyped (a description and a
-  strength); D25 compares them with the ontology's types.
+  `organization, person, geo, event`, plus `ip address, user account, software`.
+  "alert activity" stands for the alert counts of the activity cards (alerts are never
+  cards, D15). The three extra types came from the calibration: without them the source
+  IPs and user names of the activity cards and the tools named in mitigation texts
+  (WSUS, Ansible, OpenVAS) were all typed `AGENT` (21 of 50 entities), while an agent in
+  the ontology is a Wazuh agent. One configuration: no prompt tuning, no ablation, and
+  no entity resolution beyond graphrag's own merge by exact title (D25 measures the
+  splits). graphrag's relationships stay untyped (a description and a strength); D25
+  compares them with the ontology's types.
 - **Rate limits and failures**: `concurrent_requests: 4` (default 25), a sliding window
   of 60 requests per minute per model, exponential backoff with 6 retries (2–60 s), and
   503 and connection errors retried (graphrag-llm's default skip list gives up on them).
@@ -682,6 +687,29 @@ keeps its own index files in `kg/msgraphrag/`; the Neo4j graphs are not touched.
   tokens, thinking included, as LiteLLM reports them for Gemini); the entries a run
   creates are the calls it paid for. `index_run.json` next to the index records them
   per step (extraction, description summaries, community reports, embeddings).
+- **Index** (2026-11-19, `kg graphrag index --phase graph`, then `--phase reports`):
+  graphrag's standard workflows in two phases, so the community reports could be
+  estimated from the real communities before they were paid for (graphrag's own
+  report contexts rebuilt without an LLM: 128 reports, ~424K prompt tokens,
+  $0.20–0.28). A 3-card calibration ($0.0173, with the first entity-type list, so its
+  extractions were not reused) had estimated $0.37–1.23 (mid $0.65) for the index.
+
+  | step | calls | prompt tokens | output tokens | $ |
+  |---|---:|---:|---:|---:|
+  | extraction, 1 gleaning (2 calls per card) | 222 | 517 198 | 113 800 | 0.3000 |
+  | description summaries | 455 | 94 439 | 41 692 | 0.0861 |
+  | community reports | 128 | 416 061 | 84 266 | 0.2304 |
+  | embeddings (Ollama) | 56 | 134 074 | – | 0 |
+  | **total** | 861 | 1 161 772 | 239 758 | **0.6166** |
+
+  Thinking tokens: 0 at `minimal`. No failed call (0 ERROR log records, every text
+  unit has entities). 14.4 minutes (extraction and summaries 11.5). Result: 111
+  documents, 111 text units, 621 entities (software 197, rule 120, technique 96,
+  mitigation 53, alert activity 31, user account 29, host 25, tactic 22, runbook 20,
+  team 10, ip address 10, agent 8), 1 009 relationships, 128 communities with a report
+  each (level 0: 18, level 1: 67, level 2: 43). `kg/msgraphrag/output/` is committed
+  (5.3 MB: parquet tables, LanceDB vectors, `index_run.json`), so teammates query
+  without re-indexing; `kg graphrag stats` prints the counts and the cost per run.
 - Sources: https://pypi.org/project/graphrag/3.3.0/,
   https://aistudio.google.com/docs/pricing (prices above, 2026-11-19),
   https://aistudio.google.com/docs/models (stable models, 2.5 access, the suggestion

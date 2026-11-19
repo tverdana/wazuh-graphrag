@@ -7,7 +7,9 @@ rest of kg works without it.
 
 load_settings() reads settings.yaml with graphrag's loader after putting
 GEMINI_API_KEY (environment, or the repo's .env, as kg.retrieval.llm) into the
-environment for its `${GEMINI_API_KEY}`; nothing else from .env is loaded. Relative
+environment while graphrag parses the file (its `${GEMINI_API_KEY}`; a placeholder when
+there is none, as graphrag-local on the local backend makes no Gemini call) and
+restores the environment afterwards; nothing else from .env is loaded. Relative
 paths in settings.yaml become absolute (relative to kg/msgraphrag/) instead of
 graphrag's chdir() into the config directory, so kg runs from any directory, and
 the Ollama api_base follows OLLAMA_API_BASE like the other strategies.
@@ -20,13 +22,15 @@ JSON cache: every LLM response is stored with its `usage`, in one subdirectory p
 step (extract_graph, summarize_descriptions, community_reporting,
 text_embedding); the entries a run creates are the calls it paid for, entries it
 found are reused (a re-run after an interruption pays only for what is missing).
-The run record (index_run.json) is written next to the index.
+Each run's record is appended to index_run.json next to the index, so the
+index's cost is the sum over its runs (phases, re-runs after an interruption).
 
 Prices: USD per 1M tokens, Standard paid tier, output includes thinking tokens
 (https://aistudio.google.com/docs/pricing, 2026-11-19).
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import os
@@ -44,6 +48,26 @@ MSGRAPHRAG_DIR = Path(__file__).resolve().parents[1] / "msgraphrag"
 OUTPUT_DIR = MSGRAPHRAG_DIR / "output"
 CACHE_DIR = MSGRAPHRAG_DIR / "cache"
 RUN_FILE = "index_run.json"
+KEY_PLACEHOLDER = "no-gemini-api-key"
+# graphrag 3.3.0's standard workflows in two phases: the graph (extraction, description
+# summaries, clustering), then the reports and embeddings, so the report cost can be
+# estimated from the real communities before it is paid
+PHASES = {
+    "graph": (
+        "load_input_documents",
+        "create_base_text_units",
+        "create_final_documents",
+        "extract_graph",
+        "finalize_graph",
+        "extract_covariates",
+        "create_communities",
+    ),
+    "reports": (
+        "create_final_text_units",
+        "create_community_reports",
+        "generate_text_embeddings",
+    ),
+}
 CACHE_STEPS = (
     "extract_graph",
     "summarize_descriptions",
@@ -97,13 +121,17 @@ def load_settings(
     from graphrag.config.models.graph_rag_config import GraphRagConfig
     from graphrag_common.config import load_config
 
-    os.environ.setdefault("GEMINI_API_KEY", llm.gemini_api_key())
-    raw = load_config(
-        config_initializer=dict,
-        config_path=MSGRAPHRAG_DIR,
-        load_dot_env_file=False,
-        set_cwd=False,  # its default chdir()s into kg/msgraphrag/
-    )
+    try:
+        key = llm.gemini_api_key()
+    except llm.AnswerError:  # graphrag-local on the local backend needs no key
+        key = KEY_PLACEHOLDER
+    with _env("GEMINI_API_KEY", key):  # only while graphrag substitutes ${...}
+        raw = load_config(
+            config_initializer=dict,
+            config_path=MSGRAPHRAG_DIR,
+            load_dot_env_file=False,
+            set_cwd=False,  # its default chdir()s into kg/msgraphrag/
+        )
     for section, key in PATH_KEYS:
         value = raw.get(section, {}).get(key)
         if value and not Path(value).is_absolute():
@@ -119,6 +147,20 @@ def load_settings(
     if input_dir is not None:
         raw["input_storage"]["base_dir"] = str(input_dir)
     return GraphRagConfig(**raw)
+
+
+@contextlib.contextmanager
+def _env(name: str, value: str):
+    """os.environ[name] = value inside the block, the previous state after it."""
+    old = os.environ.get(name)
+    os.environ[name] = value
+    try:
+        yield
+    finally:
+        if old is None:
+            del os.environ[name]
+        else:
+            os.environ[name] = old
 
 
 def write_sample(card_ids: list[str], directory: Path) -> Path:
@@ -157,6 +199,15 @@ class StepUsage:
         self.models[model] += 1
         price_in, price_out = PRICES.get(model, (0.0, 0.0))
         self.cost_usd += (prompt * price_in + output * price_out) / 1e6
+
+    def add_counts(self, counts: dict) -> None:
+        """Add a recorded as_dict()."""
+        self.calls += counts.get("calls", 0)
+        self.prompt_tokens += counts.get("prompt_tokens", 0)
+        self.output_tokens += counts.get("output_tokens", 0)
+        self.thinking_tokens += counts.get("thinking_tokens", 0)
+        self.cost_usd += counts.get("cost_usd", 0.0)
+        self.models.update(counts.get("models", {}))
 
     def as_dict(self) -> dict:
         return {
@@ -233,18 +284,23 @@ class _Progress:
 def run_index(
     output_dir: Path = OUTPUT_DIR,
     card_ids: list[str] | None = None,
+    phase: str = "all",
     echo=print,
 ) -> dict:
-    """Index the corpus (or only `card_ids`) into output_dir; returns the run record."""
+    """Index the corpus (or only `card_ids`) into output_dir: every workflow, or one
+    phase (PHASES). Appends the run record to output_dir/index_run.json."""
     from graphrag.api import build_index
     from graphrag.config.enums import IndexingMethod
 
+    llm.gemini_api_key()  # fail before graphrag logs one auth error per call
     output_dir = output_dir.resolve()
     input_dir = None
     if card_ids:
         input_dir = output_dir / "input"
         write_sample(card_ids, input_dir)
     config = load_settings(output_dir, input_dir)
+    if phase != "all":
+        config.workflows = list(PHASES[phase])
     before = cache_entries()
     errors = _ErrorCounter()
     graphrag_logger = logging.getLogger("graphrag")
@@ -264,21 +320,44 @@ def run_index(
     steps = usage_since(before)
     failed = [f"{r.workflow}: {r.error}" for r in results if r.error is not None]
     record = {
+        "phase": phase,
         "graphrag": _version("graphrag"),
         "litellm": _version("litellm"),
         "models": {
             name: model.model for name, model in config.completion_models.items()
         }
         | {name: model.model for name, model in config.embedding_models.items()},
+        "entity_types": config.extract_graph.entity_types,
         "cards": card_ids or "all",
         "seconds": round(seconds, 1),
         "steps": {step: usage.as_dict() for step, usage in steps.items()},
-        "total": _total(steps).as_dict(),
+        "total": _total(steps.values()).as_dict(),
         "workflow_errors": failed,
         "logged_errors": errors.messages,
     }
-    (output_dir / RUN_FILE).write_text(json.dumps(record, indent=2) + "\n")
+    runs = [*load_runs(output_dir), record]
+    (output_dir / RUN_FILE).write_text(json.dumps({"runs": runs}, indent=2) + "\n")
     return record
+
+
+def load_runs(output_dir: Path = OUTPUT_DIR) -> list[dict]:
+    """Every index run recorded for output_dir (what each one paid)."""
+    path = output_dir / RUN_FILE
+    return json.loads(path.read_text())["runs"] if path.is_file() else []
+
+
+def runs_total(runs: list[dict]) -> dict:
+    """Usage per step summed over runs."""
+    steps = {}
+    for step in CACHE_STEPS:
+        usage = StepUsage()
+        for run in runs:
+            usage.add_counts(run["steps"].get(step, {}))
+        steps[step] = usage.as_dict()
+    total = StepUsage()
+    for run in runs:
+        total.add_counts(run["total"])
+    return {"steps": steps, "total": total.as_dict()}
 
 
 def read_table(name: str, output_dir: Path = OUTPUT_DIR):
@@ -298,13 +377,12 @@ def stats(output_dir: Path = OUTPUT_DIR) -> dict:
     units = read_table("text_units", output_dir)
     entities = read_table("entities", output_dir)
     communities = read_table("communities", output_dir)
-    reports = read_table("community_reports", output_dir)
+    has_reports = (output_dir / "community_reports.parquet").is_file()
+    reports = read_table("community_reports", output_dir) if has_reports else None
     per_doc = units.groupby("document_id").size()
-    empty = sorted(
-        units.loc[units["entity_ids"].map(lambda ids: ids is None or len(ids) == 0)][
-            "document_id"
-        ]
-    )
+    # from the entities' provenance: works before create_final_text_units too
+    with_entities = {t for ids in entities["text_unit_ids"] for t in ids}
+    empty = sorted(units.loc[~units["id"].isin(with_entities)]["document_id"])
     return {
         "documents": len(read_table("documents", output_dir)),
         "text_units": len(units),
@@ -316,7 +394,7 @@ def stats(output_dir: Path = OUTPUT_DIR) -> dict:
         "entities_by_type": dict(Counter(entities["type"]).most_common()),
         "relationships": len(read_table("relationships", output_dir)),
         "communities_per_level": _per_level(communities),
-        "reports_per_level": _per_level(reports),
+        "reports_per_level": _per_level(reports) if reports is not None else {},
         "size_mb": round(
             sum(p.stat().st_size for p in output_dir.rglob("*") if p.is_file()) / 1e6,
             2,
@@ -328,9 +406,9 @@ def _per_level(table) -> dict[int, int]:
     return {int(k): int(v) for k, v in sorted(Counter(table["level"]).items())}
 
 
-def _total(steps: dict[str, StepUsage]) -> StepUsage:
+def _total(steps) -> StepUsage:
     total = StepUsage()
-    for usage in steps.values():
+    for usage in steps:
         total.calls += usage.calls
         total.prompt_tokens += usage.prompt_tokens
         total.output_tokens += usage.output_tokens

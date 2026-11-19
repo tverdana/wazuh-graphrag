@@ -15,9 +15,9 @@ lab/.scenarios-last-run.json
 kg/data/raw/
 # Knowledge graph: embedding cache (kg/kg/embeddings.py)
 kg/data/cache/
-# MS GraphRAG (kg/msgraphrag/): LLM response cache and logs; the index (output/) is committed
+# MS GraphRAG (kg/msgraphrag/): LLM response cache and run logs; the index (output/) is committed
 kg/msgraphrag/cache/
-kg/msgraphrag/logs/
+kg/msgraphrag/output/logs/
 
 # Python
 __pycache__/

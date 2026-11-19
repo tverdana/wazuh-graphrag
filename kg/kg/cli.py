@@ -18,7 +18,7 @@
     uv run kg gold FILE [--check]              gold answers of a question set (eval/README.md)
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
-    uv run kg graphrag index [--ids a,b] [--out DIR]
+    uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
                                                MS GraphRAG index of the cards (LLM
                                                calls; needs `uv sync --extra msgraphrag`)
     uv run kg graphrag stats [--out DIR]       index counts and the run's tokens/$
@@ -578,12 +578,14 @@ def _ablation_flags(parser: argparse.ArgumentParser) -> None:
     )
 
 
-def cmd_graphrag_index(out: Path | None = None, ids: list[str] | None = None) -> int:
+def cmd_graphrag_index(
+    out: Path | None = None, ids: list[str] | None = None, phase: str = "all"
+) -> int:
     msgraphrag.require()
     out = out or msgraphrag.OUTPUT_DIR
     what = f"{len(ids)} cards" if ids else "all cards"
-    print(f"MS GraphRAG index of {what} -> {out}")
-    record = msgraphrag.run_index(out, ids)
+    print(f"MS GraphRAG index of {what}, phase {phase} -> {out}")
+    record = msgraphrag.run_index(out, ids, phase)
     _print_run(record)
     print()
     _print_stats(msgraphrag.stats(out))
@@ -599,10 +601,22 @@ def cmd_graphrag_index(out: Path | None = None, ids: list[str] | None = None) ->
 def cmd_graphrag_stats(out: Path | None = None) -> int:
     msgraphrag.require()
     out = out or msgraphrag.OUTPUT_DIR
-    run_file = out / msgraphrag.RUN_FILE
-    if run_file.is_file():
-        _print_run(json.loads(run_file.read_text()))
-        print()
+    runs = msgraphrag.load_runs(out)
+    for run in runs:
+        print(f"\n== run: phase {run['phase']}, cards {run['cards']}")
+        _print_run(run)
+    if len(runs) > 1:
+        print("\n== all runs")
+        _print_run(
+            {
+                **msgraphrag.runs_total(runs),
+                "seconds": sum(r["seconds"] for r in runs),
+                "graphrag": runs[-1]["graphrag"],
+                "workflow_errors": [],
+                "logged_errors": [],
+            }
+        )
+    print()
     _print_stats(msgraphrag.stats(out))
     return 0
 
@@ -747,6 +761,13 @@ def main(argv: list[str] | None = None) -> int:
     gr_index.add_argument(
         "--ids", help="comma-separated card ids only (calibration; needs --out)"
     )
+    gr_index.add_argument(
+        "--phase",
+        default="all",
+        choices=["all", *msgraphrag.PHASES],
+        help="graph = extraction, summaries, communities; reports = community "
+        "reports and embeddings (on the graph phase's tables)",
+    )
     gr_stats = gr_sub.add_parser("stats", help="index counts and the run's usage")
     for p in (gr_index, gr_stats):
         p.add_argument(
@@ -808,7 +829,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "graphrag":
             if args.graphrag_command == "index":
                 ids = [i.strip() for i in args.ids.split(",")] if args.ids else None
-                return cmd_graphrag_index(args.out, ids)
+                return cmd_graphrag_index(args.out, ids, args.phase)
             return cmd_graphrag_stats(args.out)
         return READ_COMMANDS[args.command]()
     except (

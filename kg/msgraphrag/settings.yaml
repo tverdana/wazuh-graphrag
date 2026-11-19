@@ -92,9 +92,9 @@ output_storage:
   type: file
   base_dir: "output"
 
-reporting:
+reporting:  # gitignored
   type: file
-  base_dir: "logs"
+  base_dir: "output/logs"
 
 cache:  # gitignored: an interrupted index resumes without paying twice
   type: json
@@ -115,8 +115,9 @@ embed_text:
 extract_graph:
   completion_model_id: index_model
   prompt: "prompts/extract_graph.txt"
-  # the ontology's node types instead of graphrag's organization/person/geo/event
-  entity_types: [technique, tactic, mitigation, rule, host, team, agent, alert activity, runbook]
+  # the ontology's node types instead of graphrag's organization/person/geo/event,
+  # plus three for values the cards name that are no ontology nodes
+  entity_types: [technique, tactic, mitigation, rule, host, team, agent, alert activity, runbook, ip address, user account, software]
   max_gleanings: 1
 
 summarize_descriptions:
