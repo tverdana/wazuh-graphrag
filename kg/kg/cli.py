@@ -20,6 +20,10 @@
     uv run kg eval FILE [--strategy S] [--backend B] [--ids a,b] [--dry-run]
                                                answer and score a question set
     uv run kg eval freeze                      freeze the test split (SHA-256 manifest)
+    uv run kg bench --split dev|test --strategies a,b|all [--subset N --seed S]
+                [--backend B] [--max-usd X] [--dry-run] [--out DIR]
+                                               benchmark run: resumable JSONL per
+                                               strategy, budget guard (LLM calls)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
                                                MS GraphRAG index of the cards (LLM
                                                calls; needs `uv sync --extra msgraphrag`)
@@ -27,7 +31,7 @@
     uv run kg graphrag quality [--out DIR]     extraction vs the ontology (no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings`, `corpus`, `ask`, `gold` and `eval` read through
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval` and `bench` read through
 kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
@@ -44,7 +48,7 @@ import neo4j
 from wazuh_mcp.clients import WazuhError
 from wazuh_mcp.settings import LabOnlyError
 
-from kg import corpus, evaluation, msgraphrag, retrieval
+from kg import bench, corpus, evaluation, msgraphrag, retrieval
 from kg.client import ReadOnlyGraph
 from kg.embeddings import EmbeddingError
 from kg.etl import (
@@ -603,6 +607,108 @@ def cmd_eval(
     return 0
 
 
+def cmd_bench(
+    split: str,
+    strategies: str,
+    subset: int | None = None,
+    seed: int = 0,
+    backend: str = "gemini",
+    max_usd: float | None = None,
+    dry_run: bool = False,
+    out: Path | None = None,
+) -> int:
+    names = bench.parse_strategies(strategies)
+    thinking = llm.DEFAULT_THINKING
+    run = bench.plan(split, names, backend, subset, seed, out, None, thinking)
+    estimates = bench.estimate(run, None)
+    _print_plan(run, estimates, max_usd)
+    upper = sum(e.max_usd for e in estimates)
+    if dry_run:
+        return 0
+    if not any(run.todo.values()):
+        print("\nnothing to do: every file holds these questions")
+        return 0
+    if upper > 0 and max_usd is None:
+        raise bench.BenchError(
+            "a run with Gemini calls needs --max-usd (see the estimate above)"
+        )
+    if max_usd is not None and upper > max_usd:
+        raise bench.BenchError(
+            f"the upper estimate ${upper:.2f} is above --max-usd {max_usd}; "
+            "raise it, or run fewer strategies or a --subset"
+        )
+    print()
+    graph = ReadOnlyGraph.connect() if bench.needs_graph(names) else None
+    with graph or contextlib.nullcontext():
+        strategies_ = bench.make_strategies(names, graph, backend, thinking)
+        spent, stopped = bench.run_plan(
+            run,
+            strategies_,
+            max_usd=max_usd,
+            upper={e.strategy: e.answer[1] + e.judge[1] for e in estimates},
+        )
+    _print_bench_summary(run, spent)
+    return 2 if stopped else 0
+
+
+def _print_plan(run: "bench.Plan", estimates: list, max_usd: float | None) -> None:
+    subset = run.settings["subset"]
+    chosen = (
+        f", stratified subset of {len(run.questions)} (seed {subset['seed']}): "
+        + ", ".join(q["id"] for q in run.questions)
+        if subset
+        else ""
+    )
+    print(
+        f"split {run.split}: {run.path.name}, sha256 "
+        f"{run.settings['questions_sha256'][:12]}, {len(run.questions)} questions"
+        f"{chosen}"
+    )
+    print(f"results: {run.out}/<strategy>-{run.backend}.jsonl")
+    print(
+        f"\n{'strategy':22} {'todo':>4} {'done':>4}  {'answer $/q mean (max)':>21}  "
+        f"{'judge $/q mean (max)':>20}  {'total mean':>10} {'total max':>9}"
+    )
+    for e in estimates:
+        print(
+            f"{e.strategy:22} {e.questions:4} {run.done[e.strategy]:4}  "
+            f"{e.answer[0]:12.4f} ({e.answer[1]:.4f})  "
+            f"{e.judge[0]:11.4f} ({e.judge[1]:.4f})  "
+            f"{e.mean_usd:10.2f} {e.max_usd:9.2f}"
+        )
+    mean, upper = sum(e.mean_usd for e in estimates), sum(e.max_usd for e in estimates)
+    print(f"{'total':22} {'':4} {'':4}  {'':21}  {'':20}  {mean:10.2f} {upper:9.2f}")
+    print(
+        "(answer $/q: measured on the smoke run, D27; "
+        + (
+            f"Gemini, thinking {run.thinking})"
+            if run.backend == "gemini"
+            else "local: free)"
+        )
+    )
+    if max_usd is not None:
+        verdict = "within" if upper <= max_usd else "ABOVE"
+        print(f"--max-usd {max_usd}: the upper estimate ${upper:.2f} is {verdict} it")
+
+
+def _print_bench_summary(run: "bench.Plan", spent: float) -> None:
+    ids = {q["id"] for q in run.questions}
+    print(f"\nthis run spent ${spent:.4f}\n")
+    print(f"{'strategy':22} {'rows':>4} {'correct':>8} {'answers $':>9} {'judge $':>8}")
+    for s in run.strategies:
+        rows = [
+            r
+            for r in bench.load_rows(bench.results_path(run.out, s, run.backend))
+            if r["id"] in ids
+        ]
+        judge = sum((r.get("judge") or {}).get("cost_usd", 0.0) for r in rows)
+        print(
+            f"{s:22} {len(rows):4} {sum(r['correct'] for r in rows):4}/{len(rows):<3} "
+            f"{sum(r['cost_usd'] for r in rows):9.4f} {judge:8.4f}"
+        )
+    print(f"\nnext: uv run kg report {run.out}")
+
+
 def _estimate_search(questions: list[dict], strat) -> int:
     total = llm.Usage()
     calls = 0
@@ -955,6 +1061,40 @@ def main(argv: list[str] | None = None) -> int:
         help="retrieve only, no LLM call: context sizes and a cost estimate",
     )
     _ablation_flags(ev)
+    be = sub.add_parser(
+        "bench",
+        help="benchmark: every strategy on one split, resumable, with a budget guard",
+    )
+    be.add_argument("--split", required=True, choices=list(evaluation.SPLITS))
+    be.add_argument(
+        "--strategies",
+        required=True,
+        help=f"comma-separated, or `all`: {', '.join(bench.STRATEGIES)}",
+    )
+    be.add_argument(
+        "--subset",
+        type=int,
+        metavar="N",
+        help="a stratified sample of N questions by type (e.g. for graphrag-drift)",
+    )
+    be.add_argument("--seed", type=int, default=0, help="seed of --subset (default 0)")
+    be.add_argument("--backend", default="gemini", choices=llm.BACKENDS)
+    be.add_argument(
+        "--max-usd",
+        type=float,
+        help="needed with Gemini calls: refuse to start above it, stop before passing it",
+    )
+    be.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="no LLM call, no Neo4j: what would run and its estimated cost",
+    )
+    be.add_argument(
+        "--out",
+        type=Path,
+        help="results directory (default eval/results/bench-<date>[-dev]); the same "
+        "directory resumes a run",
+    )
     gr = sub.add_parser(
         "graphrag", help="Microsoft GraphRAG index over the cards (kg/msgraphrag/)"
     )
@@ -1026,6 +1166,17 @@ def main(argv: list[str] | None = None) -> int:
                 not args.no_text2cypher,
                 not args.no_expansion,
             )
+        if args.command == "bench":
+            return cmd_bench(
+                args.split,
+                args.strategies,
+                args.subset,
+                args.seed,
+                args.backend,
+                args.max_usd,
+                args.dry_run,
+                args.out,
+            )
         if args.command == "ask":
             return cmd_ask(
                 args.question,
@@ -1050,6 +1201,7 @@ def main(argv: list[str] | None = None) -> int:
         EmbeddingError,
         llm.AnswerError,
         evaluation.QuestionError,
+        bench.BenchError,
         WazuhError,
         LabOnlyError,
         OSError,
