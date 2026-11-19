@@ -21,9 +21,11 @@
                                                answer and score a question set
     uv run kg eval freeze                      freeze the test split (SHA-256 manifest)
     uv run kg bench --split dev|test --strategies a,b|all [--subset N --seed S]
-                [--backend B] [--max-usd X] [--dry-run] [--out DIR]
+                [--backend B] [--max-usd X] [--dry-run] [--out DIR] [--no-judge]
                                                benchmark run: resumable JSONL per
                                                strategy, budget guard (LLM calls)
+    uv run kg judge-check [--max-usd X] [--dry-run]
+                                               the judge vs hand labels (LLM calls)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
                                                MS GraphRAG index of the cards (LLM
                                                calls; needs `uv sync --extra msgraphrag`)
@@ -37,6 +39,7 @@ kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 
 import argparse
 import contextlib
+import functools
 import hashlib
 import json
 import logging
@@ -616,12 +619,18 @@ def cmd_bench(
     max_usd: float | None = None,
     dry_run: bool = False,
     out: Path | None = None,
+    use_judge: bool = True,
 ) -> int:
+    from kg import judge as judging
+
     names = bench.parse_strategies(strategies)
     thinking = llm.DEFAULT_THINKING
-    run = bench.plan(split, names, backend, subset, seed, out, None, thinking)
-    estimates = bench.estimate(run, None)
+    judge = judging.Judge() if use_judge else None
+    version = judge.version if judge else None
+    run = bench.plan(split, names, backend, subset, seed, out, version, thinking)
+    estimates = bench.estimate(run, judging.cost_per_question if judge else None)
     _print_plan(run, estimates, max_usd)
+    print(f"judge: {version or 'none (automatic `contains` verdicts)'}")
     upper = sum(e.max_usd for e in estimates)
     if dry_run:
         return 0
@@ -637,6 +646,8 @@ def cmd_bench(
             f"the upper estimate ${upper:.2f} is above --max-usd {max_usd}; "
             "raise it, or run fewer strategies or a --subset"
         )
+    if judge or backend == "gemini":
+        llm.gemini_api_key()  # fail before any work when there is no key
     print()
     graph = ReadOnlyGraph.connect() if bench.needs_graph(names) else None
     with graph or contextlib.nullcontext():
@@ -644,6 +655,9 @@ def cmd_bench(
         spent, stopped = bench.run_plan(
             run,
             strategies_,
+            score=functools.partial(judging.score, judge)
+            if judge
+            else bench.deterministic,
             max_usd=max_usd,
             upper={e.strategy: e.answer[1] + e.judge[1] for e in estimates},
         )
@@ -707,6 +721,88 @@ def _print_bench_summary(run: "bench.Plan", spent: float) -> None:
             f"{sum(r['cost_usd'] for r in rows):9.4f} {judge:8.4f}"
         )
     print(f"\nnext: uv run kg report {run.out}")
+
+
+def cmd_judge_check(
+    max_usd: float | None = None, dry_run: bool = False, out: Path | None = None
+) -> int:
+    from datetime import date
+
+    from kg import judge as judging
+
+    judge = judging.Judge()
+    labels = judging.load_labels()
+    questions = {
+        q["id"]: q for q in evaluation.load_questions(evaluation.SPLITS["dev"])
+    }
+    free = [
+        lb
+        for lb in labels
+        if lb["kind"] == "correctness"
+        and judging.plain_decline(lb["answer"])
+        and evaluation.scorer_for(questions[lb["question_id"]]) != "key-points"
+    ]
+    kinds = Counter(lb["kind"] for lb in labels if lb not in free)
+    mean = sum(n * judging.CHECK_COST[k][0] for k, n in kinds.items())
+    upper = sum(n * judging.CHECK_COST[k][1] for k, n in kinds.items())
+    print(
+        f"{len(labels)} labels ({judging.LABELS.name}): "
+        + ", ".join(f"{k} {n}" for k, n in Counter(lb["kind"] for lb in labels).items())
+        + f"; {len(free)} plain declines need no call"
+    )
+    print(f"judge {judge.version}: ~${mean:.2f} (at most ~${upper:.2f})")
+    if dry_run:
+        return 0
+    if max_usd is None or upper > max_usd:
+        raise bench.BenchError(
+            f"judge-check needs --max-usd at or above the upper estimate ${upper:.2f}"
+        )
+    llm.gemini_api_key()
+    results, spent = [], 0.0
+    for lb in labels:
+        if spent + judging.CHECK_COST[lb["kind"]][1] > max_usd:
+            print(
+                f"stopped before {lb['id']}: ${spent:.4f} spent (--max-usd {max_usd})"
+            )
+            break
+        r = judging.check_label(judge, lb, questions[lb["question_id"]])
+        results.append(r)
+        spent += r["cost_usd"]
+        mark = "ok " if r["agree"] else "DIFF"
+        print(
+            f"{mark} {r['id']:34} expected {r['expected']!s:5} judge "
+            f"{r['predicted']!s:5}"
+            + (f" contains {r['contains']!s:5}" if "contains" in r else "")
+            + f"  ${r['cost_usd']:.4f}"
+            + (f"  ! {r['error']}" if r.get("error") else "")
+        )
+    summary = {
+        kind: judging.agreement([r for r in results if r["kind"] == kind])
+        for kind in ("correctness", "faithfulness")
+    }
+    summary["correctness_contains"] = judging.agreement(
+        [r for r in results if r["kind"] == "correctness"], "contains"
+    )
+    print()
+    for name, a in summary.items():
+        if a["n"]:
+            print(
+                f"{name:22} agree {a['agree']}/{a['n']} ({a['share']}), kappa "
+                f"{a['kappa']}; false pos {a['false_pos']}, false neg "
+                f"{a['false_neg']}, no verdict {a['no_verdict']}"
+            )
+    print(f"spent ${spent:.4f}")
+    out = out or evaluation.RESULTS_DIR / f"judge-check-{date.today().isoformat()}.json"
+    doc = {
+        "judge": judge.version,
+        "labels": judging.LABELS.name,
+        "summary": summary,
+        "cost_usd": round(spent, 4),
+        "results": results,
+    }
+    out.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n")
+    print(f"wrote {out}")
+    return 0
 
 
 def _estimate_search(questions: list[dict], strat) -> int:
@@ -1095,6 +1191,20 @@ def main(argv: list[str] | None = None) -> int:
         help="results directory (default eval/results/bench-<date>[-dev]); the same "
         "directory resumes a run",
     )
+    be.add_argument(
+        "--no-judge",
+        action="store_true",
+        help="no LLM judge: automatic `contains` correctness, no faithfulness",
+    )
+    jc = sub.add_parser(
+        "judge-check",
+        help="the judge on hand-labelled answers (eval/judge/labels.jsonl; LLM calls)",
+    )
+    jc.add_argument("--max-usd", type=float, help="needed unless --dry-run")
+    jc.add_argument("--dry-run", action="store_true", help="labels and cost estimate")
+    jc.add_argument(
+        "--out", type=Path, help="default eval/results/judge-check-<date>.json"
+    )
     gr = sub.add_parser(
         "graphrag", help="Microsoft GraphRAG index over the cards (kg/msgraphrag/)"
     )
@@ -1176,7 +1286,10 @@ def main(argv: list[str] | None = None) -> int:
                 args.max_usd,
                 args.dry_run,
                 args.out,
+                not args.no_judge,
             )
+        if args.command == "judge-check":
+            return cmd_judge_check(args.max_usd, args.dry_run, args.out)
         if args.command == "ask":
             return cmd_ask(
                 args.question,

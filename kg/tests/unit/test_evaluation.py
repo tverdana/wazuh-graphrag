@@ -267,3 +267,102 @@ def test_dev_set_is_the_template() -> None:
     assert DEV.read_text(encoding="utf-8") == evaluation.dumps_questions(questions)
     test = evaluation.load_questions(evaluation.SPLITS["test"])
     assert evaluation.leaks(questions, test) == []
+
+
+def test_scorer_for_each_gold_shape() -> None:
+    assert evaluation.scorer_for(question(gold_answer=["Database team"])) == "set"
+    assert evaluation.scorer_for(question(gold_answer=[["lab-web-01", "Web"]])) == "set"
+    assert evaluation.scorer_for(question(gold_answer=[735])) == "numeric"
+    assert evaluation.scorer_for(question(gold_answer=[[19009, 441]])) == "set"
+    assert evaluation.scorer_for(question(gold_answer=[True])) == "key-points"
+    assert evaluation.scorer_for(question(gold_answer=["x" * 81])) == "key-points"
+    assert evaluation.scorer_for(question(type="unanswerable")) == "decline"
+    sm = question(type="sensemaking", gold_answer=[["T1110", 37]])
+    assert evaluation.scorer_for(sm) == "key-points"
+
+
+def test_compare_set_is_exact_on_rows_and_items() -> None:
+    gold = [["lab-jump-01", "Infrastructure team"], ["lab-web-01", "Web Platform team"]]
+    ok = evaluation.compare_set(
+        gold,
+        [
+            "lab-web-01, owned by the Web Platform team",
+            "lab-jump-01 (Infrastructure team)",
+        ],
+    )
+    assert ok["correct"] and ok["matched"] == 2 and ok["extra"] == []
+    swapped = evaluation.compare_set(
+        gold, ["lab-web-01: Infrastructure team", "lab-jump-01: Web Platform team"]
+    )
+    assert not swapped["correct"] and swapped["missing"] == gold
+    techniques = ["T1110", "T1110.001"]
+    assert not evaluation.compare_set(techniques, ["T1110.001"])["correct"]
+    extra = evaluation.compare_set(techniques, ["T1110", "T1110.001", "T1078"])
+    assert not extra["correct"] and extra["extra"] == ["T1078"]
+    assert evaluation.compare_set([[19009, 441]], ["rule 19009, 441 alerts"])["correct"]
+    assert not evaluation.compare_set([[19009, 441]], ["rule 19009, 353 alerts"])[
+        "correct"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("item", "number"),
+    [
+        ("735", 735.0),
+        ("735 alerts", 735.0),
+        ("1,234 alerts", 1234.0),
+        ("492 + 55 + 45 + 143 = 735", 735.0),
+        ("lab-web-01", None),
+        ("T1110", None),
+        ("about 7.5", 7.5),
+    ],
+)
+def test_item_number(item, number) -> None:
+    assert evaluation.item_number(item) == number
+
+
+def test_compare_numeric_needs_one_matching_number() -> None:
+    assert evaluation.compare_numeric([735], ["735"])["correct"]
+    assert not evaluation.compare_numeric([735], ["592"])["correct"]
+    assert not evaluation.compare_numeric([735], ["735", "592"])["correct"]
+    assert not evaluation.compare_numeric([735], [])["correct"]
+
+
+def test_compare_key_points_thresholds() -> None:
+    points = ["a", "b", "c", "d"]
+    assert evaluation.compare_key_points(points, [True, True, True, False], True)[
+        "correct"
+    ]
+    assert not evaluation.compare_key_points(points, [True, True, False, False], True)[
+        "correct"
+    ]
+    # key points derived from gold rows: every row is needed
+    assert not evaluation.compare_key_points(points, [True] * 3 + [False], False)[
+        "correct"
+    ]
+    assert evaluation.row_key_points([["lab-web-01", 29], "x"]) == [
+        "lab-web-01; 29",
+        "x",
+    ]
+
+
+def test_precision_at_k_counts_items_with_a_gold_entity() -> None:
+    items = [
+        Item("a", "host", ["Host:lab-db-01"], 0.9, "x", 10),
+        Item("b", "rule", ["Rule:1"], 0.8, "x", 10),
+        Item("c", "rule", ["Rule:2", "Team:Database team"], 0.7, "x", 10),
+        Item("d", "rule", ["Rule:3"], 0.6, "x", 10),
+    ]
+    q = question(
+        gold_answer=["Database team"],
+        gold_entity_ids=["Host:lab-db-01", "Team:Database team"],
+    )
+    s = evaluation.score(q, answer("Database team", items))
+    assert s["precision_at_k"] == 0.5 and s["recall_at_k"] == 1.0
+    assert (
+        evaluation.score(question(type="unanswerable"), answer("x", items))[
+            "precision_at_k"
+        ]
+        is None
+    )
+    assert evaluation.score(q, answer("x", []))["precision_at_k"] is None

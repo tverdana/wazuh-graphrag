@@ -642,3 +642,39 @@ def test_drift_runs_primer_follow_ups_and_reduce(index, gemini_key):
     }
     assert trace["records"]["reports"] == ["0", "1"]
     assert trace["errors"] == []
+
+
+def test_search_evidence_puts_reduce_records_first_within_the_budget() -> None:
+    """The faithfulness judge's context for Global/DRIFT: the records read, those
+    cited in the reduce input first, while they fit the budget."""
+    from types import SimpleNamespace as NS
+
+    from kg.retrieval import Retrieval
+    from kg.retrieval.graphrag import GraphragDrift
+
+    index = NS(
+        reports=[NS(community_id="3", title="R3", full_content="r" * 300)],
+        text_units=[
+            NS(short_id=i, document_id=f"card/{i}", text=f"text {i} <x>")
+            for i in range(4)
+        ],
+        entities=[NS(short_id=0, title="E", description="d")],
+        relationships=[],
+    )
+    search = GraphragDrift.__new__(GraphragDrift)
+    search.index = index
+    trace = {
+        "records": {"reports": ["3"], "sources": ["0", "1", "2"]},
+        "reduce_records": {"sources": ["2"], "entities": ["9"]},  # 9 was not read
+    }
+    run = Retrieval("q", "graphrag-drift", "", [], [], 0, 0.0, trace=trace)
+    text, dropped = search.evidence(run, budget=10_000)
+    assert dropped == 0 and text.startswith('<context>\n<card id="card/2"')
+    assert (
+        text.index('id="card/2"')
+        < text.index('<report id="3"')
+        < text.index('id="card/0"')
+    )
+    assert "text 2 &lt;x&gt;" in text and "card/3" not in text and "<entity" not in text
+    text, dropped = search.evidence(run, budget=60)  # cards ~18 tokens, report ~113
+    assert dropped == 1 and "<report" not in text and 'id="card/1"' in text

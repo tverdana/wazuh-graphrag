@@ -54,7 +54,7 @@ COST_PER_QUESTION = {
     "graphrag-drift": (0.2304, 0.2592),
 }
 # the settings every row of one results file shares
-RUN_KEYS = ("split", "questions_sha256", "subset", "thinking", "judge")
+RUN_KEYS = ("split", "questions_sha256", "subset", "thinking", "judge_version")
 
 
 class BenchError(RuntimeError):
@@ -186,7 +186,7 @@ def plan(
         "questions_sha256": evaluation.sha256_file(path),
         "subset": None if subset is None else {"n": subset, "seed": seed},
         "thinking": thinking if backend == "gemini" else None,
-        "judge": judge,
+        "judge_version": judge,
     }
     run = Plan(
         split,

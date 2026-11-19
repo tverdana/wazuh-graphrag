@@ -178,12 +178,49 @@ def test_cli_bench_needs_a_budget_and_refuses_above_it(
         bench, "make_strategies", lambda names, *a: dict.fromkeys(names)
     )
     monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: None)
-    assert cli.main([*argv[:4], "vector", "--max-usd", "0.5", "--subset", "2"]) == 0
+    run = [*argv[:4], "vector", "--max-usd", "0.5", "--subset", "2", "--no-judge"]
+    assert cli.main(run) == 0
     out = capsys.readouterr().out
+    assert "judge: none" in out
     assert (
         "this run spent $0.0060" in out and "vector                    2    2/2" in out
     )
-    assert cli.main([*argv[:4], "vector", "--max-usd", "0.5", "--subset", "2"]) == 0
+    assert cli.main(run) == 0
     assert "nothing to do" in capsys.readouterr().out
     rows = (splits / "results").glob("*/vector-gemini.jsonl")
     assert [len(f.read_text().splitlines()) for f in rows] == [2]
+
+
+def test_cli_bench_with_a_fake_judge_counts_its_cost(
+    splits, monkeypatch, capsys
+) -> None:
+    from kg import judge as judging
+
+    def generate(system, user, schema):
+        if "declined" in schema["properties"]:
+            text = '{"declined": false, "items": ["Database team"]}'
+        else:
+            text = '{"claims": [{"claim": "c", "evidence": "", "supported": true}]}'
+        return llm.Generation(text, "j", llm.Usage(1000, 50, 50), 0.5, "stop")
+
+    real = judging.Judge
+    monkeypatch.setattr(judging, "Judge", lambda: real(generate))
+    monkeypatch.setattr(retrieval, "answer", fake_answer)
+    monkeypatch.setattr(
+        bench, "make_strategies", lambda names, *a: dict.fromkeys(names)
+    )
+    monkeypatch.setattr(cli.ReadOnlyGraph, "connect", lambda: None)
+    monkeypatch.setenv("GEMINI_API_KEY", "test-placeholder")
+    argv = ["bench", "--split", "dev", "--strategies", "vector", "--subset", "1"]
+    assert cli.main([*argv, "--max-usd", "0.5"]) == 0
+    out = capsys.readouterr().out
+    judge_cost = 2 * (1000 * 1.5 + 100 * 7.5) / 1e6
+    assert f"this run spent ${COST + judge_cost:.4f}" in out
+    [row] = bench.load_rows(next((splits / "results").glob("*/vector-gemini.jsonl")))
+    assert row["scorer"] == "set" and row["correct"] is True
+    assert row["faithfulness"] == 1.0 and row["citations_in_context"] is True
+    assert row["judge"]["calls"] == 2
+    assert row["judge"]["version"] == row["judge_version"] == real(generate).version
+    assert row["judge"]["context"]["source"] == "prompt context"
+    assert cli.main([*argv, "--max-usd", "0.5"]) == 0  # resumes: same judge version
+    assert "nothing to do" in capsys.readouterr().out

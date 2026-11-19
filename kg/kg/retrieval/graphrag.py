@@ -47,7 +47,16 @@ from types import SimpleNamespace
 
 from kg.embeddings import TokenCounter
 from kg.msgraphrag import OUTPUT_DIR, load_settings, read_table, require
-from kg.retrieval import CONTEXT_BUDGET, Answer, Item, Retrieval, _escape, llm, prompt
+from kg.retrieval import (
+    CONTEXT_BUDGET,
+    Answer,
+    Item,
+    Retrieval,
+    _escape,
+    estimate_tokens,
+    llm,
+    prompt,
+)
 
 # graphrag's query CLI default (`--community-level 2`): reports of communities up to
 # level 2, each entity's deepest one
@@ -583,6 +592,59 @@ class _GraphragSearch:
 
     async def _search(self, question, model, budget):
         raise NotImplementedError
+
+    def evidence(self, retrieval: Retrieval, budget: int) -> tuple[str, int]:
+        """The records this search read, as context for the faithfulness judge
+        (kg.judge): reports (full content), text units (card text), entity and
+        relationship descriptions. Records cited in what reached the reduce call come
+        first, then the rest by kind and id, while they fit `budget` estimated tokens.
+        (context, records left out)."""
+        read = retrieval.trace.get("records", {})
+        reduced = retrieval.trace.get("reduce_records", {})
+        text = self._record_texts()
+        order = [
+            (k, i) for k in KINDS for i in reduced.get(k, ()) if i in read.get(k, ())
+        ]
+        order += [(k, i) for k in KINDS for i in read.get(k, ()) if (k, i) not in order]
+        blocks, used, dropped = [], 0, 0
+        for kind, i in order:
+            block = text[kind].get(str(i))
+            if block is None:
+                continue
+            cost = estimate_tokens(block)
+            if used + cost > budget:
+                dropped += 1
+                continue
+            blocks.append(block)
+            used += cost
+        return "<context>\n" + "\n".join(blocks) + "\n</context>", dropped
+
+    def _record_texts(self) -> dict[str, dict[str, str]]:
+        """{kind: {short id: the record wrapped as an element}}, escaped."""
+        idx = self.index
+        return {
+            "reports": {
+                str(r.community_id): f'<report id="{r.community_id}" title='
+                f'"{_escape(r.title, True)}">\n{_escape(r.full_content)}\n</report>'
+                for r in idx.reports
+            },
+            "sources": {
+                str(u.short_id): f'<card id="{_escape(u.document_id, True)}" '
+                f'source="{u.short_id}">\n{_escape(u.text)}\n</card>'
+                for u in idx.text_units
+            },
+            "entities": {
+                str(e.short_id): f'<entity id="{e.short_id}" title="'
+                f'{_escape(e.title, True)}">\n{_escape(e.description or "")}\n</entity>'
+                for e in idx.entities
+            },
+            "relationships": {
+                str(r.short_id): f'<relationship id="{r.short_id}" source="'
+                f'{_escape(r.source, True)}" target="{_escape(r.target, True)}">\n'
+                f"{_escape(r.description or '')}\n</relationship>"
+                for r in idx.relationships
+            },
+        }
 
 
 def is_not_found(text: str) -> bool:

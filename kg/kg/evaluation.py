@@ -13,12 +13,19 @@ Splits (SPLITS): `dev` may be used to tune retrieval code and prompts; `test` is
 frozen (`kg eval freeze` writes MANIFEST, the SHA-256 of the file) and runs refuse
 a test file that does not match it (check_frozen).
 
-Scoring, per answer:
-- correct (automatic): an unanswerable question (empty gold_answer) needs
-  "not found in the data"; otherwise every gold value must appear in the answer
-  (case-insensitive, as a whole token: T1110 does not match T1110.001);
+Scoring, per answer (score(); `kg eval` and `kg bench --no-judge`):
+- correct (automatic, "contains"): an unanswerable question (empty gold_answer)
+  needs "not found in the data"; otherwise every gold value must appear in the
+  answer (case-insensitive, as a whole token: T1110 does not match T1110.001);
 - recall@k: the share of gold_entity_ids found in the entity ids of the k
-  context items (none for unanswerable questions).
+  context items; precision@k: the share of the k items that hold a gold entity
+  (both none without gold entities).
+
+With the judge (`kg bench`, kg.judge), scorer_for() picks the correctness scorer:
+`set` and `numeric` compare the values the judge extracted from the answer with the
+gold rows (compare_set, compare_numeric: exact, no extra item), `decline` needs a
+declined answer without values, `key-points` counts the key points the judge found
+covered (compare_key_points).
 
 Fairness: every gold entity must be described by a card (undescribed()), so a
 question is answerable from the data the shared text corpus covers.
@@ -248,6 +255,100 @@ def value_present(value: str, text: str) -> bool:
     return re.search(pattern, text or "", re.IGNORECASE) is not None
 
 
+def scorer_for(question: dict) -> str:
+    """decline (unanswerable), key-points (sensemaking, or gold rows that are not
+    short values), numeric (one number), else set (rows of short values)."""
+    rows = question["gold_answer"]
+    if question["type"] == "unanswerable":
+        return "decline"
+    if question["type"] == "sensemaking":
+        return "key-points"
+    if len(rows) == 1 and _is_number(rows[0]):
+        return "numeric"
+    if all(_short(v) for row in rows for v in _parts(row)):
+        return "set"
+    return "key-points"
+
+
+def _parts(row) -> list:
+    return row if isinstance(row, list) else [row]
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, int | float) and not isinstance(value, bool)
+
+
+def _short(value) -> bool:
+    return (isinstance(value, str) or _is_number(value)) and len(str(value)) <= 80
+
+
+def compare_set(gold_answer: list, items: list[str]) -> dict:
+    """Exact set match: every gold row (all of its values, as whole tokens) is in some
+    extracted item, and every item matches a gold row."""
+    rows = [[str(v) for v in _parts(row)] for row in gold_answer]
+    matched, extra = set(), []
+    for item in items:
+        hits = {
+            i
+            for i, values in enumerate(rows)
+            if all(value_present(v, item) for v in values)
+        }
+        matched |= hits
+        if not hits:
+            extra.append(item)
+    missing = [gold_answer[i] for i in range(len(rows)) if i not in matched]
+    return {
+        "correct": not missing and not extra,
+        "items": items,
+        "matched": len(matched),
+        "missing": missing,
+        "extra": extra,
+    }
+
+
+NUMBER = re.compile(r"(?<![\w.-])\d[\d,]*(?:\.\d+)?(?![\w-])")
+
+
+def item_number(item: str) -> float | None:
+    """The number an extracted item states: the last stand-alone one (`735 alerts`,
+    `... = 735`); digits inside ids (lab-web-01, T1110) do not count."""
+    found = NUMBER.findall(item)
+    return float(found[-1].replace(",", "")) if found else None
+
+
+def compare_numeric(gold_answer: list, items: list[str]) -> dict:
+    """One extracted item whose number equals the gold number."""
+    numbers = [item_number(item) for item in items]
+    expected = float(gold_answer[0])
+    return {
+        "correct": len(numbers) == 1 and numbers[0] == expected,
+        "items": items,
+        "numbers": numbers,
+        "expected": gold_answer[0],
+    }
+
+
+def row_key_points(gold_answer: list) -> list[str]:
+    """Key points for gold rows that are not short values: one per row."""
+    return ["; ".join(str(v) for v in _parts(row)) for row in gold_answer]
+
+
+# a sensemaking answer is correct when it covers this share of the key points
+KEY_POINTS_PASS = 0.75
+
+
+def compare_key_points(points: list[str], covered: list[bool], sensemaking: bool):
+    """Sensemaking: covered share >= KEY_POINTS_PASS; key points from gold rows: all."""
+    share = sum(covered) / len(points)
+    return {
+        "correct": share >= (KEY_POINTS_PASS if sensemaking else 1.0),
+        "key_points": len(points),
+        "covered": sum(covered),
+        "share": round(share, 3),
+        "missed": [p for p, ok in zip(points, covered, strict=True) if not ok],
+    }
+
+
 def score(question: dict, answer: Answer) -> dict:
     gold = set(question["gold_entity_ids"])
     context = set(answer.context_entity_ids)
@@ -261,11 +362,14 @@ def score(question: dict, answer: Answer) -> dict:
     else:
         missing = []
         correct = answer.not_found
+    k = len(answer.retrieval.items)
+    relevant = [i for i in answer.retrieval.items if gold & set(i.entity_ids)]
     return {
         "correct": correct,
         "missing_values": missing,
-        "k": len(answer.retrieval.items),
+        "k": k,
         "recall_at_k": len(gold & context) / len(gold) if gold else None,
+        "precision_at_k": len(relevant) / k if gold and k else None,
         "gold_entities_missed": sorted(gold - context),
     }
 
