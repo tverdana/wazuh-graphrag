@@ -1017,3 +1017,31 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   p = 0.22 on 12 questions: the harness works; 12 questions cannot separate them.
 - **Stage 3 spend**: unit-test leak ~$0.04 (D29), judge check $0.2703, dev calibration
   $0.7569: **~$1.07**.
+
+## D32. The test set: teammates' questions, triaged
+
+- **Source**: Taufiq's 30 plain-English questions and Felix's 14 in our schema
+  (`eval/incoming/`, as received; an e-mail address removed). Every decision is in
+  [eval/incoming/TRIAGE.md](../eval/incoming/TRIAGE.md); the result is `test.jsonl`, 34
+  questions (Felix 14, Taufiq 20): single-hop 5, multi-hop 9, aggregation 9,
+  coverage-gap 3, unanswerable 7, sensemaking 1.
+- **Triage rules** (the user's): keep what the data answers or a real "the data can't
+  tell" question; edit only to make a question answerable and unambiguous (3 of Taufiq's,
+  1 of Felix's; originals in `notes`); drop what depends on things outside the data (the
+  README scenario table, security advice: 4) and near-duplicates of dev (5). "Can we
+  tell …" questions are typed by what the data supports (t-22: rule 40112 answers it).
+  One more drop is ours: t-05 asks the same as Felix's cg-4, which stays.
+- **Overlap with dev**: embeddings (`qwen3-embedding:0.6b`, cosine of raw texts) rank
+  candidates, reading decides: every pair in this domain scores 0.50–0.85, and the top
+  score (sh-4 ↔ cg-1, 0.852) is lexical, while a paraphrase (t-27 ↔ sm-1) scores 0.652.
+- **Gold**: `kg gold` on the snapshot graph, nothing copied. Felix's gold reproduced for 11
+  of 14; mh-3 left out root (a destination user of every sudo alert), cg-4's row value
+  "no agent" is a phrase that correct answers rarely contain verbatim (now "agent"), and
+  two sm-3 key points named evidence that is in neither the gold rows nor the cards.
+  "Data can't tell" questions express the missing field with `keys()` on existing nodes
+  (`'person' IN keys(a)`), since an unknown label or property makes Neo4j print warnings
+  on every `kg gold` run.
+- **Ids**: Taufiq's questions keep their number (`t-01`…`t-30`); the schema check accepts
+  that form for any type.
+- **Known limits**: one sensemaking question; 34 questions give ~±16-point overall
+  intervals; mh-3 and mh-4 need links (user, IP per rule) the cards do not state.
