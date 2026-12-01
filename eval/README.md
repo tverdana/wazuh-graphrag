@@ -50,7 +50,7 @@ One JSON object per line (JSONL), UTF-8, with exactly these keys:
 
 | Key | Type | Written by | Meaning |
 |---|---|---|---|
-| `id` | string | you | unique in both splits; prefix by type: `sh-`, `mh-`, `ag-`, `cg-`, `un-`, `sm-` |
+| `id` | string | you | unique in both splits; prefix by type: `sh-`, `mh-`, `ag-`, `cg-`, `un-`, `sm-`; Taufiq's test questions keep their original number, `t-01`…`t-30` (`incoming/TRIAGE.md`) |
 | `type` | string | you | `single-hop`, `multi-hop`, `aggregation`, `coverage-gap`, `unanswerable` or `sensemaking` |
 | `question` | string | you | what an analyst would ask, in plain English |
 | `gold_cypher` | string | you | read-only Cypher on the snapshot graph that answers it (conventions below) |
