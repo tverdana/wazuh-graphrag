@@ -189,6 +189,24 @@ async def test_rejected_cypher_has_no_query(engine):
     }
 
 
+async def test_browser_query_adds_what_the_question_names(engine):
+    engine.answer = {
+        "cited": ("Host:lab-web-01",),
+        "links": (
+            {"entity_id": "Runbook:runbooks/ssh-bruteforce", "how": "name"},
+            {"entity_id": "Rule:5712", "how": "id"},
+            {"entity_id": "Technique:T1078", "how": "vector"},  # a guess: left out
+        ),
+    }
+    out = await server.ask_graph("Which hosts raised alerts of the SSH runbook?")
+    assert out.cited_ids == ["Host:lab-web-01"]
+    assert out.browser_query.startswith(
+        'MATCH (n)\nWHERE (n:Host AND n.id IN ["lab-web-01"])\n'
+        '   OR (n:Runbook AND n.id IN ["runbooks/ssh-bruteforce"])\n'
+        "   OR (n:Rule AND n.id IN [5712])\nWITH"
+    )
+
+
 async def test_answer_without_citations_has_no_browser_query(engine):
     engine.answer = {"text": "not found in the data", "cited": ()}
     out = await server.ask_graph("Which team owns lab-mail-01?")

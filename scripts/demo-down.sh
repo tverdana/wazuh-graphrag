@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Stop the demo cleanly: playground, asset_agent, MCP server, then the Wazuh lab
-# containers. Lab data (volumes, certs, read-only users) is kept.
+# Stop the demo cleanly: playground, asset_agent, kg_mcp, MCP server, Neo4j, then the
+# Wazuh lab containers. Lab data (volumes, certs, read-only users) and the graph
+# (Neo4j volume) are kept.
 #
 #   scripts/demo-down.sh
 set -uo pipefail
@@ -30,8 +31,12 @@ stop_port() {  # stop_port <name> <port>: SIGTERM the listener, SIGKILL after 10
 echo "==> Stopping processes"
 stop_port playground 8502
 stop_port asset_agent 8030
+stop_port kg-mcp 8040
 stop_port wazuh-mcp 8020
-rm -f "$ROOT/.run/wazuh-mcp.pid"
+rm -f "$ROOT/.run/wazuh-mcp.pid" "$ROOT/.run/kg-mcp.pid" "$ROOT/.run/kg-mcp.backend"
+
+echo "==> Stopping Neo4j (graph data kept in its volume)"
+"$ROOT/kg/kg.sh" down
 
 echo "==> Stopping the Wazuh lab (data kept; 'lab/lab.sh nuke' would delete it)"
 "$ROOT/lab/lab.sh" down

@@ -1,6 +1,8 @@
 """Demo health check (LAB only, read-only identities only).
 
-    uv run --project wazuh_mcp python -I scripts/health.py [--wait SECONDS]
+    uv run --project kg_mcp python -I scripts/health.py [--wait SECONDS]
+
+(kg_mcp's environment holds wazuh_mcp, kg and the Neo4j driver.)
 
 Prints one table row per check. Required checks are retried until they pass or
 --wait expires; asset_agent and the playground are informational because they
@@ -16,8 +18,10 @@ import time
 from pathlib import Path
 
 import httpx
+from kg.client import ReadOnlyGraph
+from kg.embeddings import MODEL as EMBEDDING_MODEL
+from kg.embeddings import ollama_base
 from mcp.client import Client
-
 from wazuh_mcp.clients import WazuhApi, WazuhIndexer, _ssl_context
 from wazuh_mcp.knowledge import load_bundle
 from wazuh_mcp.settings import load_settings
@@ -115,6 +119,64 @@ async def check_mcp():
     )
 
 
+async def check_graph():
+    def counts() -> dict:
+        with ReadOnlyGraph.connect() as graph:  # kg/.env, or KG_ENV_FILE
+            return graph.query(
+                "MATCH (n) WITH count(n) AS nodes "
+                "OPTIONAL MATCH (a:Alert) WITH nodes, count(a) AS alerts "
+                "OPTIONAL MATCH (c:Card) WHERE c.embedding IS NOT NULL "
+                "RETURN nodes, alerts, count(c) AS cards"
+            )[0]
+
+    try:
+        row = await asyncio.to_thread(counts)
+    except Exception as e:
+        return FAIL, f"cannot read the graph ({type(e).__name__}) — kg/kg.sh up"
+    good = row["alerts"] > 0 and row["cards"] > 0
+    return (OK if good else FAIL), (
+        f"{row['nodes']} nodes, {row['alerts']} alerts, {row['cards']} embedded cards "
+        "(read-only session)"
+    )
+
+
+async def check_ollama():
+    try:
+        async with httpx.AsyncClient(timeout=3) as client:
+            resp = await client.get(f"{ollama_base()}/api/tags")
+    except httpx.HTTPError:
+        return FAIL, f"not running at {ollama_base()} — start Ollama"
+    names = {m["name"] for m in resp.json().get("models", [])}
+    embed = any(n.split(":latest")[0] == EMBEDDING_MODEL for n in names)
+    local = any(n.startswith("wg-qwen9b") for n in names)
+    return (OK if embed else FAIL), (
+        f"{EMBEDDING_MODEL} {'present' if embed else 'MISSING'} (kg_mcp linking); "
+        f"wg-qwen9b {'present' if local else 'missing: no local backend'}"
+    )
+
+
+async def check_kg_mcp():
+    try:
+        async with Client("http://127.0.0.1:8040/mcp") as client:
+            tools = (await client.list_tools()).tools
+    except Exception:
+        return FAIL, "not reachable at http://127.0.0.1:8040/mcp — scripts/kg-mcp.sh up"
+    names = [t.name for t in tools]
+    good = names == ["ask_graph"] and tools[0].annotations.read_only_hint
+    backend_file = ROOT / ".run" / "kg-mcp.backend"
+    backend = backend_file.read_text().strip() if backend_file.is_file() else "?"
+    return (OK if good else FAIL), (
+        f"{len(names)} read-only tool ({', '.join(names)}), backend {backend}; "
+        "not called (an answer costs LLM tokens)"
+    )
+
+
+async def check_http(url: str):
+    async with httpx.AsyncClient(timeout=3) as client:
+        resp = await client.get(url)
+    return (OK if resp.status_code == 200 else FAIL), f"{url} -> {resp.status_code}"
+
+
 async def check_knowledge():
     concepts = load_bundle()
     return OK, f"knowledge/ OKF bundle: {len(concepts)} concepts"
@@ -153,6 +215,10 @@ async def run_checks(settings, api, indexer) -> list[tuple[str, bool, str, str]]
         ("Read-only enforced", True, check_write_denied(settings, api)),
         ("Fresh alerts indexed", True, check_fresh_alerts(indexer)),
         ("MCP server :8020", True, check_mcp()),
+        ("Neo4j graph :7687", True, check_graph()),
+        ("Neo4j Browser :7474", True, check_http("http://127.0.0.1:7474/browser/")),
+        ("Ollama :11434", True, check_ollama()),
+        ("kg_mcp :8040", True, check_kg_mcp()),
         ("Knowledge bundle", True, check_knowledge()),
         ("Gemini credentials", True, check_gemini_key()),
         (

@@ -132,11 +132,23 @@ async def test_ask_graph_over_http(server_url):
 
 
 def test_browser_query_shows_alert_counts():
-    query = browser_query(["Host:lab-web-01", "Rule:5712", "Team:Web Platform team"])
+    query = browser_query(
+        [
+            "Host:lab-web-01",
+            "Rule:5712",
+            "Team:Web Platform team",
+            "Runbook:runbooks/ssh-bruteforce",
+        ]
+    )
     with ReadOnlyGraph.connect() as graph:
         count = graph.query(
             "MATCH (:Host {id: 'lab-web-01'})<-[:RAISED_ON]-(x:Alert)"
             "-[:TRIGGERED_BY]->(:Rule {id: 5712}) RETURN count(x) AS n"
+        )[0]["n"]
+        covered = graph.query(
+            "MATCH (:Host {id: 'lab-web-01'})<-[:RAISED_ON]-(x:Alert)-[:TRIGGERED_BY]"
+            "->(:Rule)<-[:COVERS]-(:Runbook {id: 'runbooks/ssh-bruteforce'}) "
+            "RETURN count(DISTINCT x) AS n"
         )[0]["n"]
         _, rows = graph.records(query, timeout=10, limit=100)
     links = {
@@ -147,10 +159,15 @@ def test_browser_query_shows_alert_counts():
         for row in rows
         if row[2] or row[3]
     }
-    assert count > 0
+    assert 0 < count < covered
     assert links == {
         ("lab-web-01", 5712): ([], ("ALERTS", {"alerts": count})),
         ("lab-web-01", "Web Platform team"): (["OWNED_BY"], None),
+        ("lab-web-01", "runbooks/ssh-bruteforce"): (
+            [],
+            ("ALERTS", {"alerts": covered}),
+        ),
+        ("runbooks/ssh-bruteforce", 5712): (["COVERS"], None),
     }
 
 

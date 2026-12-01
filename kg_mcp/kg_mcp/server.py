@@ -18,8 +18,9 @@ Design:
 - The question is capped (MAX_QUESTION_CHARS) and stripped of control characters;
   one question runs at a time, and the caller gets an error after ASK_TIMEOUT_S.
 - The answer is model output: it comes back with the ids it cites, the Cypher as it
-  ran after the guard, and a Neo4j Browser query that shows the cited entities and
-  the relationships between them. The agent displays it; it never runs it.
+  ran after the guard, and a Neo4j Browser query that shows the cited entities (and
+  those the question names) and the relationships between them. The agent displays
+  it; it never runs it.
 - Errors become short ToolError messages, never tracebacks or secrets.
 """
 
@@ -117,8 +118,9 @@ class GraphAnswer(BaseModel):
     cited_outside_context: list[str]
     cypher: CypherQuery | None
     browser_query: str | None = Field(
-        description="Cypher for Neo4j Browser: the cited entities, their relationships "
-        "and alert counts (virtual ALERTS relationships)"
+        description="Cypher for Neo4j Browser: the cited entities and those the "
+        "question names, their relationships and alert counts (virtual ALERTS "
+        "relationships)"
     )
     browser_url: str | None
     alerts_until: str | None = Field(
@@ -228,13 +230,14 @@ def clean_question(question: str) -> str:
     return text
 
 
-def browser_query(cited_ids: list[str]) -> str | None:
-    """Cypher that shows the cited entities in Neo4j Browser: their relationships
-    with each other, and per host the alerts of each cited rule or technique as a
-    virtual ALERTS relationship (apoc.create.vRelationship, not stored). Only ids
-    of a known label with a plain value get in, so the query is always read-only."""
+def browser_query(entity_ids: list[str]) -> str | None:
+    """Cypher that shows entities in Neo4j Browser: their relationships with each
+    other, and per host the alerts that reach each shown rule, technique (detected by
+    the rule) or runbook (covering the rule) as a virtual ALERTS relationship
+    (apoc.create.vRelationship, not stored). Only ids of a known label with a plain
+    value get in, so the query is always read-only."""
     by_label: dict[str, list] = {}
-    for eid in cited_ids:
+    for eid in entity_ids:
         try:
             label, node_id = parse_entity_id(eid)
         except ValueError:
@@ -253,13 +256,12 @@ def browser_query(cited_ids: list[str]) -> str | None:
     )
     return (
         f"MATCH (n)\nWHERE {match}\n"
-        "WITH collect(n) AS cited\n"
-        "UNWIND cited AS a\n"
-        "UNWIND cited AS b\n"
+        "WITH collect(n) AS shown\n"
+        "UNWIND shown AS a\n"
+        "UNWIND shown AS b\n"
         "OPTIONAL MATCH (a)-[r]->(b)\n"
-        "OPTIONAL MATCH (a:Host)<-[:RAISED_ON]-(x:Alert)-[:TRIGGERED_BY]->(:Rule)"
-        "-[:DETECTS*0..1]->(b)\n"
-        "  WHERE b:Rule OR b:Technique\n"
+        "OPTIONAL MATCH (a:Host)<-[:RAISED_ON]-(x:Alert)-[:TRIGGERED_BY]->(rule:Rule)\n"
+        "  WHERE rule = b OR (rule)-[:DETECTS]->(b) OR (b:Runbook AND (b)-[:COVERS]->(rule))\n"
         "WITH a, b, collect(DISTINCT r) AS rels, count(DISTINCT x) AS alerts\n"
         "RETURN a, b, rels,\n"
         '       CASE WHEN alerts > 0 THEN apoc.create.vRelationship(a, "ALERTS", '
@@ -285,7 +287,14 @@ def to_output(result: Answer, alerts_until: str | None) -> GraphAnswer:
         if t2c
         else None
     )
-    query = browser_query(result.cited_ids)
+    # what the question names (linked by id or name, not the vector guesses) and
+    # what the answer cites
+    named = [
+        link["entity_id"]
+        for link in result.retrieval.trace.get("links") or []
+        if link.get("how") in ("id", "name")
+    ]
+    query = browser_query(list(dict.fromkeys([*result.cited_ids, *named])))
     usage = result.usage
     return GraphAnswer(
         question=result.question,
@@ -382,6 +391,9 @@ def main() -> None:
     settings = load_settings()  # fail fast: NEO4J_PASSWORD, local Neo4j, backend
     check_local(settings.uri)
     backend = llm_backend()
+    # build the strategy now (it reads the graph's names): the first question is not
+    # slower than the others, and a Neo4j that is down stops the server here
+    set_engine(HybridEngine(ReadOnlyGraph.connect(settings), backend))
     log.info(
         "kg-mcp (read-only) on http://%s:%d/mcp -> Neo4j %s (database %s), strategy %s, "
         "backend %s",
@@ -397,6 +409,10 @@ def main() -> None:
         host=MCP_HOST,
         port=MCP_PORT,
         streamable_http_path="/mcp",
+        # no MCP sessions: ask_graph keeps no state per client, and a restarted server
+        # (e.g. `scripts/kg-mcp.sh up local`) must not leave the agent with a session
+        # id the new process rejects ("Session not found")
+        stateless_http=True,
     )
 
 
