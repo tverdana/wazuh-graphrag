@@ -1070,3 +1070,28 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   IPs seen on other hosts as contrast, why the data cannot tell) and 4 wrong assertions
   (an owner for a host that does not exist, the same hedged, an IP for a host without
   alerts, the same hedged and partial). 75 labels in all.
+- **Check** (`kg judge-check`, 75 labels, 2026-12-01,
+  [results](../eval/results/judge-check-2026-12-01-hydrogen.json), $0.286): correctness
+  64/65 (κ 0.97): the 8 decline labels 8/8, the 57 labels of stage 3 56/57 (the same miss
+  as in D30, a team named as context); faithfulness 10/10.
+
+## D34. The judge stays gemini-4-hydrogen; Gemini 3.1 Flash-Lite was tried
+
+- **Why try it**: the judge is ~40 % of the test benchmark's cost (~$5.8 of ~$14.4).
+  `gemini-3.1-flash-lite` costs $0.25 / $1.50 per 1M tokens against Hydrogen's $1.50 /
+  $7.50, and supports thinking level `minimal`, which Gemini 4 models do not
+  (https://aistudio.google.com/docs/pricing, https://aistudio.google.com/docs/thinking,
+  read 2026-12-01). The judge's model became selectable for this (`kg.judge.MODELS`,
+  `kg judge-check --judge-model`); kg/retrieval is unchanged.
+- **Pass rule**, fixed before the run: at least 55/57 on the stage 3 correctness labels,
+  at least as many of the 8 decline labels as Hydrogen, and 10/10 faithfulness.
+- **Result** (same 75 labels and prompts,
+  [results](../eval/results/judge-check-2026-12-01-flash-lite.json), $0.0291, a tenth of
+  Hydrogen's): correctness 64/65 (56/57 with Hydrogen's miss, decline labels 8/8),
+  faithfulness **9/10**: it fails. The miss is the kind the metric exists for: the answer
+  said rule 5404 fired on 2026-10-26 (the context has 5405), and Flash-Lite, while
+  splitting the answer into claims, wrote that claim as "rule 5405 on 2026-10-26", so the
+  false claim was never checked; Hydrogen copied it and marked it unsupported.
+- **Decision**: the benchmark's judge stays `gemini-4-hydrogen`, thinking low
+  (`kg.judge.MODEL`). The test benchmark is estimated at ~$14.4 (upper bound ~$22.7)
+  with it, against ~$9.7 with Flash-Lite.

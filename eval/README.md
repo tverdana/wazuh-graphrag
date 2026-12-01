@@ -242,7 +242,7 @@ The smoke run (D27) had no sensemaking question; on dev, sensemaking answers cos
 about 50 % more than the mean. A full test run of 70 questions with the six cheaper
 strategies and DRIFT on a 20-question subset: **~$22 expected** (answers ~$12.5, judge
 ~$9.5), upper bound ~$36; ~$12.5 with `--no-judge`. Run `--dry-run` for the current
-numbers. `kg judge-check` (67 labels) costs ~$0.27.
+numbers. `kg judge-check` (75 labels) costs ~$0.29.
 
 ## Scores
 
@@ -292,11 +292,15 @@ Retrieval and grounding, per question:
 `gemini-4-hydrogen`, thinking low, replies constrained to a JSON Schema; prompts in
 `judge/` (`judge_version` in every row pins the model, the thinking level and the
 SHA-256 of the prompts). Changing a prompt changes the version, so a new run directory
-is needed. Its agreement with hand labels (`uv run kg judge-check --max-usd 0.70`, run
-on 2026-11-19, [results](results/judge-check-2026-11-19.json)): correctness 56/57
-(Cohen's κ 0.96; the automatic `contains` check: 53/57, κ 0.85), faithfulness 10/10.
-The one miss counted a team the answer named only as context as one of its answers:
-the extraction errs on the strict side. See D30.
+is needed. Its agreement with hand labels (`uv run kg judge-check --max-usd 0.80`, run
+on 2026-12-01 with the decline prompt, 75 labels,
+[results](results/judge-check-2026-12-01-hydrogen.json)): correctness 64/65 (Cohen's
+κ 0.97; the 57 labels of stage 3: 56/57, the 8 decline labels of D33: 8/8; the automatic
+`contains` check: 57/65, κ 0.75), faithfulness 10/10, $0.29. The one miss counted a team
+the answer named only as context as one of its answers: the extraction errs on the
+strict side (D30). `--judge-model gemini-3.1-flash-lite` (thinking minimal, a tenth of
+the cost) was tried and not adopted: it rewrote a false claim into the true one while
+splitting the answer into claims (D34).
 
 ## `kg eval`: single runs
 
