@@ -17,7 +17,7 @@ def main(path: str) -> None:
     for line in Path(path).read_text().splitlines():
         row = json.loads(line)
         source = row["source"]
-        totals[source]["calls"] += 1
+        totals[source]["calls"] += row.get("calls", 1)  # kg_mcp: 2 per question
         for field in FIELDS:
             totals[source][field] += row[field]
         models[source].add(row["model"])

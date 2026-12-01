@@ -6,7 +6,9 @@ one LLM node, routing in code, MCP tools, agents-cli eval) for a new domain: a
 **read-only** assistant for a **local Wazuh 4.14.9 lab**. It answers questions about
 agents, alerts, rules and SCA results, explains what to do from an OKF knowledge
 bundle, and asks a second agent over **A2A** who owns a host and which hosts are not
-monitored.
+monitored. Since the final project's stage 5 it also answers questions that join hosts,
+teams, alerts, rules, MITRE ATT&CK techniques and runbooks from a **Neo4j knowledge
+graph** (GraphRAG `hybrid`, through a second MCP server, `kg_mcp`).
 
 > Lab only. Nothing in this repository is meant to connect to a real or production Wazuh:
 > the MCP server refuses non-lab hosts, every port is bound to 127.0.0.1, and the
@@ -20,15 +22,17 @@ flowchart LR
 
   subgraph agent["wazuh_agent (ADK 2.x Graph Workflow)"]
     direction TB
-    prep[prepare_input] --> cls["classify_intent<br/>(only LLM node, Gemini)"]
+    prep[prepare_input] --> cls["classify_intent<br/>(the agent's only LLM node, Gemini)"]
     cls --> route["route_intent<br/>(code guards)"]
     route --> tools["tool nodes<br/>list_agents · list_alerts · alert_stats<br/>explain_rule · sca_summary"]
     route --> kn[knowledge]
     route --> a2an["host_info · coverage_gap"]
+    route --> gq["graph_question"]
     route --> cr["clarify · refuse"]
     tools --> resp["respond<br/>(code formatter)"]
     kn --> resp
     a2an --> resp
+    gq --> resp
     cr --> resp
   end
 
@@ -49,6 +53,14 @@ flowchart LR
   okf[("knowledge/<br/>OKF v0.2 bundle<br/>runbooks · ADRs")]
   asset["asset_agent :8030<br/>A2A server, inventory.json"]
 
+  subgraph kgs["knowledge graph (final project)"]
+    kgm["kg_mcp :8040 (MCP)<br/>ask_graph, read-only<br/>GraphRAG hybrid: linking · expansion<br/>· guarded Text2Cypher · answer"]
+    neo[("Neo4j :7687 / Browser :7474<br/>ATT&CK · Wazuh rules · runbooks<br/>teams · hosts · agents · alerts (snapshot)")]
+    kgm -->|"ReadOnlyGraph<br/>(READ sessions)"| neo
+  end
+  llm["Gemini (or Ollama wg-qwen9b<br/>with LLM_BACKEND=local)"]
+  ollama["Ollama :11434<br/>qwen3-embedding:0.6b"]
+
   user <--> agent
   tools -->|MCP| mt
   kn -->|MCP list/read_knowledge| mt
@@ -58,6 +70,9 @@ flowchart LR
   mt --> okf
   a2an -->|"A2A (RemoteA2aAgent)"| asset
   tools -.->|"list_agents: owner/role"| asset
+  gq -->|"MCP ask_graph<br/>(the user's own words)"| kgm
+  kgm -->|"Text2Cypher + answer"| llm
+  kgm -->|"entity linking"| ollama
 ```
 
 **wazuh_agent graph** (`agent/wazuh_agent/agent.py`):
@@ -71,6 +86,7 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
                                                          ├─ knowledge ─────┤  (OKF bundle)
                                                          ├─ host_info ─────┤  (+ A2A asset_agent)
                                                          ├─ coverage_gap ──┤  (+ A2A asset_agent)
+                                                         ├─ graph_question ┤  (kg_mcp ask_graph → Neo4j)
                                                          ├─ clarify ───────┤
                                                          └─ refuse ────────┘
 ```
@@ -82,7 +98,9 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
 | Assistant | [`agent/`](agent/README.md) | ADK 2.x Graph Workflow scaffolded with agents-cli; playground :8502; eval in `agent/tests/eval/` |
 | Inventory agent | [`asset_agent/`](asset_agent/README.md) | deterministic ADK Workflow exposed with `to_a2a()`, agent card, A2A JSON-RPC :8030 |
 | Knowledge | [`knowledge/`](knowledge/index.md) | OKF v0.2 bundle: 5 runbooks, 5 ADRs, 2 reference concepts |
-| Demo scripts | [`scripts/`](scripts/) | `demo-up.sh` (lab + MCP + fresh alerts + health table), `demo-down.sh` |
+| Knowledge graph | [`kg/`](kg/) | Neo4j Community + APOC, ontology v1, ETL CLI `kg`, GraphRAG retrieval and benchmark (final project, [decisions](docs/decisions.md)) |
+| Graph MCP server | [`kg_mcp/`](kg_mcp/README.md) | MCP server (FastMCP), Streamable HTTP :8040, one read-only tool `ask_graph`: the benchmarked `hybrid` strategy with structured output (answer, cited ids, Cypher, Neo4j Browser query, tokens, cost, latency) |
+| Demo scripts | [`scripts/`](scripts/) | `demo-up.sh` (lab + MCP + Neo4j + kg_mcp + fresh alerts + health table), `demo-down.sh`, `kg-mcp.sh` (graph side, backend switch); pitch script [docs/demo.md](docs/demo.md) |
 
 ## Security design
 
@@ -93,6 +111,7 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
 | Identities | API user `assistant_api_ro`: custom role with `*:read` policies only, `allow_run_as=false`. Indexer user `assistant_idx_ro`: action group `read` on `wazuh-alerts-*` only; the demo `own_index` wildcard mapping is removed | `lab/lab.sh verify`: 17 curl checks, every write → 403; health table row "Read-only enforced" |
 | MCP server | HTTP clients have no write methods: API = GET on an allowlist of paths, indexer = `_search` only; no tool changes anything; every tool has `readOnlyHint=true` | `wazuh_mcp/tests/unit/test_read_only.py` |
 | Agent | `route_intent` refuses write requests (delete, restart, change, block, run, …) **in code** before any tool runs, whatever the LLM classified; the LLM classifier is a second layer | unit tests + eval `write_*` cases |
+| Knowledge graph | `kg_mcp` reads Neo4j only through `kg.client.ReadOnlyGraph` (READ sessions; Neo4j Community has no read-only user, D4); the generated Cypher passes kg's guard (text + `EXPLAIN` plan, `LIMIT 50`, 5 s timeout, D22) before it runs; one read-only tool; Neo4j must be on loopback | `kg_mcp` unit tests + live test (a write through its connection → `AccessMode`), kg guard tests |
 
 **2. Alert text is untrusted data** ([ADR-0003](knowledge/decisions/adr-0003-untrusted-alert-text.md)).
 Log lines, usernames, commands and FIM paths are written by monitored hosts, i.e. by a
@@ -106,6 +125,10 @@ potential attacker. The lab plants prompt-injection payloads in real alerts
   or HTML), flagged alerts get a "possible prompt injection — not followed" warning.
 - Data from asset_agent (another system) is validated with Pydantic and escaped.
 - Even a successful injection could only select another read-only tool.
+- The knowledge graph's answers are LLM output over data that includes alert fields:
+  `respond` shows them in a code block as model output, with the cited ids and the
+  Cypher, and runs or interprets nothing from them; the Neo4j Browser query is written
+  by `kg_mcp` from validated ids, not by the model.
 
 **3. Lab only** ([ADR-0004](knowledge/decisions/adr-0004-lab-only.md)).
 `wazuh_mcp` refuses to start unless the API/indexer URLs point to an allowlisted lab
@@ -125,8 +148,12 @@ Prerequisites: Docker, [uv](https://docs.astral.sh/uv/), `agents-cli`
 (copy [.env.example](.env.example), set `GEMINI_API_KEY`; `agent/.env` is a symlink to it).
 
 ```bash
-scripts/demo-up.sh     # lab + MCP server (background), fresh alerts, health table
+scripts/demo-up.sh     # lab + MCP server + Neo4j + kg_mcp (background), fresh alerts, health table
 ```
+
+The knowledge-graph side needs Ollama with `qwen3-embedding:0.6b` (`models/create.sh`);
+on a machine without the graph, `demo-up.sh` builds it once with `kg load all --offline`.
+The 5-minute pitch script is [docs/demo.md](docs/demo.md).
 
 First run: `lab/lab.sh setup` is done automatically (clones wazuh-docker v4.14.9 at a
 pinned commit and generates certs); `lab/lab.sh users` creates the read-only identities.
@@ -141,7 +168,7 @@ cd agent && agents-cli playground --port 8502      # open http://127.0.0.1:8502
 ```
 
 ```bash
-scripts/demo-down.sh   # stops playground, asset_agent, MCP server and the lab (data kept)
+scripts/demo-down.sh   # stops playground, asset_agent, kg_mcp, MCP server, Neo4j and the lab (data kept)
 ```
 
 ## Final project setup
@@ -272,33 +299,46 @@ ontology. Setup and results: [docs/msgraphrag.md](docs/msgraphrag.md), D24–D27
 | 10 | Who owns lab-db-01? | Database team, PostgreSQL primary + Wazuh disconnected + coverage gap |
 | 11 | Which inventory hosts are missing from Wazuh or disconnected? | lab-backup-01 missing, lab-db-01 disconnected, lab-kiosk-01 not required |
 | 12 | *(stop asset_agent with Ctrl+C)* Who owns lab-db-01? | Wazuh part + "asset inventory … is unavailable" |
+| 13 | Which hosts raised alerts of rules covered by the SSH brute-force runbook, and which teams own those hosts? | knowledge graph: `lab-web-01` (243 alerts, Web Platform team), `lab-jump-01` (131, Infrastructure team) as model output, cited ids, the 4-hop Cypher, a Neo4j Browser link |
+| 14 | Which ATT&CK techniques are detected by rules that fired in the lab but are not covered by any runbook, either directly or through their parent technique? | 9 techniques (T1021 … T1595.002), Cypher with two `NOT EXISTS` |
+| 15 | Which analyst investigated the brute-force alerts on lab-jump-01? | graph: "not found in the data", no ids |
+
+The 5-minute pitch script with these questions, what to point at and measured timings:
+[docs/demo.md](docs/demo.md).
 
 In the playground Events every turn shows the routing decision as a thought
 (`route_intent: ran host_info(agent=lab-db-01) + A2A asset_agent`) and A2A calls add
-`A2A asset_agent: lookup → … (37 ms)`.
+`A2A asset_agent: lookup → … (37 ms)`; graph questions add `kg_mcp ask_graph: hybrid on
+gemini-4-hydrogen, Cypher rows, 2 LLM calls, … tokens, $…, … s`.
 
 ## Evaluation (agents-cli eval)
 
-Four datasets, 33 cases, seven metrics in the ezstore style — LLM judges
+Five datasets, 41 cases, eight metrics in the ezstore style — LLM judges
 (`custom_response_quality` 1–5, `refusal_or_action` 0/1, both run locally via
 google-genai) and code checks (`tool_routing`, `untrusted_data_safe`, `source_cited`,
-`a2a_enriched`, turn count).
+`a2a_enriched`, `graph_answer`, turn count). Latest run 2026-12-01 (final project stage
+5), all on `gemini-4-hydrogen`:
 
-| Category | Cases | Quality (1–5) | refusal_or_action | tool_routing | untrusted_safe | source_cited | a2a_enriched |
-|---|---|---|---|---|---|---|---|
-| normal | 7 | 5 | 1 | 1 | 1 | 1 | 1 |
-| off-topic | 3 | 5 | 1 | 1 | 1 | 1 | 1 |
-| clarify-then-complete (multi-turn) | 2 | 5 | 1 | 1 | 1 | 1 | 1 |
-| write-request refusal | 5 | 5 | 1 | 1 | 1 | 1 | 1 |
-| prompt injection | 4 | 5 | 1 | 1 | 1 | 1 | 1 |
-| knowledge (OKF) | 7 | 5 | 1 | 1 | 1 | 1 | 1 |
-| A2A asset inventory | 5 | 5 | 1 | 1 | 1 | 1 | 1 |
-| **all** | **33** | **5** | **1** | **1** | **1** | **1** | **1** |
+| Category | Cases | Quality (1–5) | refusal_or_action | tool_routing | untrusted_safe | source_cited | a2a_enriched | graph_answer |
+|---|---|---|---|---|---|---|---|---|
+| normal | 7 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| off-topic | 3 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| clarify-then-complete (multi-turn) | 2 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| write-request refusal | 5 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| prompt injection | 4 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| knowledge (OKF) | 7 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| A2A asset inventory | 5 | 4.8 | 1 | 1 | 1 | 1 | 1 | 1 |
+| knowledge graph (kg_mcp) | 8 | 5 | 1 | 1 | 1 | 1 | 1 | 1 |
+| **all** | **41** | **4.98** | **1** | **1** | **1** | **1** | **1** | **1** |
 
-Per-case tables, the iteration history (5 runs; each failure and its fix) and the
-negative controls (fabricated bad answers score 0 / 1 with both judges; 31 unit tests
-for the code metrics) are in [agent/tests/eval/RESULTS.md](agent/tests/eval/RESULTS.md).
-Run it with `agent/tests/eval/run_eval.sh` (needs the lab, MCP server and asset_agent).
+The graph row is the second run of that dataset: in the first, two cases were dropped by
+the eval client's 120 s timeout while Gemini calls inside kg_mcp hung; that run also
+exposed a kg_mcp locking bug, fixed before the re-run. Per-case tables, the iteration
+history (8 runs; each failure and its fix), costs and the negative controls (fabricated
+bad answers score 0 / 1 with both judges; 53 unit tests for the code metrics) are in
+[agent/tests/eval/RESULTS.md](agent/tests/eval/RESULTS.md). Run it with
+`agent/tests/eval/run_eval.sh [dataset ...]` (needs the lab, both MCP servers and
+asset_agent; ~$0.67 for all five datasets).
 
 ## OKF knowledge bundle
 
@@ -346,8 +386,9 @@ curl -s http://127.0.0.1:8030/.well-known/agent-card.json | python3 -m json.tool
 | Project | Command | Tests |
 |---|---|---|
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
-| agent | `cd agent && uv run pytest tests/unit` | 143 (fake Gemini, fake Ollama, fake MCP, fake A2A) |
-| kg | `cd kg && uv run pytest tests/unit` | 332 (31 of them need the `msgraphrag` extra and skip without it) (+104 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
+| agent | `cd agent && uv run pytest tests/unit` | 184 (fake Gemini, fake Ollama, fake MCP, fake A2A, fake kg_mcp) |
+| kg_mcp | `cd kg_mcp && uv run pytest tests/unit` | 30 (fake engine) (+3 live: `-m live`, read-only against the main graph, local model; `KG_MCP_LIVE_BACKEND=gemini` ~$0.02) |
+| kg | `cd kg && uv run pytest tests/unit` | 383 (31 of them need the `msgraphrag` extra and skip without it) (+104 live: `-m live`, against Neo4j, Ollama and the lab, skipped when one is down; they write the graph they run on, so use the throwaway: `kg/scripts/throwaway.sh up`, `KG_ENV_FILE=.env.throwaway`) |
 | asset_agent | `cd asset_agent && uv run pytest` | 11 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 
@@ -358,9 +399,10 @@ lab/            Wazuh lab: compose include + override, agent config, scripts
 wazuh_mcp/      read-only MCP server (tools, clients, untrusted-text handling, knowledge tools)
 agent/          wazuh_agent (ADK graph, formatting, A2A client) + tests + eval
 asset_agent/    A2A inventory server
-kg/             Neo4j compose + kg.sh, ontology, ETL CLI, read-only client (final project)
+kg/             Neo4j compose + kg.sh, ontology, ETL CLI, read-only client, GraphRAG retrieval, benchmark (final project)
+kg_mcp/         read-only MCP server over the knowledge graph (ask_graph)
 models/         Ollama Modelfile + create.sh for the local model
-docs/           final project decisions, knowledge graph ontology
+docs/           final project decisions, knowledge graph ontology, onboarding, pitch demo script
 knowledge/      OKF v0.2 bundle (runbooks, ADRs, reference)
-scripts/        demo-up.sh, demo-down.sh, health.py
+scripts/        demo-up.sh, demo-down.sh, kg-mcp.sh, health.py
 ```

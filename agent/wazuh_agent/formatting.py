@@ -1,13 +1,18 @@
-"""Deterministic rendering of wazuh_mcp tool results (no LLM involved).
+"""Deterministic rendering of tool results (no LLM involved).
 
 Text written by monitored hosts (log lines, usernames, commands, file paths) is
 attacker-controllable. It is rendered as inert inline code — no Markdown, links
 or HTML can come out of it — and alerts flagged `injection_suspected` by the MCP
 server get an explicit warning. Nothing in an alert is ever acted upon.
+
+The knowledge graph's answers (kg_mcp ask_graph) are LLM output over data that
+includes alert fields: they are shown in code blocks as model output, with the cited
+ids and the Cypher, and never interpreted.
 """
 
 import posixpath
 import re
+import textwrap
 from typing import Any
 
 from wazuh_agent.assets import ASSET_AGENT_URL
@@ -48,7 +53,8 @@ def _time(ts: str | None) -> str:
 
 
 def _error_text(tool: str, error: str) -> str:
-    return f"I couldn't get that from Wazuh ({tool}): {md(error, 400)}"
+    source = "the knowledge graph" if tool == "graph_question" else "Wazuh"
+    return f"I couldn't get that from {source} ({tool}): {md(error, 400)}"
 
 
 # ---------------------------------------------------------------------------
@@ -563,6 +569,115 @@ def format_knowledge(data: dict, args: dict) -> str:
     return "\n".join(lines)
 
 
+# ---------------------------------------------------------------------------
+# Knowledge graph (kg_mcp ask_graph): model output, shown as it is, never run
+# ---------------------------------------------------------------------------
+
+GRAPH_ANSWER_CHARS = 4000
+GRAPH_WRAP = 100
+BROWSER_PREFIXES = ("http://127.0.0.1:7474/browser/", "http://localhost:7474/browser/")
+
+
+def _fenced(text: str, info: str = "") -> str:
+    """A fenced code block: nothing inside renders as Markdown, a link or HTML. The
+    fence is longer than any backtick run in the text, so the text cannot close it."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}{info}\n{text}\n{fence}"
+
+
+def _model_text(text: Any, max_len: int = GRAPH_ANSWER_CHARS, wrap: bool = True) -> str:
+    """Model output without control characters, lines and indentation kept. Prose is
+    wrapped at spaces only (never inside `lab-web-01`); code is not wrapped, so a
+    string literal in a query stays on one line."""
+    lines = []
+    for line in str(text or "")[:max_len].splitlines():
+        line = _CONTROL.sub(" ", line).rstrip()
+        if not wrap or len(line) <= GRAPH_WRAP:
+            lines.append(line)
+            continue
+        indent = line[: len(line) - len(line.lstrip())]
+        lines += textwrap.wrap(
+            line.strip(),
+            GRAPH_WRAP,
+            initial_indent=indent,
+            subsequent_indent=indent + "  ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    out = "\n".join(lines).strip("\n")
+    return out if out.strip() else "(empty answer)"
+
+
+def _cypher_section(cypher: dict | None) -> list[str]:
+    if not cypher:
+        return ["**Generated Cypher:** none."]
+    status, reason = cypher.get("status"), cypher.get("reason")
+    fallback = "the answer comes from the linked entities and their neighbourhood only"
+    if status == "rejected":
+        return [
+            f"**Generated Cypher:** rejected by the guard ({md(reason)}), not run; {fallback}."
+        ]
+    if status == "error" or not cypher.get("query"):
+        return [f"**Generated Cypher:** failed ({md(reason or status)}); {fallback}."]
+    rows = cypher.get("rows") or 0
+    ran = (
+        f"returned {rows} row{'s' if rows != 1 else ''}" if rows else "returned no rows"
+    )
+    return [
+        f"**Generated Cypher** (read-only, passed the guard, {ran}):",
+        _fenced(_model_text(cypher["query"], 3000, wrap=False), "cypher"),
+    ]
+
+
+def format_graph(data: dict, args: dict) -> str:
+    lines = [
+        "🕸️ **Knowledge graph answer** — model output of GraphRAG `hybrid` "
+        f"({md(data.get('model') or '?')}) over the lab's knowledge graph, "
+        "shown as it came, not checked by the assistant:",
+        "",
+        _fenced(_model_text(data.get("answer"))),
+        "",
+    ]
+    if data.get("not_found"):
+        lines += [
+            "The knowledge graph has no answer to this: the model said it is "
+            "“not found in the data”.",
+            "",
+        ]
+    cited = data.get("cited_ids") or []
+    lines.append(
+        "**Cited entities:** "
+        + (", ".join(untrusted(c, 100) for c in cited[:40]) if cited else "none")
+    )
+    if outside := data.get("cited_outside_context"):
+        lines.append(
+            "⚠️ Cited, but not in the context the graph returned: "
+            + ", ".join(untrusted(c, 100) for c in outside[:20])
+        )
+    lines += ["", *_cypher_section(data.get("cypher"))]
+    url, query = data.get("browser_url"), data.get("browser_query")
+    if query and url and url.startswith(BROWSER_PREFIXES):
+        lines += [
+            "",
+            f"**Neo4j Browser:** [open the cited entities and their relationships]"
+            f"({url}) (the query lands in the editor; press Run; `ALERTS` links count "
+            "the alerts of a host per rule or technique):",
+            _fenced(_model_text(query, 3000, wrap=False), "cypher"),
+        ]
+    tokens = (data.get("tokens") or {}).get("total")
+    seconds = (data.get("latency_s") or {}).get("total_s") or 0
+    until = _time(data.get("alerts_until")) or "?"
+    lines += [
+        "",
+        f"_Knowledge graph (Neo4j): its alerts are a snapshot up to {until} UTC, not "
+        "live Wazuh; ask for recent alerts to see live data. "
+        f"kg\\_mcp: {data.get('llm_calls', '?')} LLM calls, {tokens} tokens, "
+        f"${data.get('cost_usd', 0):.4f}, {seconds:.1f} s._",
+    ]
+    return "\n".join(lines)
+
+
 FORMATTERS = {
     "list_agents": format_agents,
     "list_alerts": format_alerts,
@@ -572,6 +687,7 @@ FORMATTERS = {
     "knowledge": format_knowledge,
     "host_info": format_host_info,
     "coverage_gap": format_coverage,
+    "graph_question": format_graph,
 }
 
 

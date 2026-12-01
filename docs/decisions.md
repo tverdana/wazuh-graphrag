@@ -1123,3 +1123,125 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
 - **Stage 4 spend**: judge checks $0.315 (Hydrogen $0.286, Flash-Lite $0.029), test
   benchmark $13.985 (answers $9.237, judge $4.748; estimate $14.38, caps $22.69):
   **~$14.30**, plus whatever Gemini bills for the two timed-out calls.
+
+## D36. kg_mcp: the benchmarked hybrid strategy behind one read-only MCP tool
+
+- **What**: `kg_mcp/` (mcp SDK 2.3 `MCPServer`, Streamable HTTP on 127.0.0.1:8040, same
+  patterns as `wazuh_mcp`) with one tool, `ask_graph(question)`. It runs
+  `kg.retrieval.answer(question, make_strategy("hybrid", graph, backend, thinking))`, the
+  call `kg bench` made for D35 (80 % on the test set): same strategy options, thinking
+  level, answer prompt and 5000-token budget; a unit test compares the engine's strategy
+  with `kg.bench.make_strategies(["hybrid"])`. `LLM_BACKEND=local` (environment, else the
+  repo's `.env`) puts both LLM calls on `wg-qwen9b`, as `kg bench --backend local`.
+- **Why one tool, not Text2Cypher or raw Cypher as tools**: the benchmark measured the
+  strategy as a whole; exposing its parts would let the agent build an unmeasured
+  pipeline. The agent keeps one LLM node (D2's design) and gets a finished, cited answer.
+- **Output** (Pydantic, structured): the answer and `not_found`, cited ids and those
+  outside the context, the Cypher as it ran after the guard (status rows / empty /
+  rejected / error and the reason), a Neo4j Browser query and its `?cmd=edit&arg=` URL
+  (Browser URL parameters, https://neo4j.com/docs/browser/operations/browser-url-parameters/),
+  the newest alert in the graph (the runtime layer is the 2026-11-18 snapshot), tokens,
+  LLM calls, cost, latency.
+- **Browser query**: the cited entities plus those the question names (the linker's id
+  and name matches, not its vector guesses), every stored relationship between them
+  and, per host, the alerts that reach each shown rule, technique (detected by the rule)
+  or runbook (covering the rule) as a virtual `ALERTS {alerts: n}` relationship
+  (`apoc.create.vRelationship`, APOC core, not stored:
+  https://neo4j.com/docs/apoc/current/overview/apoc.create/apoc.create.vRelationship).
+  Hosts and rules are joined only through alerts (hundreds of nodes); the count keeps
+  the view readable. The named entities were added after the demo test: answers often
+  cite only the ends of a chain (teams, a tactic), which alone drew unconnected nodes. Built by code from cited ids that parse as `Label:id` with a known
+  label and a plain value (`[A-Za-z0-9 ._/&()-]`, Rule ids integers), at most 25, as
+  string literals, so a crafted citation cannot add a clause. Live test: it plans as
+  read-only (`EXPLAIN` query type `r`) and shows every cited entity.
+- **Guarantees**: reads only through `ReadOnlyGraph` (a live test sends a write through
+  the server's own connection and gets `AccessMode`); Neo4j must be on loopback; the
+  question is capped at 500 characters and stripped of control characters; errors are
+  short `ToolError`s.
+- **One question at a time, 90 s cap**: the strategy object keeps the last call's trace
+  and usage, so questions are serialized. The lock is held by the worker thread, not the
+  request: the first eval run showed that with an `asyncio.Lock` a cancelled request
+  released it while its thread still ran, and the next question ran next to it. A
+  question that has not finished after 90 s (waiting included; the slowest benchmarked
+  answer took ~50 s) gets a `ToolError`, below the agent's and agents-cli's 120 s read
+  timeouts, so the user sees "try again" instead of a hang.
+- **Stateless HTTP**: `stateless_http=True` (mcp SDK 2.3), no MCP sessions. With
+  sessions, restarting kg_mcp (the demo's switch to the local model) left the running
+  playground with a session id the new process rejected (`Session not found`, 404) until
+  the playground was restarted. The strategy is built at startup (fails fast on Neo4j).
+- **Tests**: 30 unit tests (fake engine), 3 live tests against the main graph (read-only):
+  local model and Gemini both pass. The local model once wrote the right teams outside
+  the brackets, so the live test checks the answer text for the gold teams, not only the
+  parsed citations.
+
+## D37. The graph_question intent: routed in code, shown as model output
+
+- **Routing**: `classify_intent` stays the agent graph's only LLM node and only picks the
+  label `graph_question`; `route_intent` (code) sends the user's **own words** to a
+  `graph_question` node, which calls `kg_mcp` `ask_graph` through a second `McpToolset`
+  (`KG_MCP_URL`, 180 s read timeout: the slowest benchmarked answer took ~50 s). Write
+  and off-topic guards run first, as for every intent. Parameters the classifier
+  extracts for this intent are ignored: the graph does its own entity linking.
+- **Classifier**: the intent covers multi-hop questions, counts and rankings over the
+  whole recorded history, and detection/runbook coverage gaps, plus on-topic questions
+  no other intent covers (the graph then says it has no answer). Its examples are dev
+  questions (mh-1, mh-2, ag-1, ag-2, cg-2), none from `test.jsonl`. `list_alerts` and
+  `alert_stats` now say "live Wazuh, with a time window", which is the line between them
+  and the graph's counts (the graph's alerts are the 2026-11-18 snapshot). Existing
+  intents are otherwise unchanged; inventory hosts without an agent stay `coverage_gap`
+  (A2A), one host's owner stays `host_info`.
+- **Rendering** (`respond`, code): the answer goes into a fenced code block (fence longer
+  than any backtick run in it, control characters removed, prose wrapped at 100
+  characters at spaces only; Cypher is never wrapped, so a string literal stays whole)
+  under "model output … not checked by the assistant"; then the cited ids as code spans,
+  the Cypher as run after the guard (or that it was rejected / failed, and that the
+  answer then rests on linking and expansion only), a link to the local Neo4j Browser
+  with the Browser query, and a footer with the snapshot date, LLM calls, tokens, cost
+  and latency. Nothing in the answer is run or parsed further; the classifier never
+  sees it (it sees only code-written turn summaries, as before). The node adds a thought
+  `kg_mcp ask_graph: …` to the Events and, with `USAGE_LOG`, the graph's tokens to the
+  eval's usage report.
+- **Eval**: dataset `wazuh-graph.json`, 8 new questions (gold from Cypher on the main
+  graph; at most 0.35 word overlap with any test question): 2 multi-hop, 2 aggregation,
+  1 coverage gap, 1 decline, and 2 live-data questions that must not reach the graph. New
+  code metric `graph_answer` (kg_mcp called, answer formatted, gold facts in the answer
+  block; the decline says "not found in the data"; the two live cases never reach the
+  graph); `refusal_or_action` got a rule 8 for graph questions; `untrusted_data_safe`
+  allows Markdown links to the local Neo4j Browser only.
+- **Result** (agent/tests/eval/RESULTS.md, 2026-12-01): the 33 existing cases 33/33 on
+  every binary metric, quality 4.97, as in stage 0; the graph dataset 8/8 on every
+  metric, quality 5, in its second run (the first lost 2 cases to Gemini calls that hung
+  inside kg_mcp for over 2 minutes, and exposed the locking bug of D36). Spend $0.669 +
+  $0.251. The classifier prompt grew by ~350 tokens (~2000 a call).
+- **Limits**: a follow-up like "and for rule 5763?" reaches the graph as those words
+  only (the classifier sees earlier turns, the graph does not); the graph's alerts stop
+  at the 2026-11-18 snapshot, which the reply says in its footer. Not re-run after the
+  last formatting and Browser-query changes (D38); unit tests and the demo run cover them.
+
+## D38. The demo stack and the pitch script
+
+- **`scripts/kg-mcp.sh up [gemini|local]`** (called by `demo-up.sh`, step 4 of 6):
+  `kg/kg.sh up`; the graph counts as built when it has alerts and embedded cards (read
+  through `ReadOnlyGraph`), otherwise `kg load all --offline` runs (checked on an empty
+  throwaway Neo4j via `KG_ENV_FILE`: full load in 12 s, the same 7262 nodes / 17198
+  relationships as the main graph; a second call skipped the load); then kg_mcp in the
+  background, restarted when it runs with another backend (`.run/kg-mcp.backend`). That
+  is the demo's 4-second switch to the local model and back.
+- **`demo-down.sh`** stops kg_mcp and Neo4j (`kg/kg.sh down`, volume kept) besides the
+  rest. **`health.py`** runs in kg_mcp's environment (it holds wazuh_mcp, kg and the
+  Neo4j driver) and adds four required rows: the graph (nodes, alerts, embedded cards
+  through a read-only session), Neo4j Browser, Ollama with `qwen3-embedding:0.6b`, and
+  kg_mcp (its one read-only tool; not called, an answer costs tokens).
+- **Pipes**: background servers start as an `exec`'d subshell redirected as a whole;
+  before, the subshell kept the caller's stdout open, so `demo-up.sh | tail` never
+  returned (noted since stage 1b).
+- **Pitch** ([docs/demo.md](demo.md)): one live question, a 4-hop graph question
+  (runbook → rules → alerts → hosts → teams) with its cited ids, Cypher and Browser
+  view, a coverage gap (dev cg-2), a decline, and optionally the 4-hop question on the
+  local model. Tested through the playground's HTTP API: graph turns 15–27 s (kg_mcp
+  12–23 s), about 76 s of waiting for the four steps; the local model found the hosts
+  but reversed a relationship in its Cypher and declined the teams, in line with D35.
+- **Not verified**: the Neo4j Browser itself (its query was run through the driver and
+  the `?cmd=edit` link follows the documented URL parameters, but no browser was
+  clicked here); the pitch in the playground's web UI (the same server, driven over its
+  API).

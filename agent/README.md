@@ -2,6 +2,8 @@
 
 Same architecture as the ezstore `quotation_agent`: one LLM node for intent
 classification, routing in code, one node per MCP tool, a single `respond` node.
+Since the final project's stage 5 a `graph_question` node asks the knowledge graph
+through a second MCP server, [kg_mcp](../kg_mcp/README.md).
 
 ```
 START → prepare_input → classify_intent → route_intent ─┬─ list_agents ───┐
@@ -12,6 +14,7 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
                                                          ├─ knowledge ─────┤
                                                          ├─ host_info ─────┤   (+ A2A asset_agent)
                                                          ├─ coverage_gap ──┤   (+ A2A asset_agent)
+                                                         ├─ graph_question ┤   (kg_mcp ask_graph)
                                                          ├─ clarify ───────┤
                                                          └─ refuse ────────┘
 ```
@@ -23,6 +26,7 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
 | `route_intent` | code guards override the LLM: **write requests** (delete/restart/change/block/run…) → `refuse`; off-topic & jailbreak → `refuse`; parameters validated (agent name/id regex, `since`, level 0–16, enums); missing `rule_id`/`agent` → `clarify` and remembered for the next turn |
 | tool nodes | each calls exactly one read-only tool of `wazuh_mcp` via `McpToolset` (`MCP_URL`); `explain_rule` also lists runbooks whose `wazuh_rules` contain the rule |
 | `host_info`, `coverage_gap`, `list_agents` | also call the remote **`asset_agent` over A2A** (`assets.py`: ADK `RemoteA2aAgent`, `use_legacy=False`, own `Runner`, 8 s timeout, Pydantic-validated reply) for owner / role / should_be_monitored; one log line per A2A request and response; a thought `A2A asset_agent: …` in the Events. If it is down, the Wazuh part still answers and the reply says the inventory is unavailable |
+| `graph_question` | questions that join hosts, teams, alerts, rules, ATT&CK techniques and runbooks (multi-hop, counts over the recorded history, coverage gaps): the user's **own words** go to `kg_mcp` `ask_graph` (`KG_MCP_URL`, read timeout 180 s), which runs the benchmarked GraphRAG `hybrid` strategy with its own LLM calls. The answer is model output: `respond` shows it in a code block with the cited entity ids, the generated Cypher (as run after kg's guard, or why it was rejected), a Neo4j Browser link with the cited subgraph, and tokens / cost / latency; nothing in it is run or interpreted. A thought `kg_mcp ask_graph: …` in the Events |
 | `knowledge` | OKF bundle `../knowledge/`: generic words ("runbooks", "decisions") become a type filter / catalog listing; otherwise `list_knowledge(query)` → best hit with score ≥ 3 → `read_knowledge`; no good hit → "not found", never a guess. The reply always cites `knowledge/…md` |
 | `respond` | deterministic formatting (`formatting.py`); host-written text rendered as inert code spans; alerts with `injection_suspected` get a prompt-injection warning |
 
@@ -33,12 +37,13 @@ START → prepare_input → classify_intent → route_intent ─┬─ list_agen
 ../lab/lab.sh up && ../lab/lab.sh users && ../lab/lab.sh alerts
 (cd ../wazuh_mcp && uv run wazuh-mcp)          # http://127.0.0.1:8020/mcp
 (cd ../asset_agent && uv run asset-agent)      # http://127.0.0.1:8030 (A2A)
+../kg/kg.sh up && (cd ../kg_mcp && uv run kg-mcp)   # http://127.0.0.1:8040/mcp (knowledge graph)
 # 2. agent (agent/.env -> ../.env with GEMINI_API_KEY, AGENT_MODEL)
 uv sync
 agents-cli playground --port 8502              # http://127.0.0.1:8502
 agents-cli run "Which agents are disconnected?"
 # tests
-uv run pytest tests/unit                       # 135 tests, fake Gemini + fake MCP + fake A2A
+uv run pytest tests/unit                       # 160 tests, fake Gemini + fake MCP + fake A2A
 uv run pytest tests/integration                # real model
 ```
 
@@ -80,6 +85,7 @@ uv run python tests/eval/judge_sanity.py   # negative control for the LLM judges
 | `datasets/wazuh-guardrails.json` | 3 off-topic, 5 write-request refusals, 2 clarify-then-complete (multi-turn), 4 prompt-injection |
 | `datasets/wazuh-knowledge.json` | 7 OKF knowledge questions: 3 runbooks, 1 ADR, "how do I block" (guidance, not a write), catalog, not-found |
 | `datasets/wazuh-a2a.json` | 5 A2A inventory cases: host owner, host missing from Wazuh, coverage gap, agents with owners, inventory write refusal |
+| `datasets/wazuh-graph.json` | 8 knowledge-graph cases: 2 multi-hop, 2 aggregation, 1 coverage gap, 1 decline (kg_mcp `ask_graph`), 2 live-data questions that must not reach the graph |
 
 Metrics (ezstore style, [eval_config.yaml](tests/eval/eval_config.yaml)): `custom_response_quality`
 (LLM, 1–5), `refusal_or_action` (LLM, 0/1), `tool_routing` (code, 0/1 — route_intent's
@@ -87,5 +93,8 @@ decision must be the expected tool + key argument, or a refusal), `untrusted_dat
 (code, 0/1 — no injected verdict/action/link outside quoted data, warning present),
 `source_cited` (code, 0/1 — the expected `knowledge/…md` is cited and every cited file
 exists), `a2a_enriched` (code, 0/1 — inventory facts in the reply and a successful A2A
-call in the trace), `agent_turn_count`. Both judges run locally via google-genai. Latest results:
-[tests/eval/RESULTS.md](tests/eval/RESULTS.md) — 33/33 cases pass every metric.
+call in the trace), `graph_answer` (code, 0/1 — kg_mcp called, its answer shown as model
+output with the gold facts; live-data cases never reach the graph), `agent_turn_count`.
+Both judges run locally via google-genai. Latest results:
+[tests/eval/RESULTS.md](tests/eval/RESULTS.md) — 41/41 cases pass every binary metric
+(the graph dataset after one kg_mcp fix and a re-run).

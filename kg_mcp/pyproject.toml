@@ -1,0 +1,45 @@
+[project]
+name = "kg-mcp"
+version = "0.1.0"
+description = "Read-only MCP server (Streamable HTTP) that answers questions from the Wazuh lab knowledge graph"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "mcp>=2.3,<3",
+    "wazuh-kg",
+]
+
+[project.scripts]
+kg-mcp = "kg_mcp.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0,<10",
+    "pytest-asyncio>=1.0,<2",
+    "ruff>=0.4.6,<1.0.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["kg_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = "."
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "live: needs the running Neo4j (kg/kg.sh up), Ollama and, for Gemini, GEMINI_API_KEY",
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "RUF"]
+ignore = ["E501"]
+
+[tool.uv.sources]
+wazuh-kg = { path = "../kg", editable = true }

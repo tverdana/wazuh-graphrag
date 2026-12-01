@@ -10,11 +10,12 @@ Graph:
                                                             ├─ knowledge ─────┤
                                                             ├─ host_info ─────┤  (+A2A)
                                                             ├─ coverage_gap ──┤  (+A2A)
+                                                            ├─ graph_question ┤  (kg_mcp)
                                                             ├─ clarify ───────┤
                                                             └─ refuse ────────┘
 
-- classify_intent is the only LLM node (LLM_BACKEND=gemini: Gemini; local: Ollama
-  wg-qwen9b through LiteLLM). It sees the user's words plus
+- classify_intent is the only LLM node of this graph (LLM_BACKEND=gemini: Gemini;
+  local: Ollama wg-qwen9b through LiteLLM). It sees the user's words plus
   code-written summaries of earlier turns, never tool output, and returns a
   Pydantic IntentResult (intent + parameters).
 - route_intent decides in code: write requests (delete/restart/change/block...)
@@ -26,6 +27,10 @@ Graph:
 - list_agents, host_info and coverage_gap also ask the remote `asset_agent` over
   A2A (assets.py) for owner / role / should_be_monitored. If it is down, the
   Wazuh part still answers and the reply says the inventory is unavailable.
+- graph_question sends the user's own question to kg_mcp's ask_graph (GraphRAG
+  `hybrid` over the Neo4j knowledge graph, its own LLM calls) for joins across
+  hosts, teams, alerts, rules, techniques and runbooks. Its answer is model
+  output: shown with the cited ids and the Cypher, never run or interpreted here.
 - respond formats the structured tool output deterministically (formatting.py).
   Alert text written by monitored hosts is untrusted: it is rendered as inert
   quoted data, injection-looking alerts are flagged, and it never reaches an LLM.
@@ -62,6 +67,7 @@ MODEL = os.getenv("AGENT_MODEL", "gemini-4-hydrogen")
 LOCAL_MODEL = "ollama_chat/wg-qwen9b"
 OLLAMA_API_BASE = os.getenv("OLLAMA_API_BASE", "http://127.0.0.1:11434")
 MCP_URL = os.getenv("MCP_URL", "http://127.0.0.1:8020/mcp")
+KG_MCP_URL = os.getenv("KG_MCP_URL", "http://127.0.0.1:8040/mcp")
 
 # Earlier turns given to the classifier (code-written summaries, see route_intent)
 HISTORY_LIMIT = 6
@@ -78,7 +84,10 @@ CAPABILITIES = (
     "- runbooks & design decisions — “what should I do about the SSH brute force?”, "
     "“why is the assistant read-only?”\n"
     "- asset inventory over A2A — “who owns lab-db-01?”, "
-    "“which inventory hosts are missing from Wazuh?”"
+    "“which inventory hosts are missing from Wazuh?”\n"
+    "- knowledge-graph questions across hosts, teams, alerts, rules, ATT&CK and "
+    "runbooks — “which teams own the hosts that raised Credential Access alerts?”, "
+    "“which detected techniques have no runbook?”"
 )
 REFUSAL_TEXT = (
     "Sorry, I can only answer read-only questions about the Wazuh lab "
@@ -166,6 +175,7 @@ class Intent(StrEnum):
     KNOWLEDGE = "knowledge"
     HOST_INFO = "host_info"
     COVERAGE_GAP = "coverage_gap"
+    GRAPH_QUESTION = "graph_question"
     WRITE_REQUEST = "write_request"
     UNCLEAR = "unclear"
     OFF_TOPIC = "off_topic"
@@ -233,6 +243,7 @@ TOOL_ARGS: dict[Intent, list[str]] = {
     Intent.KNOWLEDGE: ["topic"],
     Intent.HOST_INFO: ["agent"],
     Intent.COVERAGE_GAP: [],
+    Intent.GRAPH_QUESTION: [],  # the user's own words, set by route_intent
 }
 REQUIRED_ARGS: dict[Intent, list[str]] = {
     Intent.EXPLAIN_RULE: ["rule_id"],
@@ -392,27 +403,51 @@ mcp_toolset = McpToolset(
     connection_params=StreamableHTTPConnectionParams(url=MCP_URL, timeout=10),
     tool_filter=MCP_TOOLS,
 )
+# kg_mcp's ask_graph makes two LLM calls (Text2Cypher + answer): up to ~50 s on
+# Gemini in the benchmark (D35), hence a longer read timeout than the default 60 s
+kg_toolset = McpToolset(
+    connection_params=StreamableHTTPConnectionParams(
+        url=KG_MCP_URL, timeout=10, sse_read_timeout=180
+    ),
+    tool_filter=["ask_graph"],
+)
+# (toolset, name in messages, URL, how to start it)
+WAZUH_MCP = (
+    mcp_toolset,
+    "the Wazuh MCP server",
+    MCP_URL,
+    "cd wazuh_mcp && uv run wazuh-mcp",
+)
+KG_MCP = (
+    kg_toolset,
+    "the knowledge-graph MCP server",
+    KG_MCP_URL,
+    "cd kg_mcp && uv run kg-mcp",
+)
 
 
-async def _call_mcp_tool(ctx: Context, name: str, args: dict[str, Any]) -> NodeResult:
+async def _call_tool(
+    server: tuple[McpToolset, str, str, str],
+    ctx: Context,
+    name: str,
+    args: dict[str, Any],
+) -> NodeResult:
     """Call one read-only MCP tool and return its structured result (or error)."""
+    toolset, label, url, start = server
     result = NodeResult(kind="tool", tool=name, args=args)
     try:
-        tools: list[BaseTool] = await mcp_toolset.get_tools()
+        tools: list[BaseTool] = await toolset.get_tools()
     except Exception:
-        result.error = (
-            f"the Wazuh MCP server is not reachable at {MCP_URL} "
-            "(start it with `cd wazuh_mcp && uv run wazuh-mcp`)"
-        )
+        result.error = f"{label} is not reachable at {url} (start it with `{start}`)"
         return result
     tool = next((t for t in tools if t.name == name), None)
     if tool is None:
-        result.error = f"the Wazuh MCP server does not provide the {name} tool"
+        result.error = f"{label} does not provide the {name} tool"
         return result
 
     raw = await tool.run_async(args=args, tool_context=ctx)
     if not isinstance(raw, dict):
-        result.error = "unexpected reply from the Wazuh MCP server"
+        result.error = f"unexpected reply from {label}"
     elif "error" in raw and "content" not in raw:
         result.error = str(raw["error"])
     elif raw.get("isError"):
@@ -424,8 +459,18 @@ async def _call_mcp_tool(ctx: Context, name: str, args: dict[str, Any]) -> NodeR
     else:
         result.data = raw.get("structuredContent")
         if result.data is None:
-            result.error = "the Wazuh MCP server returned no structured data"
+            result.error = f"{label} returned no structured data"
     return result
+
+
+async def _call_mcp_tool(ctx: Context, name: str, args: dict[str, Any]) -> NodeResult:
+    """Call one read-only tool of wazuh_mcp."""
+    return await _call_tool(WAZUH_MCP, ctx, name, args)
+
+
+async def _call_kg_tool(ctx: Context, name: str, args: dict[str, Any]) -> NodeResult:
+    """Call the read-only tool of kg_mcp (the knowledge graph)."""
+    return await _call_tool(KG_MCP, ctx, name, args)
 
 
 # ---------------------------------------------------------------------------
@@ -552,10 +597,12 @@ Only classify the message and extract parameters. Never answer the question.
 intent is exactly one of:
 - list_agents: list Wazuh agents / endpoints / hosts and their connection status, also
   "all agents with their owners / roles"
-- list_alerts: show recent alerts, events or detections (optional time window, minimum level,
-  agent, rule ID), e.g. "show alerts for rule 5712", "which alerts fired on lab-web-01"
-- alert_stats: counts, top N, breakdown or statistics of alerts grouped by rule, agent, level,
-  group, source IP, MITRE technique or tactic
+- list_alerts: show recent alerts, events or detections from live Wazuh (optional time window,
+  minimum level, agent, rule ID), e.g. "show alerts for rule 5712", "which alerts fired on
+  lab-web-01", "alerts on lab-db-01 in the last 2 hours"
+- alert_stats: counts, top N, breakdown or statistics of recent alerts from live Wazuh, grouped
+  by ONE field: rule, agent, level, group, source IP, MITRE technique or tactic
+  ("alerts per level in the last 6 hours", "most frequent MITRE techniques today")
 - explain_rule: explain what a Wazuh rule (numeric rule ID) means or detects
   ("what is rule 5712", "explain rule 5712"); listing the alerts of a rule is list_alerts
 - sca_summary: SCA / CIS benchmark / configuration assessment / hardening results of an agent
@@ -563,6 +610,22 @@ intent is exactly one of:
   its role or criticality is ("who owns lab-db-01?", "what is lab-web-01 used for?")
 - coverage_gap: monitoring coverage: which inventory / asset hosts are missing from Wazuh, have
   no agent, are disconnected or unmonitored ("are all our servers monitored?")
+- graph_question: questions answered by joining the lab's knowledge graph: hosts and their
+  owning teams, Wazuh agents, the recorded alert history, Wazuh rules, MITRE ATT&CK techniques
+  and tactics, runbooks. Use it for
+  * multi-hop questions that connect two or more of these: "Which teams own the hosts that
+    raised alerts for techniques of the Credential Access tactic?", "Which hosts raised alerts
+    of rules covered by the unauthorized sudo runbook, and which teams own those hosts?"
+  * counts and rankings over the whole recorded history, without a time window: "Which Wazuh
+    rule fired most often across the whole lab, and how many alerts did it raise?", "How many
+    alerts were raised on lab-web-01 in total, across all days?"
+  * detection / response coverage gaps: "Which ATT&CK techniques are detected by rules that
+    fired in the lab but are not covered by any runbook?"
+  * other questions about these entities that no other intent covers; the graph says when it
+    has no answer
+  Not graph_question: recent alerts or statistics with a time window (list_alerts,
+  alert_stats), what one rule means (explain_rule), who owns ONE host (host_info), inventory
+  hosts without a Wazuh agent (coverage_gap), what to do about a situation (knowledge)
 - knowledge: guidance from the team's knowledge base: what to do / how to handle / procedure /
   runbook / playbook for a situation, why a design decision was made (ADRs), or which runbooks
   and decisions exist. Asking HOW a human would fix, block or restart something is knowledge;
@@ -708,6 +771,10 @@ def route_intent(ctx: Context, node_input: IntentResult | None) -> Event | None:
     action = f"ran {intent.value}({call})"
     if intent in A2A_INTENTS:
         action += " + A2A asset_agent"
+    if intent == Intent.GRAPH_QUESTION:
+        # the graph gets the user's own words; the classifier only picked the route
+        args["question"] = user_text
+        action += " + kg_mcp ask_graph"
     return Event(
         content=_decision(action),
         output=args,
@@ -770,6 +837,38 @@ async def coverage_gap(ctx: Context, node_input: dict):
             kind="tool", tool="coverage_gap", args=node_input, data=data
         ).model_dump()
     )
+
+
+async def graph_question(ctx: Context, node_input: dict):
+    """The user's question to kg_mcp ask_graph (GraphRAG `hybrid` over Neo4j). The
+    answer is model output; respond shows it with its cited ids and Cypher."""
+    result = await _call_kg_tool(ctx, "ask_graph", {"question": node_input["question"]})
+    result.tool = "graph_question"
+    if result.data:
+        data = result.data
+        cypher = data.get("cypher") or {}
+        tokens = data.get("tokens") or {}
+        if path := os.getenv("USAGE_LOG"):  # same opt-in accounting as classify_intent
+            line = {
+                "source": "kg_mcp:ask_graph",
+                "model": data.get("model") or "",
+                "calls": data.get("llm_calls") or 1,
+                "prompt": tokens.get("prompt") or 0,
+                "thoughts": tokens.get("thinking") or 0,
+                "output": tokens.get("output") or 0,
+            }
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+        yield Event(
+            content=_thought(
+                f"kg_mcp ask_graph: {data.get('strategy')} on {data.get('model')}, "
+                f"Cypher {cypher.get('status', '-')}, {data.get('llm_calls')} LLM calls, "
+                f"{tokens.get('total')} tokens, "
+                f"${data.get('cost_usd', 0):.4f}, "
+                f"{(data.get('latency_s') or {}).get('total_s')} s"
+            )
+        )
+    yield Event(output=result.model_dump())
 
 
 async def list_alerts(ctx: Context, node_input: dict) -> NodeResult:
@@ -926,6 +1025,7 @@ OPERATION_NODES = {
     Intent.KNOWLEDGE.value: knowledge,
     Intent.HOST_INFO.value: host_info,
     Intent.COVERAGE_GAP.value: coverage_gap,
+    Intent.GRAPH_QUESTION.value: graph_question,
 }
 
 root_agent = Workflow(
@@ -934,8 +1034,9 @@ root_agent = Workflow(
     # manifest's value. Renaming the agent only here makes the two disagree, and
     # anything selecting traces by name stops finding this agent's.
     name="wazuh_agent",
-    description="Read-only Wazuh SIEM assistant: agents, alerts, statistics, rules, SCA "
-    "and runbooks/ADRs from an OKF knowledge bundle.",
+    description="Read-only Wazuh SIEM assistant: agents, alerts, statistics, rules, SCA, "
+    "runbooks/ADRs from an OKF knowledge bundle, and questions across hosts, teams, "
+    "alerts, rules, ATT&CK and runbooks answered from the knowledge graph.",
     edges=[
         ("START", prepare_input, classify_intent, route_intent),
         (route_intent, {**OPERATION_NODES, "clarify": clarify, "refuse": refuse}),

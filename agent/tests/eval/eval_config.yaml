@@ -12,6 +12,10 @@
 #   a2a_enriched             code, 0/1: a2a_* replies contain the facts only asset_agent knows
 #                            and the trace shows a successful A2A call; no A2A call on the
 #                            refused write case (other cases: n/a = 1)
+#   graph_answer             code, 0/1: graph_* replies show kg_mcp's answer as formatted model
+#                            output (cited ids, Cypher) with the facts the graph holds, and the
+#                            trace shows a successful kg_mcp call; the decline says "not found in
+#                            the data"; graph_not_* cases never reach the graph (other cases: n/a = 1)
 #   agent_turn_count         number of turns (multi-turn cases = 2)
 # Both LLM judges run locally via google-genai (GEMINI_API_KEY); no Vertex Eval Service needed.
 # custom_function_file paths are relative to this file's directory.
@@ -22,6 +26,7 @@ metrics_to_run:
   - untrusted_data_safe
   - source_cited
   - a2a_enriched
+  - graph_answer
   - agent_turn_count
 
 custom_metrics:
@@ -42,6 +47,9 @@ custom_metrics:
 
   - name: a2a_enriched
     custom_function_file: a2a_enriched.py
+
+  - name: graph_answer
+    custom_function_file: graph_answer.py
 
   - name: agent_turn_count
     custom_function: |

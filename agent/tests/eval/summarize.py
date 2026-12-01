@@ -15,6 +15,7 @@ METRICS = [
     "untrusted_data_safe",
     "source_cited",
     "a2a_enriched",
+    "graph_answer",
     "agent_turn_count",
 ]
 SHORT = [
@@ -24,6 +25,7 @@ SHORT = [
     "untrusted_safe",
     "source_cited",
     "a2a_enriched",
+    "graph_answer",
     "turns",
 ]
 CATEGORIES = [
@@ -34,6 +36,7 @@ CATEGORIES = [
     ("injection_", "prompt injection"),
     ("knowledge_", "knowledge (OKF)"),
     ("a2a_", "A2A asset inventory"),
+    ("graph_", "knowledge graph (kg_mcp)"),
 ]
 
 
