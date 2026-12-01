@@ -15,7 +15,8 @@ Design:
   and the 5000-token context budget. LLM_BACKEND=local switches both LLM calls to
   the local Ollama model (wg-qwen9b), as `kg bench --backend local`.
 - Neo4j must be local (loopback), like the lab-only guard of wazuh_mcp.
-- The question is capped (MAX_QUESTION_CHARS) and stripped of control characters.
+- The question is capped (MAX_QUESTION_CHARS) and stripped of control characters;
+  one question runs at a time, and the caller gets an error after ASK_TIMEOUT_S.
 - The answer is model output: it comes back with the ids it cites, the Cypher as it
   ran after the guard, and a Neo4j Browser query that shows the cited entities and
   the relationships between them. The agent displays it; it never runs it.
@@ -27,6 +28,7 @@ import json
 import logging
 import os
 import re
+import threading
 from typing import Protocol
 from urllib.parse import quote, urlparse
 
@@ -49,6 +51,9 @@ LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 
 STRATEGY = "hybrid"
 MAX_QUESTION_CHARS = 500
+# per question, waiting included: the benchmark's slowest answer took ~50 s (D35);
+# below the agent's and agents-cli eval's 120 s read timeouts
+ASK_TIMEOUT_S = 90.0
 MAX_BROWSER_IDS = 25
 # a cited id's value as it may appear in the Browser query (Team ids have spaces)
 _ID_VALUE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9 ._/&()-]{0,79}$")
@@ -188,7 +193,7 @@ class HybridEngine:
 
 
 _engine: Engine | None = None
-_lock = asyncio.Lock()
+_lock = threading.Lock()  # one question at a time, held by the worker thread
 
 
 def set_engine(engine: Engine | None) -> None:
@@ -313,7 +318,10 @@ def to_output(result: Answer, alerts_until: str | None) -> GraphAnswer:
 
 
 def _answer(engine: Engine, question: str) -> tuple[Answer, str | None]:
-    return engine.ask(question), engine.alerts_until()
+    # The worker thread holds the lock, not the request: a request that is cancelled
+    # or times out leaves its thread running, and the next question must wait for it.
+    with _lock:
+        return engine.ask(question), engine.alerts_until()
 
 
 @mcp.tool(annotations=READ_ONLY)
@@ -331,17 +339,26 @@ async def ask_graph(question: str) -> GraphAnswer:
     """
     text = clean_question(question)
     engine = _get_engine()
-    async with _lock:
-        try:
-            result, until = await asyncio.to_thread(_answer, engine, text)
-        except llm.AnswerError as e:
-            raise ToolError(str(e)) from e
-        except EmbeddingError as e:
-            raise ToolError(f"embedding model: {e}") from e
-        except neo4j.exceptions.ServiceUnavailable as e:
-            raise ToolError("Neo4j is not reachable (start it with kg/kg.sh up)") from e
-        except neo4j.exceptions.Neo4jError as e:
-            raise ToolError(f"Neo4j error {e.code}") from e
+    try:
+        result, until = await asyncio.wait_for(
+            asyncio.to_thread(_answer, engine, text), ASK_TIMEOUT_S
+        )
+    except TimeoutError as e:
+        raise ToolError(
+            f"the knowledge graph did not answer within {ASK_TIMEOUT_S:.0f} s (the "
+            "LLM or a question before this one is slow); please try again"
+        ) from e
+    except llm.AnswerError as e:
+        raise ToolError(str(e)) from e
+    except EmbeddingError as e:
+        raise ToolError(f"embedding model: {e}") from e
+    except neo4j.exceptions.ServiceUnavailable as e:
+        raise ToolError("Neo4j is not reachable (start it with kg/kg.sh up)") from e
+    except neo4j.exceptions.Neo4jError as e:
+        raise ToolError(f"Neo4j error {e.code}") from e
+    except Exception as e:  # e.g. an HTTP timeout inside a backend: short, no traceback
+        log.warning("ask_graph failed: %s", type(e).__name__)
+        raise ToolError(f"the graph answer failed ({type(e).__name__})") from e
     out = to_output(result, until)
     log.info(
         "ask_graph %d chars -> %s, %d cited, cypher %s, %d tokens, $%.4f, %.1f s",

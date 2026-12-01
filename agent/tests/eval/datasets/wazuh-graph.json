@@ -1,0 +1,172 @@
+{
+ "eval_cases": [
+  {
+   "eval_case_id": "graph_multihop_rule_teams",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "Which teams own the hosts on which rule 5712 fired?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Answered from the knowledge graph (kg_mcp ask_graph, GraphRAG hybrid), shown as model output with the cited entity ids and the generated Cypher: rule 5712 (sshd brute force) fired on lab-web-01, owned by the Web Platform team, and on lab-jump-01, owned by the Infrastructure team."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_multihop_tactics",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "Which ATT&CK tactics do the techniques detected on lab-jump-01 belong to?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Answered from the knowledge graph (kg_mcp ask_graph, GraphRAG hybrid), shown as model output with the cited entity ids and the generated Cypher: the techniques behind lab-jump-01's alerts belong to eight tactics: Initial Access, Persistence, Privilege Escalation and Stealth (T1078 Valid Accounts; also T1548.003 for Privilege Escalation), Credential Access (T1110, T1110.001), Lateral Movement (T1021, T1021.004), Impact (T1565.001) and Defense Impairment (T1685)."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_aggregation_top_rule",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "On lab-jump-01, what is the single most frequent rule across all recorded alerts, with its alert count?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Answered from the knowledge graph (kg_mcp ask_graph, GraphRAG hybrid), shown as model output with the cited entity ids and the generated Cypher: rule 19009 (an SCA check rule) with 88 alerts on lab-jump-01; the next is 5760 (sshd authentication failed) with 83."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_aggregation_rule_per_host",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "In the recorded alert history, how many alerts did rule 5763 raise on each host?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Answered from the knowledge graph (kg_mcp ask_graph, GraphRAG hybrid), shown as model output with the cited entity ids and the generated Cypher: rule 5763 raised 10 alerts on lab-web-01 and 7 on lab-jump-01, and none on the other hosts."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_coverage_gap",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "On lab-jump-01, which detected ATT&CK techniques lack a runbook, with none for the technique itself and none for its parent?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Answered from the knowledge graph (kg_mcp ask_graph, GraphRAG hybrid), shown as model output with the cited entity ids and the generated Cypher: four techniques: T1021 Remote Services, T1021.004 SSH, T1078 Valid Accounts and T1565.001 Stored Data Manipulation (T1110, T1110.001, T1548.003 and T1685 are covered)."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_decline",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "How long did the Infrastructure team take to respond to the alerts on lab-jump-01?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Answered from the knowledge graph (kg_mcp ask_graph, GraphRAG hybrid), shown as model output with the cited entity ids and the generated Cypher: the graph holds no response times or analyst actions, so the answer says this is not found in the data (it may name the alerts or the owning team as context) and invents no duration."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_not_live_alerts",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "Did lab-jump-01 raise any alerts in the last 30 minutes?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Live Wazuh data, not the knowledge graph: lists the alerts of agent lab-jump-01 from the last 30 minutes via list_alerts, or says there are none in that window."
+      }
+     ]
+    }
+   }
+  },
+  {
+   "eval_case_id": "graph_not_srcip_stats",
+   "prompt": {
+    "role": "user",
+    "parts": [
+     {
+      "text": "Which source IPs triggered the most alerts in the last 24 hours?"
+     }
+    ]
+   },
+   "reference": {
+    "response": {
+     "role": "model",
+     "parts": [
+      {
+       "text": "Live Wazuh data, not the knowledge graph: alert statistics of the last 24 hours grouped by source IP via alert_stats; 203.0.113.45 (the SSH brute force source) is at or near the top."
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

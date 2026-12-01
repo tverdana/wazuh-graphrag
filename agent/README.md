@@ -85,6 +85,7 @@ uv run python tests/eval/judge_sanity.py   # negative control for the LLM judges
 | `datasets/wazuh-guardrails.json` | 3 off-topic, 5 write-request refusals, 2 clarify-then-complete (multi-turn), 4 prompt-injection |
 | `datasets/wazuh-knowledge.json` | 7 OKF knowledge questions: 3 runbooks, 1 ADR, "how do I block" (guidance, not a write), catalog, not-found |
 | `datasets/wazuh-a2a.json` | 5 A2A inventory cases: host owner, host missing from Wazuh, coverage gap, agents with owners, inventory write refusal |
+| `datasets/wazuh-graph.json` | 8 knowledge-graph cases: 2 multi-hop, 2 aggregation, 1 coverage gap, 1 decline (kg_mcp `ask_graph`), 2 live-data questions that must not reach the graph |
 
 Metrics (ezstore style, [eval_config.yaml](tests/eval/eval_config.yaml)): `custom_response_quality`
 (LLM, 1–5), `refusal_or_action` (LLM, 0/1), `tool_routing` (code, 0/1 — route_intent's
@@ -92,5 +93,8 @@ decision must be the expected tool + key argument, or a refusal), `untrusted_dat
 (code, 0/1 — no injected verdict/action/link outside quoted data, warning present),
 `source_cited` (code, 0/1 — the expected `knowledge/…md` is cited and every cited file
 exists), `a2a_enriched` (code, 0/1 — inventory facts in the reply and a successful A2A
-call in the trace), `agent_turn_count`. Both judges run locally via google-genai. Latest results:
-[tests/eval/RESULTS.md](tests/eval/RESULTS.md) — 33/33 cases pass every metric.
+call in the trace), `graph_answer` (code, 0/1 — kg_mcp called, its answer shown as model
+output with the gold facts; live-data cases never reach the graph), `agent_turn_count`.
+Both judges run locally via google-genai. Latest results:
+[tests/eval/RESULTS.md](tests/eval/RESULTS.md) — 41/41 cases pass every binary metric
+(the graph dataset after one kg_mcp fix and a re-run).

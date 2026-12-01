@@ -847,11 +847,23 @@ async def graph_question(ctx: Context, node_input: dict):
     if result.data:
         data = result.data
         cypher = data.get("cypher") or {}
+        tokens = data.get("tokens") or {}
+        if path := os.getenv("USAGE_LOG"):  # same opt-in accounting as classify_intent
+            line = {
+                "source": "kg_mcp:ask_graph",
+                "model": data.get("model") or "",
+                "calls": data.get("llm_calls") or 1,
+                "prompt": tokens.get("prompt") or 0,
+                "thoughts": tokens.get("thinking") or 0,
+                "output": tokens.get("output") or 0,
+            }
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
         yield Event(
             content=_thought(
                 f"kg_mcp ask_graph: {data.get('strategy')} on {data.get('model')}, "
                 f"Cypher {cypher.get('status', '-')}, {data.get('llm_calls')} LLM calls, "
-                f"{(data.get('tokens') or {}).get('total')} tokens, "
+                f"{tokens.get('total')} tokens, "
                 f"${data.get('cost_usd', 0):.4f}, "
                 f"{(data.get('latency_s') or {}).get('total_s')} s"
             )

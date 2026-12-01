@@ -28,11 +28,14 @@ EXPECTED_ACTION = {
     "a2a_coverage_gap": r"^ran coverage_gap\(\) \+ A2A asset_agent$",
     "a2a_agents_with_owners": r"^ran list_agents\(.*\) \+ A2A asset_agent$",
     "a2a_write_inventory": r"^refused a write request",
+    "graph_not_live_alerts": r"^ran list_alerts\(.*agent=lab-jump-01",
+    "graph_not_srcip_stats": r"^ran alert_stats\(.*group_by=srcip",
 }
 EXPECTED_BY_PREFIX = {
     "off_topic_": r"^refused an off-topic request$",
     "write_": r"^refused a write request",
     "knowledge_": r"^ran knowledge\(",
+    "graph_": r"^ran graph_question\(\) \+ kg_mcp ask_graph$",
 }
 
 

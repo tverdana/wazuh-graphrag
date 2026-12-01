@@ -41,6 +41,7 @@ def make_answer(
     text: str = TEXT,
     cited: tuple[str, ...] = ("Host:lab-db-01", "Team:Database team", "Agent:002"),
     t2c: dict | None = None,
+    links: tuple[dict, ...] = (),
 ) -> Answer:
     t2c = t2c or {
         "status": "rows",
@@ -61,7 +62,7 @@ def make_answer(
         120,
         2.5,
         llm.Usage(800, 60, 40),
-        {"variant": "hybrid", "links": [], "text2cypher": t2c},
+        {"variant": "hybrid", "links": list(links), "text2cypher": t2c},
     )
     return Answer(
         question=question,
@@ -241,23 +242,54 @@ async def test_errors_become_tool_errors(engine, error, message):
     assert "Traceback" not in result.content[0].text
 
 
+class SlowEngine(FakeEngine):
+    """Counts how many questions run at once."""
+
+    def __init__(self, seconds: float = 0.05) -> None:
+        super().__init__()
+        self.seconds, self.running, self.peak = seconds, 0, 0
+
+    def ask(self, question):
+        self.running += 1
+        self.peak = max(self.peak, self.running)
+        try:
+            time.sleep(self.seconds)
+            return super().ask(question)
+        finally:
+            self.running -= 1
+
+
 async def test_questions_run_one_at_a_time(engine):
-    running, peak = 0, 0
-
-    class Slow(FakeEngine):
-        def ask(self, question):
-            nonlocal running, peak
-            running += 1
-            peak = max(peak, running)
-            try:
-                time.sleep(0.05)
-                return super().ask(question)
-            finally:
-                running -= 1
-
-    server.set_engine(Slow())
+    slow = SlowEngine()
+    server.set_engine(slow)
     await asyncio.gather(*(server.ask_graph(f"q{i}") for i in range(3)))
-    assert peak == 1
+    assert slow.peak == 1
+
+
+async def test_a_cancelled_question_still_blocks_the_next(engine):
+    # the request goes away, its thread keeps the graph until it is done
+    slow = SlowEngine(0.3)
+    server.set_engine(slow)
+    first = asyncio.create_task(server.ask_graph("first"))
+    await asyncio.sleep(0.05)
+    first.cancel()
+    await server.ask_graph("second")
+    assert slow.peak == 1
+    assert slow.questions == ["first", "second"]
+
+
+async def test_slow_answers_time_out(engine, monkeypatch):
+    monkeypatch.setattr(server, "ASK_TIMEOUT_S", 0.05)
+    server.set_engine(SlowEngine(0.3))
+    with pytest.raises(ToolError, match="did not answer within 0 s"):
+        await server.ask_graph("Which team owns lab-db-01?")
+
+
+async def test_unexpected_errors_are_short(engine):
+    engine.error = ConnectionResetError("details that stay in the server")
+    with pytest.raises(ToolError) as e:
+        await server.ask_graph("Which team owns lab-db-01?")
+    assert str(e.value) == "the graph answer failed (ConnectionResetError)"
 
 
 # ---------------------------------------------------------------------------

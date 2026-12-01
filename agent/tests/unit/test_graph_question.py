@@ -1,6 +1,7 @@
 """graph_question: routing in code, the kg_mcp call and the deterministic rendering of
 the graph's answer (no real model, no MCP server)."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -129,6 +130,20 @@ async def test_node_calls_ask_graph_once(kg_calls):
     assert result.tool == "graph_question" and result.data == GRAPH_DATA
 
 
+async def test_node_logs_usage_when_asked(kg_calls, monkeypatch, tmp_path):
+    log = tmp_path / "usage.jsonl"
+    monkeypatch.setenv("USAGE_LOG", str(log))
+    _ = [e async for e in agent_module.graph_question(None, {"question": QUESTION})]
+    assert json.loads(log.read_text()) == {
+        "source": "kg_mcp:ask_graph",
+        "model": "gemini-4-hydrogen",
+        "calls": 2,
+        "prompt": 6000,
+        "thoughts": 300,
+        "output": 120,
+    }
+
+
 async def test_node_passes_errors_on(monkeypatch):
     async def failing(ctx, name, args):
         return NodeResult(kind="tool", tool=name, args=args, error="question is empty")
@@ -212,6 +227,28 @@ def test_long_lines_are_wrapped_and_control_characters_removed():
     block = text.split("```\n", 1)[1].split("\n```", 1)[0]
     assert all(len(line) <= 100 for line in block.splitlines())
     assert "\x1b" not in block and "‮" not in block
+
+
+def test_code_is_not_wrapped_and_ids_are_not_split():
+    long_query = (
+        "MATCH (t:Team)<-[:OWNED_BY]-(h:Host)\n   WHERE t.id IN ['Web Platform team', "
+        "'Infrastructure team', 'Database team'] AND h.id STARTS WITH 'lab-' "
+        "RETURN h.id LIMIT 50"
+    )
+    answer = (
+        "  - "
+        + "word " * 18
+        + "lab-web-01-and-more [Host:lab-web-01; Team:Web Platform team]"
+    )
+    text = _render(
+        answer=answer,
+        cypher={"status": "rows", "query": long_query, "rows": 1, "reason": None},
+    )
+    assert f"```cypher\n{long_query}\n```" in text  # unchanged, indentation kept
+    block = text.split("```\n", 1)[1].split("\n```", 1)[0]
+    assert block.startswith("  - word")  # indentation kept
+    assert "lab-web-01-and-more" in block  # never broken at a hyphen
+    assert all(len(line) <= 100 for line in block.splitlines())
 
 
 def test_not_found_is_said_plainly():

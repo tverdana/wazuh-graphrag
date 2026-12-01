@@ -586,13 +586,27 @@ def _fenced(text: str, info: str = "") -> str:
     return f"{fence}{info}\n{text}\n{fence}"
 
 
-def _model_text(text: Any, max_len: int = GRAPH_ANSWER_CHARS) -> str:
-    """Model output without control characters, lines kept and wrapped."""
+def _model_text(text: Any, max_len: int = GRAPH_ANSWER_CHARS, wrap: bool = True) -> str:
+    """Model output without control characters, lines and indentation kept. Prose is
+    wrapped at spaces only (never inside `lab-web-01`); code is not wrapped, so a
+    string literal in a query stays on one line."""
     lines = []
     for line in str(text or "")[:max_len].splitlines():
-        line = _plain(line, max_len)
-        lines += textwrap.wrap(line, GRAPH_WRAP, subsequent_indent="  ") or [""]
-    return "\n".join(lines).strip() or "(empty answer)"
+        line = _CONTROL.sub(" ", line).rstrip()
+        if not wrap or len(line) <= GRAPH_WRAP:
+            lines.append(line)
+            continue
+        indent = line[: len(line) - len(line.lstrip())]
+        lines += textwrap.wrap(
+            line.strip(),
+            GRAPH_WRAP,
+            initial_indent=indent,
+            subsequent_indent=indent + "  ",
+            break_long_words=False,
+            break_on_hyphens=False,
+        )
+    out = "\n".join(lines).strip("\n")
+    return out if out.strip() else "(empty answer)"
 
 
 def _cypher_section(cypher: dict | None) -> list[str]:
@@ -612,7 +626,7 @@ def _cypher_section(cypher: dict | None) -> list[str]:
     )
     return [
         f"**Generated Cypher** (read-only, passed the guard, {ran}):",
-        _fenced(_model_text(cypher["query"], 3000), "cypher"),
+        _fenced(_model_text(cypher["query"], 3000, wrap=False), "cypher"),
     ]
 
 
@@ -649,17 +663,17 @@ def format_graph(data: dict, args: dict) -> str:
             f"**Neo4j Browser:** [open the cited entities and their relationships]"
             f"({url}) (the query lands in the editor; press Run; `ALERTS` links count "
             "the alerts of a host per rule or technique):",
-            _fenced(_model_text(query, 3000), "cypher"),
+            _fenced(_model_text(query, 3000, wrap=False), "cypher"),
         ]
     tokens = (data.get("tokens") or {}).get("total")
-    seconds = (data.get("latency_s") or {}).get("total_s")
+    seconds = (data.get("latency_s") or {}).get("total_s") or 0
     until = _time(data.get("alerts_until")) or "?"
     lines += [
         "",
         f"_Knowledge graph (Neo4j): its alerts are a snapshot up to {until} UTC, not "
         "live Wazuh; ask for recent alerts to see live data. "
         f"kg\\_mcp: {data.get('llm_calls', '?')} LLM calls, {tokens} tokens, "
-        f"${data.get('cost_usd', 0):.4f}, {seconds} s._",
+        f"${data.get('cost_usd', 0):.4f}, {seconds:.1f} s._",
     ]
     return "\n".join(lines)
 
