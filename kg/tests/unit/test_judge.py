@@ -127,7 +127,9 @@ def test_plain_declines_need_no_call() -> None:
 def test_decline_is_wrong_only_when_the_answer_asserts_an_answer() -> None:
     un = question(type="unanswerable", gold_answer=[])
     explained = "No host lab-mail-01 exists; the Database team owns lab-db-01."
-    model = FakeModel(decline(False, "no host exists"), decline(True, "'Database team'"))
+    model = FakeModel(
+        decline(False, "no host exists"), decline(True, "'Database team'")
+    )
     judge = judging.Judge(model)
     details, verdicts = judging.correctness(judge, un, explained)
     assert details == {"correct": True, "declined": True, "reason": "no host exists"}
@@ -264,3 +266,40 @@ def test_check_label_compares_with_the_label_and_contains() -> None:
         judging.Judge(FakeModel(json.dumps(claims))), fl, question()
     )
     assert r["predicted"] is False and r["agree"] and "contains" not in r
+
+
+def test_judge_model_sets_thinking_price_and_the_call(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from google import genai
+
+    lite = judging.Judge(FakeModel(), model="gemini-3.1-flash-lite")
+    assert lite.version.startswith("gemini-3.1-flash-lite/minimal/")
+    assert lite.cost(llm.Usage(1_000_000, 500_000, 500_000)) == pytest.approx(1.75)
+    assert judging.price_scale("gemini-4-hydrogen") == 1.0
+    assert judging.price_scale("gemini-3.1-flash-lite") == pytest.approx(0.2)
+    assert judging.cost_per_question("vector", "gemini-3.1-flash-lite") == (
+        pytest.approx(0.017 * 0.2),
+        pytest.approx(0.038 * 0.2),
+    )
+    seen = {}
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            seen.update(model=model, contents=contents, config=config)
+            meta = SimpleNamespace(
+                prompt_token_count=900,
+                candidates_token_count=30,
+                thoughts_token_count=0,
+            )
+            return SimpleNamespace(text="{}", usage_metadata=meta, candidates=[])
+
+    monkeypatch.setattr(genai, "Client", lambda **kw: SimpleNamespace(models=Models()))
+    monkeypatch.setattr(llm, "gemini_api_key", lambda: "test-key")
+    gen = judging.generate_gemini(
+        "gemini-3.1-flash-lite", "minimal", "sys", "user", judging.SCHEMAS["decline"]
+    )
+    assert seen["model"] == "gemini-3.1-flash-lite" and seen["contents"] == "user"
+    assert seen["config"].thinking_config.thinking_level.value == "MINIMAL"
+    assert seen["config"].response_json_schema == judging.SCHEMAS["decline"]
+    assert gen.model == "gemini-3.1-flash-lite" and gen.usage.prompt_tokens == 900

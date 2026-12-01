@@ -1,4 +1,4 @@
-"""LLM judge of the benchmark (D30): gemini-4-hydrogen, thinking low, JSON replies.
+"""LLM judge of the benchmark (D30, D34): a Gemini model of MODELS, JSON replies.
 
 Its prompts are files in eval/judge/; `Judge.version` (model, thinking, SHA-256 of the
 prompts) goes into every row, and the rows of one results file must share it
@@ -33,6 +33,7 @@ as the same page advises.
 import hashlib
 import json
 import re
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -43,7 +44,15 @@ from kg.retrieval.graphrag import NO_DATA_ANSWER, is_not_found
 JUDGE_DIR = evaluation.ROOT / "eval" / "judge"
 LABELS = JUDGE_DIR / "labels.jsonl"
 PROMPTS = ("extract", "decline", "grade", "faithfulness")
-THINKING = "low"
+# Judge models: thinking level and USD per 1M tokens, Standard paid tier, output
+# including thinking (https://aistudio.google.com/docs/pricing,
+# https://aistudio.google.com/docs/thinking: `minimal` exists on Flash-Lite, not on
+# Gemini 4; read 2026-12-01). MODEL judges the benchmark runs (D34).
+MODELS = {
+    "gemini-4-hydrogen": {"thinking": "low", "input": 1.50, "output": 7.50},
+    "gemini-3.1-flash-lite": {"thinking": "minimal", "input": 0.25, "output": 1.50},
+}
+MODEL = "gemini-4-hydrogen"
 # context of the faithfulness judge for graphrag-global/-drift (estimated tokens)
 CONTEXT_TOKENS = 24_000
 # Judge $ per question (mean, max) for the dry run: extraction or grading plus
@@ -125,8 +134,64 @@ class Verdict:
     calls: int
 
 
-def cost_per_question(strategy: str) -> tuple[float, float]:
-    return COST_PER_QUESTION.get(strategy, COST_PER_QUESTION["default"])
+def price_scale(model: str) -> float:
+    """Price of `model` relative to gemini-4-hydrogen, on which the cost estimates
+    were measured (the larger of the input and output ratios)."""
+    price, ref = MODELS[model], MODELS["gemini-4-hydrogen"]
+    return max(price["input"] / ref["input"], price["output"] / ref["output"])
+
+
+def cost_per_question(strategy: str, model: str = MODEL) -> tuple[float, float]:
+    mean, upper = COST_PER_QUESTION.get(strategy, COST_PER_QUESTION["default"])
+    return mean * price_scale(model), upper * price_scale(model)
+
+
+def generate_gemini(
+    model: str, thinking: str, system: str, user: str, schema: dict
+) -> llm.Generation:
+    """One judge call: the answers' Gemini settings (llm.generate_gemini: client,
+    retries on 429/503, output cap, JSON Schema) with the judge's own model and thinking
+    level, which llm.generate_gemini does not take."""
+    from google import genai
+    from google.genai import errors, types
+
+    client = genai.Client(
+        api_key=llm.gemini_api_key(),
+        http_options=types.HttpOptions(
+            timeout=120_000,
+            retry_options=types.HttpRetryOptions(
+                attempts=4,
+                initial_delay=2.0,
+                exp_base=2.0,
+                max_delay=16.0,
+                jitter=1.0,
+                http_status_codes=[429, 503],
+            ),
+        ),
+    )
+    config = types.GenerateContentConfig(
+        system_instruction=system,
+        thinking_config=types.ThinkingConfig(thinking_level=thinking),
+        max_output_tokens=llm.MAX_OUTPUT_TOKENS,
+        response_mime_type="application/json",
+        response_json_schema=schema,
+    )
+    start = time.perf_counter()
+    try:
+        resp = client.models.generate_content(model=model, contents=user, config=config)
+    except errors.APIError as e:
+        raise llm.AnswerError(f"Gemini {model}: {e.code} {e.status}") from e
+    seconds = time.perf_counter() - start
+    meta = resp.usage_metadata
+    usage = llm.Usage(
+        prompt_tokens=(meta.prompt_token_count or 0) if meta else 0,
+        output_tokens=(meta.candidates_token_count or 0) if meta else 0,
+        thinking_tokens=(meta.thoughts_token_count or 0) if meta else 0,
+    )
+    finish = None
+    if resp.candidates and resp.candidates[0].finish_reason:
+        finish = str(resp.candidates[0].finish_reason.value).lower()
+    return llm.Generation(resp.text or "", model, usage, seconds, finish)
 
 
 def parse(text: str) -> dict:
@@ -178,9 +243,12 @@ def _answer_block(text: str) -> str:
 
 
 class Judge:
-    def __init__(self, generate=None, prompts_dir=JUDGE_DIR) -> None:
-        """generate(system, user, schema) -> llm.Generation; default Gemini, thinking
-        low, JSON constrained by the schema."""
+    def __init__(
+        self, generate=None, prompts_dir=JUDGE_DIR, model: str = MODEL
+    ) -> None:
+        """generate(system, user, schema) -> llm.Generation; default `model` on Gemini
+        with its thinking level (MODELS), JSON constrained by the schema."""
+        self.model, self.thinking = model, MODELS[model]["thinking"]
         self.prompts = {
             name: (prompts_dir / f"{name}.md").read_text(encoding="utf-8")
             for name in PROMPTS
@@ -188,12 +256,17 @@ class Judge:
         digest = hashlib.sha256(
             "\n".join(self.prompts[n] for n in PROMPTS).encode()
         ).hexdigest()[:12]
-        self.version = f"{llm.GEMINI_MODEL}/{THINKING}/{digest}"
+        self.version = f"{model}/{self.thinking}/{digest}"
         self._generate = generate or (
-            lambda system, user, schema: llm.generate_gemini(
-                system, user, THINKING, json_schema=schema
+            lambda system, user, schema: generate_gemini(
+                model, self.thinking, system, user, schema
             )
         )
+
+    def cost(self, usage: llm.Usage) -> float:
+        price = MODELS[self.model]
+        output = usage.output_tokens + usage.thinking_tokens
+        return (usage.prompt_tokens * price["input"] + output * price["output"]) / 1e6
 
     def ask(self, name: str, user: str, n: int = 0) -> Verdict:
         usage, seconds, error = llm.Usage(), 0.0, None
@@ -331,7 +404,7 @@ def score(judge: Judge, question: dict, answer: Answer, strategy) -> dict:
         "prompt_tokens": usage.prompt_tokens,
         "output_tokens": usage.output_tokens,
         "thinking_tokens": usage.thinking_tokens,
-        "cost_usd": round(usage.cost_usd("gemini"), 6),
+        "cost_usd": round(judge.cost(usage), 6),
         "seconds": round(seconds, 3),
         "context": context_info,
         "errors": errors,
@@ -384,7 +457,7 @@ def check_label(judge: Judge, label: dict, question: dict) -> dict:
         usage = e.usage
     if label["kind"] == "correctness":
         out["contains"] = contains(question, label["answer"])
-    out["cost_usd"] = round(usage.cost_usd("gemini"), 6)
+    out["cost_usd"] = round(judge.cost(usage), 6)
     out["agree"] = out["predicted"] == label["expected"]
     return out
 
