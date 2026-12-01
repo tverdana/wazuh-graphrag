@@ -347,8 +347,9 @@ def write_report(out: Path) -> Path:
         "## Scorers",
         "",
         "Which scorer decided correctness (eval/README.md): `set` and `numeric` compare "
-        "the values the judge extracted with the gold, `decline` needs a declined "
-        "answer, `key-points` counts the key points the judge found covered, "
+        "the values the judge extracted with the gold, `decline` needs an answer that "
+        "asserts no answer to what was asked (a decline or a corrected premise, explained "
+        "or not), `key-points` counts the key points the judge found covered, "
         "`contains` is the automatic check (no judge, or the judge failed).",
         "",
     ]

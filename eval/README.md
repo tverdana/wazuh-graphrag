@@ -11,8 +11,8 @@ eval/
   questions/dev.jsonl            dev split: 12 questions, 2 per type; tuning allowed
   questions/test.jsonl           test split: the teammates' set, frozen
   questions/test.manifest.json   written by `kg eval freeze`: SHA-256 of test.jsonl
-  judge/extract.md, grade.md,    the LLM judge's prompts
-        faithfulness.md
+  judge/extract.md, decline.md,  the LLM judge's prompts
+        grade.md, faithfulness.md
   judge/labels.jsonl             hand-labelled answers for `kg judge-check`
   results/bench-<date>/          one benchmark run on test: <strategy>-<backend>.jsonl,
                                  REPORT.md, accuracy_by_type.png, cost_vs_accuracy.png
@@ -257,9 +257,13 @@ Every row records which scorer decided `correct` (`scorer`), and the automatic c
   row's values as whole tokens (`T1110` does not match `T1110.001`), and every item must
   match a gold row: **an extra item makes the answer wrong** (exact set match).
 - **numeric** (one number, e.g. a count): one item whose number equals the gold.
-- **decline** (unanswerable): the answer declines and gives no value. An answer that is
-  exactly "not found in the data" (or GraphRAG's canned no-data reply) needs no judge
-  call.
+- **decline** (unanswerable): the answer asserts no answer to what was asked. A decline,
+  or a correction of a false premise ("there is no such host"), is correct even when it
+  explains itself with facts from the data (other hosts, the alerts that do exist); it is
+  wrong when it gives a value for what was asked (a person, an owner, an IP, a time, a
+  host that fits), hedged or not. The judge's `decline.md` decides this from the
+  question and the answer alone (D33). An answer that is exactly "not found in the data"
+  (or GraphRAG's canned no-data reply) needs no judge call.
 - **key-points** (sensemaking): the judge marks each gold key point covered or not
   (with a quoted reason); correct when ≥ 75 % are covered.
 - **contains** (no judge, or the judge failed twice): every gold value appears in the

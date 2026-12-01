@@ -2,11 +2,14 @@
 
 Its prompts are files in eval/judge/; `Judge.version` (model, thinking, SHA-256 of the
 prompts) goes into every row, and the rows of one results file must share it
-(kg.bench.RUN_KEYS). Three prompts, each seeing only what its task needs:
+(kg.bench.RUN_KEYS). Four prompts, each seeing only what its task needs:
 
 - extract.md (question, answer): what the answer gives as its answer, as `items`, or
   that it `declined`. It sees neither the gold nor the context; the comparison with
   the gold is deterministic (kg.evaluation.compare_set / compare_numeric).
+- decline.md (question, answer): for unanswerable questions, whether the answer
+  `asserted` an answer to what was asked. A decline or a corrected premise is correct
+  even when it explains itself with facts from the data (D33).
 - grade.md (question, key points, answer): which gold key points the answer covers
   (sensemaking questions, and gold rows that are not short values).
 - faithfulness.md (context, question, answer): the answer's factual claims, each
@@ -39,7 +42,7 @@ from kg.retrieval.graphrag import NO_DATA_ANSWER, is_not_found
 
 JUDGE_DIR = evaluation.ROOT / "eval" / "judge"
 LABELS = JUDGE_DIR / "labels.jsonl"
-PROMPTS = ("extract", "grade", "faithfulness")
+PROMPTS = ("extract", "decline", "grade", "faithfulness")
 THINKING = "low"
 # context of the faithfulness judge for graphrag-global/-drift (estimated tokens)
 CONTEXT_TOKENS = 24_000
@@ -60,6 +63,11 @@ SCHEMAS = {
         "type": "object",
         "properties": {"declined": _BOOL, "items": {"type": "array", "items": _TEXT}},
         "required": ["declined", "items"],
+    },
+    "decline": {
+        "type": "object",
+        "properties": {"reason": _TEXT, "asserted": _BOOL},
+        "required": ["reason", "asserted"],
     },
     "grade": {
         "type": "object",
@@ -135,6 +143,11 @@ def _check_extract(data: dict, n: int = 0) -> None:
         raise ValueError("declined must be a boolean and items strings")
 
 
+def _check_decline(data: dict, n: int = 0) -> None:
+    if not isinstance(data["asserted"], bool) or not isinstance(data["reason"], str):
+        raise ValueError("asserted must be a boolean and reason a string")
+
+
 def _check_grade(data: dict, n: int) -> None:
     points = data["key_points"]
     if [p["index"] for p in points] != list(range(1, n + 1)):
@@ -154,6 +167,7 @@ def _check_faithfulness(data: dict, n: int = 0) -> None:
 
 CHECKS = {
     "extract": _check_extract,
+    "decline": _check_decline,
     "grade": _check_grade,
     "faithfulness": _check_faithfulness,
 }
@@ -199,6 +213,9 @@ class Judge:
     def extract(self, question: str, answer: str) -> Verdict:
         return self.ask("extract", f"Question: {question}\n\n{_answer_block(answer)}")
 
+    def decline(self, question: str, answer: str) -> Verdict:
+        return self.ask("decline", f"Question: {question}\n\n{_answer_block(answer)}")
+
     def grade(self, question: str, points: list[str], answer: str) -> Verdict:
         listed = "\n".join(f"{i}. {p}" for i, p in enumerate(points, 1))
         user = (
@@ -242,18 +259,24 @@ def correctness(judge: Judge, question: dict, text: str) -> tuple[dict, list]:
             question["type"] == "sensemaking",
         )
         return {**details, "reasons": [p["reason"] for p in graded]}, [v]
+    if scorer == "decline":
+        # wrong only when the answer asserts an answer to what was asked (D33)
+        if plain_decline(text):
+            return {"correct": True, "declined": True, "reason": "plain decline"}, []
+        v = judge.decline(question["question"], text)
+        asserted = v.data["asserted"]
+        return {
+            "correct": not asserted,
+            "declined": not asserted,
+            "reason": v.data["reason"],
+        }, [v]
     verdicts = []
     if plain_decline(text):
         data = {"declined": True, "items": []}
     else:
         v = judge.extract(question["question"], text)
         data, verdicts = v.data, [v]
-    if scorer == "decline":
-        details = {
-            "correct": data["declined"] and not data["items"],
-            "items": data["items"],
-        }
-    elif scorer == "numeric":
+    if scorer == "numeric":
         details = evaluation.compare_numeric(question["gold_answer"], data["items"])
     else:
         details = evaluation.compare_set(question["gold_answer"], data["items"])

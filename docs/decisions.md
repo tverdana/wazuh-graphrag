@@ -1050,3 +1050,23 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   that form for any type.
 - **Known limits**: two sensemaking questions; 35 questions give ~±16-point overall
   intervals; mh-3 and mh-4 need links (user, IP per rule) the cards do not state.
+
+## D33. Decline scoring: explained declines and corrected premises are correct
+
+- **Rule** (the user's, on review of the test set): an answer to an unanswerable question
+  is correct when it declines or corrects a false premise, even when it explains itself
+  with facts from the data ("none: all three hosts with alerts have an owner: …"); it is
+  wrong only when it asserts an answer to what was asked (a person, an owner, an IP, a
+  time, a host that fits), hedged or not. The old rule (D30: `declined` and no extracted
+  item) failed such explanations whenever the extraction listed the explaining entities.
+- **How**: a fourth judge prompt, `eval/judge/decline.md`, used only by the `decline`
+  scorer. It sees the question and the answer (not the gold, not the context) and
+  returns a quoted `reason` and `asserted`; correct = not asserted. `extract.md` is
+  unchanged, so `set` and `numeric` scoring behave as before; the judge version changes
+  (prompt hash). Its examples are generic, none taken from the test questions.
+- **Labels**: 8 synthetic correctness labels on dev un-1 and un-2 (the stored dev answers
+  to them are plain declines, already labelled or free): 4 explained declines (a corrected
+  premise with the real hosts and owners, "none" plus the teams that do own hosts, the
+  IPs seen on other hosts as contrast, why the data cannot tell) and 4 wrong assertions
+  (an owner for a host that does not exist, the same hedged, an IP for a host without
+  alerts, the same hedged and partial). 75 labels in all.
