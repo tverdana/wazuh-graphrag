@@ -39,11 +39,11 @@ curl -LsSf https://astral.sh/uv/install.sh | sh        # uv
 curl -fsSL https://ollama.com/install.sh | sh          # Ollama (Linux / WSL only)
 ```
 
-Then (the repository is private; you need read access to `tverdana/wazuh-assistant`):
+Then (the repository is private; you need read access to `tverdana/wazuh-graphrag`):
 
 ```bash
-git clone https://github.com/tverdana/wazuh-assistant.git
-cd wazuh-assistant
+git clone https://github.com/tverdana/wazuh-graphrag.git
+cd wazuh-graphrag
 kg/kg.sh up                          # Neo4j 2026.10 + APOC on 127.0.0.1; first run writes kg/.env
 ollama pull qwen3-embedding:0.6b     # embedding model, ~640 MB
 cd kg

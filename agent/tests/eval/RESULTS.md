@@ -11,7 +11,40 @@ Metrics: see [eval_config.yaml](eval_config.yaml). Datasets:
 [wazuh-graph.json](datasets/wazuh-graph.json) (8) — 41 cases. The A2A cases need
 `asset_agent` on :8030, the graph cases `kg_mcp` on :8040 (Neo4j and Ollama behind it).
 
-## Latest run — 2026-12-01, final project stage 5 (`graph_question`)
+## Latest run — 2026-12-01, final project stage 6 (graph dataset on the final kg_mcp)
+
+`run_eval.sh graph` on the merged stage 5 code (main 704a0c6), which includes the three
+kg_mcp and reply changes the stage 5 runs did not cover (see the end of the next
+section): stateless Streamable HTTP, the Browser query with the question's entities,
+Cypher lines no longer wrapped. Same lab, models and judges as in stage 5.
+**8/8 on every metric, quality 5.**
+
+| graph case | kg_mcp | quality | all binary metrics |
+|---|---|---|---|
+| graph_multihop_rule_teams | rows, 15.1 s | 5 | 1 |
+| graph_multihop_tactics | rows, 22.1 s | 5 | 1 |
+| graph_aggregation_top_rule | rows, 8.3 s | 5 | 1 |
+| graph_aggregation_rule_per_host | rows, 9.0 s | 5 | 1 |
+| graph_coverage_gap | rows, 9.3 s | 5 | 1 |
+| graph_decline | Cypher rejected by the guard (no `RETURN`), answer "not found in the data", 8.5 s | 5 | 1 |
+| graph_not_live_alerts | not called: `list_alerts(since=30m, agent=lab-jump-01)` | 5 | 1 |
+| graph_not_srcip_stats | not called: `alert_stats(group_by=srcip, since=24h)` | 5 | 1 |
+
+`graph_decline` asks how long a team took to respond, which the graph does not record.
+In stage 5 its generated query ran and returned no rows; this time the model wrote no
+`RETURN`, the guard (D22) refused it, and the answer came from linking and expansion
+alone. Both paths end in the expected decline.
+
+| source | calls | prompt | thoughts | output | ≈ $ |
+|---|---|---|---|---|---|
+| classify_intent | 8 | 16037 | 1009 | 668 | 0.037 |
+| judges (both) | 16 | 52970 | 5619 | 1420 | 0.132 |
+| kg_mcp:ask_graph (6 questions) | 12 | 45872 | 2882 | 1001 | 0.098 |
+| **all** | 36 | 114879 | 9510 | 3089 | **0.267** |
+
+Estimate before the run: ~$0.25 (the stage 5 graph re-run cost $0.251).
+
+## Stage 5 runs — 2026-12-01 (`graph_question`)
 
 Same script, lab and models (agent, judges and `kg_mcp` on `gemini-4-hydrogen`), one new
 metric, `graph_answer` (code, 0/1: kg_mcp called, its answer shown as formatted model
@@ -76,8 +109,9 @@ Plus whatever Gemini bills for the two calls that hung in run 1 (at most ~$0.04)
 classifier prompt grew by ~350 tokens (the new intent and its examples): ~2000 prompt
 tokens a call against ~1640 in stage 0. A graph question costs $0.015–0.020 on kg_mcp.
 
-Not re-run after three later changes (the budget was spent; covered by unit tests and
-the timed demo run in [docs/demo.md](../../../docs/demo.md)): the reply no longer
+Not re-run in stage 5 after three later changes (the budget was spent; covered by unit
+tests and the timed demo run in [docs/demo.md](../../../docs/demo.md); re-run in stage 6
+above): the reply no longer
 wraps Cypher lines or breaks words at hyphens; the Neo4j Browser query also shows the
 entities the question names and links hosts to runbooks; kg_mcp is a stateless
 Streamable HTTP server, so a restart (`scripts/kg-mcp.sh up local`) no longer leaves the
@@ -184,6 +218,7 @@ no A2A call for the refused write).
 | 6 (final project stage 0) | `gemini-4-hydrogen`, classifier at `thinking_level=LOW`; all 4 datasets | 33/33, quality 4.97 (`a2a_write_inventory` 4) |
 | 7 (final project stage 5) | + `graph_question` intent and the graph dataset (8 cases, metric `graph_answer`); all 5 datasets | 33/33 existing cases, quality 4.97; graph 6/8 graded (2 dropped: Gemini calls inside kg_mcp hung > 120 s), the 6 all 1 |
 | 8 (final project stage 5) | kg_mcp: the worker thread holds the lock, 90 s cap per question; graph dataset re-run | 8/8 on every metric, quality 5 |
+| 9 (final project stage 6) | graph dataset on the final kg_mcp (stateless HTTP, Browser query, reply formatting) | 8/8 on every metric, quality 5 |
 
 ## Negative controls (the metrics can fail)
 

@@ -1,0 +1,24 @@
+%% Benchmark pipeline (docs/results.md). Rendered by `kg report --slides docs/figures`.
+flowchart LR
+  src["<b>Sources</b><br/>MITRE ATT&CK 20.1<br/>Wazuh 4.14.9 rules<br/>5 runbooks (OKF)<br/>lab snapshot,<br/>1 678 alerts"]
+  neo[("<b>Neo4j</b><br/>knowledge graph<br/>ontology v1<br/>(kg ETL)")]
+  cards["111 text cards<br/>written from<br/>the graph"]
+  qs["35 frozen<br/>test questions,<br/>gold from Cypher"]
+  vec["<b>Vector RAG</b><br/>nearest cards"]
+  hyb["<b>Hybrid (ours)</b><br/>entity linking<br/>2-hop expansion<br/>guarded Text2Cypher"]
+  gr["<b>MS GraphRAG 3.3</b><br/>own index of the cards<br/>Local · Global · DRIFT"]
+  ans["answer +<br/>cited ids<br/>(same model,<br/>5 000 tokens)"]
+  judge["<b>LLM judge</b><br/>extract items,<br/>score in code<br/>→ kg report"]
+  src --> neo --> cards
+  neo --> qs
+  cards --> vec
+  neo --> hyb
+  cards --> gr
+  vec --> ans
+  hyb --> ans
+  gr --> ans
+  ans --> judge
+  qs --> judge
+
+  classDef ours fill:#2a78d6,stroke:#1c5cab,color:#ffffff
+  class hyb ours
