@@ -1,0 +1,14 @@
+{
+  "file": "test.jsonl",
+  "sha256": "ba18a4acdc7670a49f98b36c662f3bb4920e8a8e4b07f6f465d94a7c025c992f",
+  "questions": 35,
+  "by_type": {
+    "single-hop": 5,
+    "multi-hop": 9,
+    "aggregation": 9,
+    "coverage-gap": 3,
+    "unanswerable": 7,
+    "sensemaking": 2
+  },
+  "frozen": "2026-12-01"
+}

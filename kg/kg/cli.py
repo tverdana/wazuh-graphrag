@@ -26,7 +26,7 @@
                                                strategy, budget guard (LLM calls)
     uv run kg report [DIR]                     REPORT.md + PNG figures of a bench run
                                                (no LLM, deterministic)
-    uv run kg judge-check [--max-usd X] [--dry-run]
+    uv run kg judge-check [--max-usd X] [--dry-run] [--judge-model M]
                                                the judge vs hand labels (LLM calls)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
                                                MS GraphRAG index of the cards (LLM
@@ -630,7 +630,12 @@ def cmd_bench(
     judge = judging.Judge() if use_judge else None
     version = judge.version if judge else None
     run = bench.plan(split, names, backend, subset, seed, out, version, thinking)
-    estimates = bench.estimate(run, judging.cost_per_question if judge else None)
+    estimates = bench.estimate(
+        run,
+        functools.partial(judging.cost_per_question, model=judge.model)
+        if judge
+        else None,
+    )
     _print_plan(run, estimates, max_usd)
     print(f"judge: {version or 'none (automatic `contains` verdicts)'}")
     upper = sum(e.max_usd for e in estimates)
@@ -726,13 +731,17 @@ def _print_bench_summary(run: "bench.Plan", spent: float) -> None:
 
 
 def cmd_judge_check(
-    max_usd: float | None = None, dry_run: bool = False, out: Path | None = None
+    max_usd: float | None = None,
+    dry_run: bool = False,
+    out: Path | None = None,
+    model: str | None = None,
 ) -> int:
     from datetime import date
 
     from kg import judge as judging
 
-    judge = judging.Judge()
+    judge = judging.Judge(model=model or judging.MODEL)
+    scale = judging.price_scale(judge.model)
     labels = judging.load_labels()
     questions = {
         q["id"]: q for q in evaluation.load_questions(evaluation.SPLITS["dev"])
@@ -745,8 +754,8 @@ def cmd_judge_check(
         and evaluation.scorer_for(questions[lb["question_id"]]) != "key-points"
     ]
     kinds = Counter(lb["kind"] for lb in labels if lb not in free)
-    mean = sum(n * judging.CHECK_COST[k][0] for k, n in kinds.items())
-    upper = sum(n * judging.CHECK_COST[k][1] for k, n in kinds.items())
+    mean = scale * sum(n * judging.CHECK_COST[k][0] for k, n in kinds.items())
+    upper = scale * sum(n * judging.CHECK_COST[k][1] for k, n in kinds.items())
     print(
         f"{len(labels)} labels ({judging.LABELS.name}): "
         + ", ".join(f"{k} {n}" for k, n in Counter(lb["kind"] for lb in labels).items())
@@ -762,7 +771,7 @@ def cmd_judge_check(
     llm.gemini_api_key()
     results, spent = [], 0.0
     for lb in labels:
-        if spent + judging.CHECK_COST[lb["kind"]][1] > max_usd:
+        if spent + scale * judging.CHECK_COST[lb["kind"]][1] > max_usd:
             print(
                 f"stopped before {lb['id']}: ${spent:.4f} spent (--max-usd {max_usd})"
             )
@@ -904,6 +913,12 @@ def _print_table(rows: list[dict], summary: dict, backend: str) -> None:
         f"mean recall@k {summary['mean_recall_at_k']}, "
         f"{summary['tokens']} tokens{cost}, mean latency {summary['mean_latency_s']} s"
     )
+
+
+def _judge_models() -> list[str]:
+    from kg import judge as judging
+
+    return list(judging.MODELS)
 
 
 def _ablation_flags(parser: argparse.ArgumentParser) -> None:
@@ -1225,6 +1240,11 @@ def main(argv: list[str] | None = None) -> int:
     jc.add_argument(
         "--out", type=Path, help="default eval/results/judge-check-<date>.json"
     )
+    jc.add_argument(
+        "--judge-model",
+        choices=_judge_models(),
+        help="the judge's model (default: the benchmark's, kg.judge.MODEL)",
+    )
     gr = sub.add_parser(
         "graphrag", help="Microsoft GraphRAG index over the cards (kg/msgraphrag/)"
     )
@@ -1311,7 +1331,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "report":
             return cmd_report(args.dir)
         if args.command == "judge-check":
-            return cmd_judge_check(args.max_usd, args.dry_run, args.out)
+            return cmd_judge_check(
+                args.max_usd, args.dry_run, args.out, args.judge_model
+            )
         if args.command == "ask":
             return cmd_ask(
                 args.question,

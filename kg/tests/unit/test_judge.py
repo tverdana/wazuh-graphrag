@@ -48,6 +48,10 @@ def extract(declined: bool = False, items: list | None = None) -> str:
     return json.dumps({"declined": declined, "items": items or []})
 
 
+def decline(asserted: bool, reason: str = "r") -> str:
+    return json.dumps({"reason": reason, "asserted": asserted})
+
+
 def answer(text: str, context: str = "<context>c</context>", outside=()) -> Answer:
     items = [Item("team/x", "team", ["Team:Infrastructure team"], 1.0, "x", 5)]
     run = Retrieval("q", "vector", context, items, [], 5, 0.1)
@@ -59,7 +63,7 @@ def answer(text: str, context: str = "<context>c</context>", outside=()) -> Answ
 
 def test_prompts_are_files_and_the_version_pins_them(tmp_path) -> None:
     judge = judging.Judge(FakeModel())
-    assert set(judge.prompts) == {"extract", "grade", "faithfulness"}
+    assert set(judge.prompts) == {"extract", "decline", "grade", "faithfulness"}
     assert judge.version.startswith("gemini-4-hydrogen/low/")
     for name in judging.PROMPTS:
         (tmp_path / f"{name}.md").write_text(judge.prompts[name])
@@ -94,9 +98,8 @@ def test_ask_parses_fenced_json_and_retries_once() -> None:
         (question(gold_answer=[735]), extract(items=["735"]), True, "numeric"),
         (question(gold_answer=[735]), extract(items=["492 + 55 + 45 + 143 = 735"]), True, "numeric"),
         (question(gold_answer=[735]), extract(items=["592"]), False, "numeric"),
-        (question(type="unanswerable", gold_answer=[]), extract(True), True, "decline"),
-        (question(type="unanswerable", gold_answer=[]), extract(True, ["10.0.0.1"]), False, "decline"),
-        (question(type="unanswerable", gold_answer=[]), extract(items=["10.0.0.1"]), False, "decline"),
+        (question(type="unanswerable", gold_answer=[]), decline(False), True, "decline"),
+        (question(type="unanswerable", gold_answer=[]), decline(True), False, "decline"),
     ],
 )  # fmt: skip
 def test_correctness_scorers(q, reply, correct, scorer) -> None:
@@ -110,7 +113,7 @@ def test_plain_declines_need_no_call() -> None:
     un = question(type="unanswerable", gold_answer=[])
     for text in ("not found in the data", "  Not found in the data.\n"):
         details, verdicts = judging.correctness(judging.Judge(model), un, text)
-        assert details == {"correct": True, "items": [], "declined": True}
+        assert details == {"correct": True, "declined": True, "reason": "plain decline"}
         assert verdicts == []
     gr = "I am sorry but I am unable to answer this question given the provided data."
     assert judging.plain_decline(gr) and not judging.plain_decline("not found: X")
@@ -119,6 +122,23 @@ def test_plain_declines_need_no_call() -> None:
         details["correct"] is False and details["missing"] == question()["gold_answer"]
     )
     assert model.calls == []
+
+
+def test_decline_is_wrong_only_when_the_answer_asserts_an_answer() -> None:
+    un = question(type="unanswerable", gold_answer=[])
+    explained = "No host lab-mail-01 exists; the Database team owns lab-db-01."
+    model = FakeModel(
+        decline(False, "no host exists"), decline(True, "'Database team'")
+    )
+    judge = judging.Judge(model)
+    details, verdicts = judging.correctness(judge, un, explained)
+    assert details == {"correct": True, "declined": True, "reason": "no host exists"}
+    assert len(verdicts) == 1 and model.calls[0][2] == judging.SCHEMAS["decline"]
+    assert "<answer>\nNo host lab-mail-01 exists" in model.calls[0][1]
+    details, _ = judging.correctness(judge, un, "Probably the Database team.")
+    assert details["correct"] is False and details["declined"] is False
+    with pytest.raises(judging.JudgeError):
+        judging.Judge(FakeModel('{"reason": "r"}', "[]")).decline("Q?", "a")
 
 
 def test_key_points_for_sensemaking() -> None:
@@ -246,3 +266,40 @@ def test_check_label_compares_with_the_label_and_contains() -> None:
         judging.Judge(FakeModel(json.dumps(claims))), fl, question()
     )
     assert r["predicted"] is False and r["agree"] and "contains" not in r
+
+
+def test_judge_model_sets_thinking_price_and_the_call(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from google import genai
+
+    lite = judging.Judge(FakeModel(), model="gemini-3.1-flash-lite")
+    assert lite.version.startswith("gemini-3.1-flash-lite/minimal/")
+    assert lite.cost(llm.Usage(1_000_000, 500_000, 500_000)) == pytest.approx(1.75)
+    assert judging.price_scale("gemini-4-hydrogen") == 1.0
+    assert judging.price_scale("gemini-3.1-flash-lite") == pytest.approx(0.2)
+    assert judging.cost_per_question("vector", "gemini-3.1-flash-lite") == (
+        pytest.approx(0.017 * 0.2),
+        pytest.approx(0.038 * 0.2),
+    )
+    seen = {}
+
+    class Models:
+        def generate_content(self, model, contents, config):
+            seen.update(model=model, contents=contents, config=config)
+            meta = SimpleNamespace(
+                prompt_token_count=900,
+                candidates_token_count=30,
+                thoughts_token_count=0,
+            )
+            return SimpleNamespace(text="{}", usage_metadata=meta, candidates=[])
+
+    monkeypatch.setattr(genai, "Client", lambda **kw: SimpleNamespace(models=Models()))
+    monkeypatch.setattr(llm, "gemini_api_key", lambda: "test-key")
+    gen = judging.generate_gemini(
+        "gemini-3.1-flash-lite", "minimal", "sys", "user", judging.SCHEMAS["decline"]
+    )
+    assert seen["model"] == "gemini-3.1-flash-lite" and seen["contents"] == "user"
+    assert seen["config"].thinking_config.thinking_level.value == "MINIMAL"
+    assert seen["config"].response_json_schema == judging.SCHEMAS["decline"]
+    assert gen.model == "gemini-3.1-flash-lite" and gen.usage.prompt_tokens == 900

@@ -1,0 +1,32 @@
+Taufiq Maulana Firdaus
+
+1. Which MITRE ATT&CK tactic does T1110 fall under?
+2. Which lab hosts had alerts linked to T1110?
+3. Which attack techniques were detected on each lab host?
+4. Who owns each host that generated a security alert?
+5. Which lab hosts had no alerts recorded in the dataset?
+6. Which runbooks, if any, are linked to T1110?
+7. Which hosts had Credential Access alerts, and which team owns each of those hosts?
+8. For each Credential Access technique that triggered an alert, which hosts were affected and which runbooks are available?
+9. Which hosts had alerts from more than one ATT&CK tactic, and what were those tactics?
+10. Which detected techniques showed up on hosts owned by more than one team?
+11. For each lab attack documented in the README, which host did it target, and what alerts does the graph show for that technique on that host?
+12. For each host with a T1110 alert, what other attack techniques were detected on that same host?
+13. How many distinct lab hosts generated at least one alert?
+14. How many alerts did each host generate, and which host had the most?
+15. How many distinct ATT&CK techniques were linked to alerts across the lab?
+16. How many distinct hosts had Credential Access alerts?
+17. How many detected techniques have at least one linked runbook, and how many have none?
+18. Which attack techniques did we detect but have no linked runbook for?
+19. Which lab attacks are documented in the README but have no matching alert for the expected technique and target host in the graph?
+20. Which hosts generated alerts but have no owning team recorded in the graph?
+21. Which alerts are missing a MITRE ATT&CK technique mapping?
+22. Can we tell whether any T1110 alert corresponded to a successful login, or only that the activity triggered an alert?
+23. Who was the real person behind the activity that triggered the T1110 alerts?
+24. Can we tell whether an analyst actually followed a runbook, rather than just whether a runbook was available?
+25. Can we tell whether a host with no recorded alerts was never attacked or whether the activity went undetected?
+26. Can we tell whether any sensitive files actually left a lab host, or only whether related activity was flagged?
+27. What are the main threats we observed in the lab, and which alerts support that assessment?
+28. If you were taking over the SOC shift, which host would you investigate first, and what evidence would you use to justify that choice?
+29. What’s the biggest gap between what the lab can detect and what the SOC has documented how to respond to?
+30. What additional evidence would help you tell whether the Credential Access activity led to an actual compromise?

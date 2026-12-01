@@ -202,9 +202,13 @@ def test_schema_problems() -> None:
     assert evaluation.schema_problems([question()]) == []
     sm = question(id="sm-1", type="sensemaking", gold_key_points=["SSH brute force"])
     assert evaluation.schema_problems([sm]) == []
+    # a teammate's numbered question keeps its number, whatever its type
+    numbered = [question(id="t-07"), question(id="t-22", type="unanswerable")]
+    assert evaluation.schema_problems(numbered) == []
     problems = evaluation.schema_problems(
         [
             question(id="x-1"),
+            question(id="t-7"),
             question(id="sh-2", notes=" "),
             question(id="sm-2", type="sensemaking"),
             question(id="sh-3", gold_key_points=["a point"]),
@@ -213,6 +217,7 @@ def test_schema_problems() -> None:
     )
     assert problems == [
         "x-1: a single-hop id starts with sh-",
+        "t-7: a single-hop id starts with sh-",
         "sh-2: empty notes",
         "sm-2: gold_key_points are required for sensemaking questions and empty "
         "for every other type",

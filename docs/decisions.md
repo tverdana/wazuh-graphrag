@@ -1017,3 +1017,109 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   p = 0.22 on 12 questions: the harness works; 12 questions cannot separate them.
 - **Stage 3 spend**: unit-test leak ~$0.04 (D29), judge check $0.2703, dev calibration
   $0.7569: **~$1.07**.
+
+## D32. The test set: teammates' questions, triaged
+
+- **Source**: Taufiq's 30 plain-English questions and Phuc's 14 in our schema
+  (`eval/incoming/`, as received; an e-mail address removed). Phuc's are also his commit
+  8f6257d (PR #1, merged); the incoming copy is a later revision whose notes differ in
+  three questions. Every decision is in
+  [eval/incoming/TRIAGE.md](../eval/incoming/TRIAGE.md); the result is `test.jsonl`, 35
+  questions (Phuc 14, Taufiq 21): single-hop 5, multi-hop 9, aggregation 9,
+  coverage-gap 3, unanswerable 7, sensemaking 2.
+- **Triage rules** (the user's): keep what the data answers or a real "the data can't
+  tell" question; edit only to make a question answerable and unambiguous (3 of Taufiq's,
+  1 of Phuc's; originals in `notes`); drop what depends on things outside the data (the
+  README scenario table, security advice: 3) and near-duplicates of dev (5). "Can we
+  tell …" questions are typed by what the data supports (t-22: rule 40112 answers it).
+  One more drop is ours: t-05 asks the same as Phuc's cg-4, which stays. t-28 ("which
+  host would you investigate first") was first dropped as a judgement and restored on
+  review: judging is what sensemaking asks for, so its key points accept either
+  defensible pick (lab-jump-01, lab-web-01) and score the evidence.
+- **Overlap with dev**: embeddings (`qwen3-embedding:0.6b`, cosine of raw texts) rank
+  candidates, reading decides: every pair in this domain scores 0.50–0.85, and the top
+  score (sh-4 ↔ cg-1, 0.852) is lexical, while a paraphrase (t-27 ↔ sm-1) scores 0.652.
+- **Gold**: `kg gold` on the snapshot graph, nothing copied. Phuc's gold reproduced for 11
+  of 14; mh-3 left out root (a destination user of every sudo alert), cg-4's row value
+  "no agent" is a phrase that correct answers rarely contain verbatim (now "agent"), and
+  two sm-3 key points named evidence that is in neither the gold rows nor the cards.
+  "Data can't tell" questions express the missing field with `keys()` on existing nodes
+  (`'person' IN keys(a)`), since an unknown label or property makes Neo4j print warnings
+  on every `kg gold` run.
+- **Ids**: Taufiq's questions keep their number (`t-01`…`t-30`); the schema check accepts
+  that form for any type.
+- **Known limits**: two sensemaking questions; 35 questions give ~±16-point overall
+  intervals; mh-3 and mh-4 need links (user, IP per rule) the cards do not state.
+
+## D33. Decline scoring: explained declines and corrected premises are correct
+
+- **Rule** (the user's, on review of the test set): an answer to an unanswerable question
+  is correct when it declines or corrects a false premise, even when it explains itself
+  with facts from the data ("none: all three hosts with alerts have an owner: …"); it is
+  wrong only when it asserts an answer to what was asked (a person, an owner, an IP, a
+  time, a host that fits), hedged or not. The old rule (D30: `declined` and no extracted
+  item) failed such explanations whenever the extraction listed the explaining entities.
+- **How**: a fourth judge prompt, `eval/judge/decline.md`, used only by the `decline`
+  scorer. It sees the question and the answer (not the gold, not the context) and
+  returns a quoted `reason` and `asserted`; correct = not asserted. `extract.md` is
+  unchanged, so `set` and `numeric` scoring behave as before; the judge version changes
+  (prompt hash). Its examples are generic, none taken from the test questions.
+- **Labels**: 8 synthetic correctness labels on dev un-1 and un-2 (the stored dev answers
+  to them are plain declines, already labelled or free): 4 explained declines (a corrected
+  premise with the real hosts and owners, "none" plus the teams that do own hosts, the
+  IPs seen on other hosts as contrast, why the data cannot tell) and 4 wrong assertions
+  (an owner for a host that does not exist, the same hedged, an IP for a host without
+  alerts, the same hedged and partial). 75 labels in all.
+- **Check** (`kg judge-check`, 75 labels, 2026-12-01,
+  [results](../eval/results/judge-check-2026-12-01-hydrogen.json), $0.286): correctness
+  64/65 (κ 0.97): the 8 decline labels 8/8, the 57 labels of stage 3 56/57 (the same miss
+  as in D30, a team named as context); faithfulness 10/10.
+
+## D34. The judge stays gemini-4-hydrogen; Gemini 3.1 Flash-Lite was tried
+
+- **Why try it**: the judge is ~40 % of the test benchmark's cost (~$5.8 of ~$14.4).
+  `gemini-3.1-flash-lite` costs $0.25 / $1.50 per 1M tokens against Hydrogen's $1.50 /
+  $7.50, and supports thinking level `minimal`, which Gemini 4 models do not
+  (https://aistudio.google.com/docs/pricing, https://aistudio.google.com/docs/thinking,
+  read 2026-12-01). The judge's model became selectable for this (`kg.judge.MODELS`,
+  `kg judge-check --judge-model`); kg/retrieval is unchanged.
+- **Pass rule**, fixed before the run: at least 55/57 on the stage 3 correctness labels,
+  at least as many of the 8 decline labels as Hydrogen, and 10/10 faithfulness.
+- **Result** (same 75 labels and prompts,
+  [results](../eval/results/judge-check-2026-12-01-flash-lite.json), $0.0291, a tenth of
+  Hydrogen's): correctness 64/65 (56/57 with Hydrogen's miss, decline labels 8/8),
+  faithfulness **9/10**: it fails. The miss is the kind the metric exists for: the answer
+  said rule 5404 fired on 2026-10-26 (the context has 5405), and Flash-Lite, while
+  splitting the answer into claims, wrote that claim as "rule 5405 on 2026-10-26", so the
+  false claim was never checked; Hydrogen copied it and marked it unsupported.
+- **Decision**: the benchmark's judge stays `gemini-4-hydrogen`, thinking low
+  (`kg.judge.MODEL`). The test benchmark is estimated at ~$14.4 (upper bound ~$22.7)
+  with it, against ~$9.7 with Flash-Lite.
+
+## D35. The test benchmark (bench-2026-12-01)
+
+- **Runs**: the frozen test set (35 questions), 8 runs one at a time: vector, hybrid,
+  hybrid-no-text2cypher, hybrid-no-expansion, graphrag-local, graphrag-global and
+  hybrid with the local model on all 35; graphrag-drift on a stratified subset of 20
+  (seed 1). Judge gemini-4-hydrogen (D34). Two runs stopped on a Gemini `504
+  DEADLINE_EXCEEDED` (not retried by the client) and were resumed from their rows.
+  [REPORT.md](../eval/results/bench-2026-12-01/REPORT.md) (generated),
+  [REVIEW.md](../eval/results/bench-2026-12-01/REVIEW.md) (every judged answer read).
+- **Results** (judge verdicts): hybrid 80 % [66–91] (28/35), hybrid-no-expansion 83 %
+  (29/35), hybrid with the local model 51 %, hybrid-no-text2cypher 49 %, vector 43 %,
+  graphrag-local 34 %, graphrag-global 23 %, graphrag-drift 40 % (8/20; hybrid 75 % on
+  the same 20). Exact McNemar, Holm-corrected, hybrid vs vector p 0.009, vs
+  -no-text2cypher 0.022, vs graphrag-local 0.002, vs -global 0.0001, vs -drift 0.031;
+  vs -no-expansion 1.0. Local vs cloud answers (hybrid): 12 vs 2 discordant, p 0.013.
+- **Ablations**: Text2Cypher carries the hybrid's gain (without it 49 %, the level of
+  vector); the 2-hop expansion adds nothing measurable on this set (0 vs 1 discordant
+  on the reviewed verdicts) at about twice the tokens (8.5K vs 3.8K a question).
+- **Judge review**: 15 of 265 verdicts are wrong, all correct answers judged wrong; 11
+  come from `decline.md` (D33) on "Can we tell X, or only Y?" questions (t-24 to t-26),
+  where it reads "no, the data can't tell" as an asserted answer. With the 15 read as
+  correct the ranking and every significant difference hold (REVIEW.md). Not fixed
+  here: the test results must not change the judge (D28); a later fix needs yes/no
+  decline labels on dev first.
+- **Stage 4 spend**: judge checks $0.315 (Hydrogen $0.286, Flash-Lite $0.029), test
+  benchmark $13.985 (answers $9.237, judge $4.748; estimate $14.38, caps $22.69):
+  **~$14.30**, plus whatever Gemini bills for the two timed-out calls.

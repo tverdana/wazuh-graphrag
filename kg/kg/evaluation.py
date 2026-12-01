@@ -61,6 +61,9 @@ TYPES = {
     "unanswerable": "un-",
     "sensemaking": "sm-",
 }
+# Taufiq's test questions keep their original number, whatever their type
+# (eval/incoming/TRIAGE.md)
+NUMBERED_ID = re.compile(r"t-\d{2}")
 ROOT = Path(__file__).resolve().parents[2]
 RESULTS_DIR = ROOT / "eval" / "results"
 QUESTIONS_DIR = ROOT / "eval" / "questions"
@@ -95,11 +98,12 @@ def load_questions(path: Path) -> list[dict]:
 
 def schema_problems(questions: list[dict]) -> list[str]:
     """What `kg gold --check` reports beyond the keys and types load_questions
-    enforces: id prefixes, empty fields, key points only and always on sensemaking."""
+    enforces: id prefixes (or a numbered teammate id), empty fields, key points only
+    and always on sensemaking."""
     problems = []
     for q in questions:
         qid = q["id"]
-        if not qid.startswith(TYPES[q["type"]]):
+        if not qid.startswith(TYPES[q["type"]]) and not NUMBERED_ID.fullmatch(qid):
             problems.append(f"{qid}: a {q['type']} id starts with {TYPES[q['type']]}")
         for key in ("question", "gold_cypher", "notes"):
             if not str(q[key]).strip():

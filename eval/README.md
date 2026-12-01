@@ -11,8 +11,8 @@ eval/
   questions/dev.jsonl            dev split: 12 questions, 2 per type; tuning allowed
   questions/test.jsonl           test split: the teammates' set, frozen
   questions/test.manifest.json   written by `kg eval freeze`: SHA-256 of test.jsonl
-  judge/extract.md, grade.md,    the LLM judge's prompts
-        faithfulness.md
+  judge/extract.md, decline.md,  the LLM judge's prompts
+        grade.md, faithfulness.md
   judge/labels.jsonl             hand-labelled answers for `kg judge-check`
   results/bench-<date>/          one benchmark run on test: <strategy>-<backend>.jsonl,
                                  REPORT.md, accuracy_by_type.png, cost_vs_accuracy.png
@@ -50,7 +50,7 @@ One JSON object per line (JSONL), UTF-8, with exactly these keys:
 
 | Key | Type | Written by | Meaning |
 |---|---|---|---|
-| `id` | string | you | unique in both splits; prefix by type: `sh-`, `mh-`, `ag-`, `cg-`, `un-`, `sm-` |
+| `id` | string | you | unique in both splits; prefix by type: `sh-`, `mh-`, `ag-`, `cg-`, `un-`, `sm-`; Taufiq's test questions keep their original number, `t-01`…`t-30` (`incoming/TRIAGE.md`) |
 | `type` | string | you | `single-hop`, `multi-hop`, `aggregation`, `coverage-gap`, `unanswerable` or `sensemaking` |
 | `question` | string | you | what an analyst would ask, in plain English |
 | `gold_cypher` | string | you | read-only Cypher on the snapshot graph that answers it (conventions below) |
@@ -242,7 +242,7 @@ The smoke run (D27) had no sensemaking question; on dev, sensemaking answers cos
 about 50 % more than the mean. A full test run of 70 questions with the six cheaper
 strategies and DRIFT on a 20-question subset: **~$22 expected** (answers ~$12.5, judge
 ~$9.5), upper bound ~$36; ~$12.5 with `--no-judge`. Run `--dry-run` for the current
-numbers. `kg judge-check` (67 labels) costs ~$0.27.
+numbers. `kg judge-check` (75 labels) costs ~$0.29.
 
 ## Scores
 
@@ -257,9 +257,13 @@ Every row records which scorer decided `correct` (`scorer`), and the automatic c
   row's values as whole tokens (`T1110` does not match `T1110.001`), and every item must
   match a gold row: **an extra item makes the answer wrong** (exact set match).
 - **numeric** (one number, e.g. a count): one item whose number equals the gold.
-- **decline** (unanswerable): the answer declines and gives no value. An answer that is
-  exactly "not found in the data" (or GraphRAG's canned no-data reply) needs no judge
-  call.
+- **decline** (unanswerable): the answer asserts no answer to what was asked. A decline,
+  or a correction of a false premise ("there is no such host"), is correct even when it
+  explains itself with facts from the data (other hosts, the alerts that do exist); it is
+  wrong when it gives a value for what was asked (a person, an owner, an IP, a time, a
+  host that fits), hedged or not. The judge's `decline.md` decides this from the
+  question and the answer alone (D33). An answer that is exactly "not found in the data"
+  (or GraphRAG's canned no-data reply) needs no judge call.
 - **key-points** (sensemaking): the judge marks each gold key point covered or not
   (with a quoted reason); correct when ≥ 75 % are covered.
 - **contains** (no judge, or the judge failed twice): every gold value appears in the
@@ -288,11 +292,15 @@ Retrieval and grounding, per question:
 `gemini-4-hydrogen`, thinking low, replies constrained to a JSON Schema; prompts in
 `judge/` (`judge_version` in every row pins the model, the thinking level and the
 SHA-256 of the prompts). Changing a prompt changes the version, so a new run directory
-is needed. Its agreement with hand labels (`uv run kg judge-check --max-usd 0.70`, run
-on 2026-11-19, [results](results/judge-check-2026-11-19.json)): correctness 56/57
-(Cohen's κ 0.96; the automatic `contains` check: 53/57, κ 0.85), faithfulness 10/10.
-The one miss counted a team the answer named only as context as one of its answers:
-the extraction errs on the strict side. See D30.
+is needed. Its agreement with hand labels (`uv run kg judge-check --max-usd 0.80`, run
+on 2026-12-01 with the decline prompt, 75 labels,
+[results](results/judge-check-2026-12-01-hydrogen.json)): correctness 64/65 (Cohen's
+κ 0.97; the 57 labels of stage 3: 56/57, the 8 decline labels of D33: 8/8; the automatic
+`contains` check: 57/65, κ 0.75), faithfulness 10/10, $0.29. The one miss counted a team
+the answer named only as context as one of its answers: the extraction errs on the
+strict side (D30). `--judge-model gemini-3.1-flash-lite` (thinking minimal, a tenth of
+the cost) was tried and not adopted: it rewrote a false claim into the true one while
+splitting the answer into claims (D34).
 
 ## `kg eval`: single runs
 

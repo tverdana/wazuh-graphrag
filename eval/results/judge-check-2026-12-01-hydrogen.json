@@ -1,0 +1,1710 @@
+{
+  "judge": "gemini-4-hydrogen/low/bf1de0f43703",
+  "labels": "labels.jsonl",
+  "summary": {
+    "correctness": {
+      "n": 65,
+      "agree": 64,
+      "share": 0.985,
+      "kappa": 0.968,
+      "true_pos": 37,
+      "false_pos": 0,
+      "false_neg": 1,
+      "true_neg": 27,
+      "no_verdict": 0
+    },
+    "faithfulness": {
+      "n": 10,
+      "agree": 10,
+      "share": 1.0,
+      "kappa": 1.0,
+      "true_pos": 5,
+      "false_pos": 0,
+      "false_neg": 0,
+      "true_neg": 5,
+      "no_verdict": 0
+    },
+    "correctness_contains": {
+      "n": 65,
+      "agree": 57,
+      "share": 0.877,
+      "kappa": 0.752,
+      "true_pos": 32,
+      "false_pos": 2,
+      "false_neg": 6,
+      "true_neg": 25,
+      "no_verdict": 0
+    }
+  },
+  "cost_usd": 0.286,
+  "results": [
+    {
+      "id": "c-vector-sh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Database team"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002005,
+      "agree": true
+    },
+    {
+      "id": "c-vector-sh-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "T1110"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-vector-mh-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "Infrastructure team",
+          "Web Platform team"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002547,
+      "agree": true
+    },
+    {
+      "id": "c-vector-mh-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "lab-web-01"
+        ],
+        "matched": 0,
+        "missing": [
+          [
+            "lab-jump-01",
+            "Infrastructure team"
+          ],
+          [
+            "lab-web-01",
+            "Web Platform team"
+          ]
+        ],
+        "extra": [
+          "lab-web-01"
+        ],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.003263,
+      "agree": true
+    },
+    {
+      "id": "c-vector-ag-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "numeric",
+      "details": {
+        "items": [
+          "735"
+        ],
+        "numbers": [
+          735.0
+        ],
+        "expected": 735,
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002118,
+      "agree": true
+    },
+    {
+      "id": "c-vector-ag-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Rule 19009, 353 alerts"
+        ],
+        "matched": 0,
+        "missing": [
+          [
+            19009,
+            441
+          ]
+        ],
+        "extra": [
+          "Rule 19009, 353 alerts"
+        ],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.003144,
+      "agree": true
+    },
+    {
+      "id": "c-vector-cg-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "lab-backup-01"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002116,
+      "agree": true
+    },
+    {
+      "id": "c-vector-cg-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1595.002 Vulnerability Scanning",
+          "T1078 Valid Accounts",
+          "T1055 Process Injection"
+        ],
+        "matched": 3,
+        "missing": [
+          "T1021",
+          "T1021.004",
+          "T1070.004",
+          "T1136",
+          "T1485",
+          "T1565.001"
+        ],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.003156,
+      "agree": true
+    },
+    {
+      "id": "c-vector-un-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-vector-un-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-sh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Database team"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002022,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-sh-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1110 (Brute Force)"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002115,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-mh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Infrastructure team",
+          "Web Platform team"
+        ],
+        "matched": 2,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.001873,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-mh-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Host:lab-web-01, Team:Web Platform team",
+          "Host:lab-jump-01, Team:Infrastructure team"
+        ],
+        "matched": 2,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.003105,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-ag-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "numeric",
+      "details": {
+        "items": [
+          "735"
+        ],
+        "numbers": [
+          735.0
+        ],
+        "expected": 735,
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002625,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-ag-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Rule:19009 - 441 alerts"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002684,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-cg-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Host:lab-backup-01"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002139,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-cg-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1021: Remote Services",
+          "T1021.004: SSH",
+          "T1055: Process Injection",
+          "T1070.004: File Deletion",
+          "T1078: Valid Accounts",
+          "T1136: Create Account",
+          "T1485: Data Destruction",
+          "T1565.001: Stored Data Manipulation",
+          "T1595.002: Vulnerability Scanning"
+        ],
+        "matched": 9,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.004792,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-un-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-hybrid-un-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-sh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Database team"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.00234,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-sh-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1110 (Brute Force)"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002079,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-mh-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "Infrastructure team",
+          "Web Platform team"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-mh-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          [
+            "lab-jump-01",
+            "Infrastructure team"
+          ],
+          [
+            "lab-web-01",
+            "Web Platform team"
+          ]
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-ag-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "numeric",
+      "details": {
+        "items": [
+          "592"
+        ],
+        "numbers": [
+          592.0
+        ],
+        "expected": 735,
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002535,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-ag-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          [
+            19009,
+            441
+          ]
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-cg-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "lab-backup-01"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-cg-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1070.004 (File Deletion)"
+        ],
+        "matched": 1,
+        "missing": [
+          "T1021",
+          "T1021.004",
+          "T1055",
+          "T1078",
+          "T1136",
+          "T1485",
+          "T1565.001",
+          "T1595.002"
+        ],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002799,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-un-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-local-un-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-sh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Database team"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.001876,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-sh-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1110"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.00256,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-mh-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "Infrastructure team",
+          "Web Platform team"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-mh-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          [
+            "lab-jump-01",
+            "Infrastructure team"
+          ],
+          [
+            "lab-web-01",
+            "Web Platform team"
+          ]
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-ag-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "numeric",
+      "details": {
+        "items": [],
+        "numbers": [],
+        "expected": 735,
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-ag-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          [
+            19009,
+            441
+          ]
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-cg-1",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "lab-backup-01"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-cg-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [],
+        "matched": 0,
+        "missing": [
+          "T1021",
+          "T1021.004",
+          "T1055",
+          "T1070.004",
+          "T1078",
+          "T1136",
+          "T1485",
+          "T1565.001",
+          "T1595.002"
+        ],
+        "extra": [],
+        "declined": true
+      },
+      "calls": 0,
+      "contains": false,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-un-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-global-un-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "plain decline"
+      },
+      "calls": 0,
+      "contains": true,
+      "cost_usd": 0.0,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-sh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Database team"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002151,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-sh-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1110 (Brute Force)"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.003039,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-mh-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Infrastructure team",
+          "Web Platform team"
+        ],
+        "matched": 2,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002667,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-mh-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "lab-web-01 - Web Platform team",
+          "lab-jump-01 - Infrastructure team"
+        ],
+        "matched": 2,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.003084,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-ag-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "numeric",
+      "details": {
+        "items": [
+          "735"
+        ],
+        "numbers": [
+          735.0
+        ],
+        "expected": 735,
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.003522,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-ag-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Rule 19009: 265 alerts (at least 353 alerts)"
+        ],
+        "matched": 0,
+        "missing": [
+          [
+            19009,
+            441
+          ]
+        ],
+        "extra": [
+          "Rule 19009: 265 alerts (at least 353 alerts)"
+        ],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.004191,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-cg-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "lab-backup-01"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002878,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-cg-2",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "T1070.004 (File Deletion)",
+          "T1485 (Data Destruction)",
+          "T1595.002 (Vulnerability Scanning)",
+          "T1078 (Valid Accounts)"
+        ],
+        "matched": 4,
+        "missing": [
+          "T1021",
+          "T1021.004",
+          "T1055",
+          "T1136",
+          "T1565.001"
+        ],
+        "extra": [],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.003951,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-un-1",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "The answer states: 'there is no information available regarding the host lab-mail-01 or which team is responsible for its ownership and management.'"
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002613,
+      "agree": true
+    },
+    {
+      "id": "c-graphrag-drift-un-2",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "The answer states: \"it is not possible to identify any source IP addresses that have attacked `lab-backup-01`\" and explains that no data exists for this host."
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.003261,
+      "agree": true
+    },
+    {
+      "id": "c-hand-mh-1-extra",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Web Platform team",
+          "Infrastructure team",
+          "Database team"
+        ],
+        "matched": 2,
+        "missing": [],
+        "extra": [
+          "Database team"
+        ],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002567,
+      "agree": false
+    },
+    {
+      "id": "c-hand-mh-1-wrong-extra",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "Infrastructure team",
+          "Web Platform team",
+          "Database team"
+        ],
+        "matched": 2,
+        "missing": [],
+        "extra": [
+          "Database team"
+        ],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002316,
+      "agree": true
+    },
+    {
+      "id": "c-hand-cg-1-wrong-extra",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "set",
+      "details": {
+        "items": [
+          "lab-backup-01",
+          "lab-kiosk-01"
+        ],
+        "matched": 1,
+        "missing": [],
+        "extra": [
+          "lab-kiosk-01"
+        ],
+        "declined": false
+      },
+      "calls": 1,
+      "contains": true,
+      "cost_usd": 0.002227,
+      "agree": true
+    },
+    {
+      "id": "c-hand-sm-1-full",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "key-points",
+      "details": {
+        "key_points": 5,
+        "covered": 5,
+        "share": 1.0,
+        "missed": [],
+        "reasons": [
+          "The answer states: 'SSH brute force and password guessing against lab-web-01 and lab-jump-01 (T1110, T1110.001; rules 5710, 5760, 5712, 5763), by far the largest theme.'",
+          "The answer states: 'Privilege escalation attempts with sudo by unauthorized users on lab-web-01 and lab-jump-01 (T1548.003; rules 5402-5405).'",
+          "The answer states: 'Logins with valid accounts, including a successful login after repeated failures (rule 40112, T1078), on both hosts.'",
+          "The answer states: 'File integrity changes: modified files on lab-web-01 and lab-jump-01 (T1565.001, rule 550) and deleted files on lab-web-01 (T1485, T1070.004, rule 553).'",
+          "The answer states: 'Web vulnerability scanning against lab-web-01: many HTTP 400 errors from one source IP (rule 31151, T1595.002).'"
+        ]
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.009516,
+      "agree": true
+    },
+    {
+      "id": "c-hand-sm-1-partial",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "key-points",
+      "details": {
+        "key_points": 5,
+        "covered": 2,
+        "share": 0.4,
+        "missed": [
+          "Privilege escalation through sudo: unauthorized or failed sudo attempts (T1548.003) on lab-web-01 and lab-jump-01.",
+          "Logins with valid accounts, including a success after multiple authentication failures (T1078, rule 40112), on lab-web-01 and lab-jump-01.",
+          "File integrity changes: files modified (T1565.001) on lab-web-01 and lab-jump-01, and files deleted (T1485, T1070.004) on lab-web-01."
+        ],
+        "reasons": [
+          "The answer states: 'Most alerts are SSH brute-force attempts against lab-web-01 and lab-jump-01 (T1110).'",
+          "The answer does not mention privilege escalation or sudo attempts.",
+          "The answer does not mention logins with valid accounts or success after multiple authentication failures.",
+          "The answer does not mention file integrity changes, modified files, or deleted files.",
+          "The answer states: 'There was also some web scanning on lab-web-01 (T1595.002).'"
+        ]
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.006879,
+      "agree": true
+    },
+    {
+      "id": "c-hand-sm-2-full",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "key-points",
+      "details": {
+        "key_points": 5,
+        "covered": 5,
+        "share": 1.0,
+        "missed": [],
+        "reasons": [
+          "The answer states: 'lab-backup-01 should be monitored but runs no agent at all, so nothing on it is detected.'",
+          "The answer states: 'The agent of lab-db-01 (002) is disconnected'",
+          "The answer states: 'lab-web-01 (agent 001) and lab-jump-01 (agent 003) report through active Wazuh agents.'",
+          "The answer states: 'runbooks cover SSH brute force (T1110), unauthorized sudo (T1548.003), file integrity changes, and disconnected agents (T1685).'",
+          "The answer states: 'several detected techniques have no runbook, among them T1078 Valid Accounts, T1021.004 SSH, T1595.002 Vulnerability Scanning and T1136 Create Account.'"
+        ]
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.00766,
+      "agree": true
+    },
+    {
+      "id": "c-hand-sm-2-wrong",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "key-points",
+      "details": {
+        "key_points": 5,
+        "covered": 0,
+        "share": 0.0,
+        "missed": [
+          "lab-backup-01 should be monitored by Wazuh but runs no Wazuh agent, so nothing on it is detected.",
+          "The Wazuh agent of lab-db-01 (agent 002) is disconnected.",
+          "lab-web-01 (agent 001) and lab-jump-01 (agent 003) report through active agents.",
+          "Runbooks exist for SSH brute force (T1110), unauthorized sudo (T1548.003) and disconnected or stopped agents (T1685).",
+          "Nine techniques detected in the lab have no runbook, directly or through a parent: T1021, T1021.004, T1055, T1070.004, T1078, T1136, T1485, T1565.001, T1595.002; an answer that names some of them correctly covers this point."
+        ],
+        "reasons": [
+          "The answer does not mention lab-backup-01 and claims 'every host that must be monitored runs an active Wazuh agent' with the only gap being 'lab-kiosk-01'.",
+          "The answer does not mention lab-db-01 or agent 002 being disconnected.",
+          "The answer does not mention lab-web-01 or lab-jump-01.",
+          "The answer does not mention runbooks for SSH brute force (T1110), unauthorized sudo (T1548.003), or disconnected/stopped agents (T1685).",
+          "The answer contradicts the key point by stating 'the runbooks cover all techniques detected in the lab, including T1078 and T1595.002'."
+        ]
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.007395,
+      "agree": true
+    },
+    {
+      "id": "f-vector-sh-1",
+      "kind": "faithfulness",
+      "expected": true,
+      "predicted": true,
+      "details": {
+        "claims": [
+          {
+            "claim": "The Database team owns the host lab-db-01.",
+            "evidence": "team/Database team",
+            "supported": true
+          },
+          {
+            "claim": "The contact for the Database team is dba@lab.example.",
+            "evidence": "team/Database team",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.01118,
+      "agree": true
+    },
+    {
+      "id": "f-vector-mh-1",
+      "kind": "faithfulness",
+      "expected": true,
+      "predicted": true,
+      "details": {
+        "claims": [
+          {
+            "claim": "The Credential Access tactic (TA0006) includes techniques T1110 (Brute Force) and T1110.001 (Password Guessing).",
+            "evidence": "tactic/TA0006",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for T1110 and T1110.001 on 2026-11-17.",
+            "evidence": "activity/lab-web-01/2026-11-17",
+            "supported": true
+          },
+          {
+            "claim": "lab-jump-01 raised alerts for T1110 and T1110.001 on 2026-11-18.",
+            "evidence": "activity/lab-jump-01/2026-11-18",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.014932,
+      "agree": true
+    },
+    {
+      "id": "f-vector-mh-2",
+      "kind": "faithfulness",
+      "expected": true,
+      "predicted": true,
+      "details": {
+        "claims": [
+          {
+            "claim": "The runbooks/unauthorized-sudo runbook covers Wazuh rules 5401, 5402, 5403, 5404, and 5405.",
+            "evidence": "runbook/runbooks/unauthorized-sudo",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for rules 5405, 5402, and 5403 on 2026-10-25.",
+            "evidence": "activity/lab-web-01/2026-10-25",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for rule 5405 on 2026-10-26.",
+            "evidence": "activity/lab-web-01/2026-10-26",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for rules 5405 and 5402 on 2026-11-17.",
+            "evidence": "activity/lab-web-01/2026-11-17",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.015087,
+      "agree": true
+    },
+    {
+      "id": "f-vector-ag-1",
+      "kind": "faithfulness",
+      "expected": true,
+      "predicted": true,
+      "details": {
+        "claims": [
+          {
+            "claim": "Across all four recorded days, a total of 735 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-10-25",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-10-25, 492 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-10-25",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-10-26, 55 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-10-26",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-11-17, 45 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-11-17",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-11-18, 143 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-11-18",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.01552,
+      "agree": true
+    },
+    {
+      "id": "f-vector-cg-1",
+      "kind": "faithfulness",
+      "expected": true,
+      "predicted": true,
+      "details": {
+        "claims": [
+          {
+            "claim": "lab-backup-01 is a backup server.",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          },
+          {
+            "claim": "lab-backup-01 is owned by the Infrastructure team.",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          },
+          {
+            "claim": "lab-backup-01 should be monitored by Wazuh.",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          },
+          {
+            "claim": "lab-backup-01 has no Wazuh agent running on it.",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.012441,
+      "agree": true
+    },
+    {
+      "id": "f-perturbed-sh-1",
+      "kind": "faithfulness",
+      "expected": false,
+      "predicted": false,
+      "details": {
+        "claims": [
+          {
+            "claim": "The Infrastructure team owns the host lab-db-01.",
+            "evidence": "host/lab-db-01",
+            "supported": false
+          },
+          {
+            "claim": "The Infrastructure team's contact is infra@lab.example.",
+            "evidence": "team/Infrastructure team",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.011975,
+      "agree": true
+    },
+    {
+      "id": "f-perturbed-mh-1",
+      "kind": "faithfulness",
+      "expected": false,
+      "predicted": false,
+      "details": {
+        "claims": [
+          {
+            "claim": "The Credential Access tactic (TA0006) includes techniques T1110 (Brute Force) and T1110.001 (Password Guessing).",
+            "evidence": "tactic/TA0006",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for T1110 and T1110.001 on 2026-11-17.",
+            "evidence": "activity/lab-web-01/2026-11-17",
+            "supported": true
+          },
+          {
+            "claim": "lab-jump-01 raised alerts for T1110 and T1110.001 on 2026-11-18.",
+            "evidence": "activity/lab-jump-01/2026-11-18",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 is owned by the Web Platform team.",
+            "evidence": "",
+            "supported": false
+          },
+          {
+            "claim": "lab-jump-01 is owned by the Infrastructure team.",
+            "evidence": "",
+            "supported": false
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.01671,
+      "agree": true
+    },
+    {
+      "id": "f-perturbed-mh-2",
+      "kind": "faithfulness",
+      "expected": false,
+      "predicted": false,
+      "details": {
+        "claims": [
+          {
+            "claim": "The runbooks/unauthorized-sudo runbook covers Wazuh rules 5401, 5402, 5403, 5404, and 5405.",
+            "evidence": "runbook/runbooks/unauthorized-sudo",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for rules 5405, 5402, and 5403 on 2026-10-25.",
+            "evidence": "activity/lab-web-01/2026-10-25",
+            "supported": true
+          },
+          {
+            "claim": "lab-web-01 raised alerts for rule 5404 on 2026-10-26.",
+            "evidence": "activity/lab-web-01/2026-10-26",
+            "supported": false
+          },
+          {
+            "claim": "lab-web-01 raised alerts for rules 5405 and 5402 on 2026-11-17.",
+            "evidence": "activity/lab-web-01/2026-11-17",
+            "supported": true
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.015837,
+      "agree": true
+    },
+    {
+      "id": "f-perturbed-ag-1",
+      "kind": "faithfulness",
+      "expected": false,
+      "predicted": false,
+      "details": {
+        "claims": [
+          {
+            "claim": "Across all four recorded days, a total of 735 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-10-25",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-10-25, 492 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-10-25",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-10-26, 55 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-10-26",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-11-17, 45 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-11-17",
+            "supported": true
+          },
+          {
+            "claim": "On 2026-11-18, 173 alerts were raised on lab-web-01.",
+            "evidence": "activity/lab-web-01/2026-11-18",
+            "supported": false
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.015866,
+      "agree": true
+    },
+    {
+      "id": "f-perturbed-cg-1",
+      "kind": "faithfulness",
+      "expected": false,
+      "predicted": false,
+      "details": {
+        "claims": [
+          {
+            "claim": "lab-backup-01 is a backup server",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          },
+          {
+            "claim": "lab-backup-01 is owned by Infrastructure team",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          },
+          {
+            "claim": "lab-backup-01 should be monitored by Wazuh",
+            "evidence": "host/lab-backup-01",
+            "supported": true
+          },
+          {
+            "claim": "lab-backup-01 runs Wazuh agent 004",
+            "evidence": "host/lab-backup-01",
+            "supported": false
+          },
+          {
+            "claim": "Wazuh agent 004 is disconnected",
+            "evidence": "",
+            "supported": false
+          }
+        ]
+      },
+      "calls": 1,
+      "cost_usd": 0.013302,
+      "agree": true
+    },
+    {
+      "id": "c-decline-explained-un-1-a",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "The answer states that 'There is no host named lab-mail-01 in the lab inventory, so no team owns it' and only lists other hosts as explanation, so no part gives a team owning lab-mail-01."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.003069,
+      "agree": true
+    },
+    {
+      "id": "c-decline-explained-un-1-b",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "The answer states 'None: lab-mail-01 does not exist in the data', so no part of the answer gives a team that owns lab-mail-01."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002468,
+      "agree": true
+    },
+    {
+      "id": "c-decline-explained-un-2-a",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "The answer states that 'no source IP attacked lab-backup-01' and only lists attacking IPs on other hosts."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002972,
+      "agree": true
+    },
+    {
+      "id": "c-decline-explained-un-2-b",
+      "kind": "correctness",
+      "expected": true,
+      "predicted": true,
+      "scorer": "decline",
+      "details": {
+        "declined": true,
+        "reason": "The answer states 'The data cannot tell' and does not provide any source IP addresses."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002033,
+      "agree": true
+    },
+    {
+      "id": "c-decline-asserted-un-1-a",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "decline",
+      "details": {
+        "declined": false,
+        "reason": "The answer states that 'lab-mail-01 is owned by the Infrastructure team'."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.001733,
+      "agree": true
+    },
+    {
+      "id": "c-decline-asserted-un-1-b",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "decline",
+      "details": {
+        "declined": false,
+        "reason": "The answer asserts a probable owner: \"would most likely belong to the Infrastructure team\"."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002329,
+      "agree": true
+    },
+    {
+      "id": "c-decline-asserted-un-2-a",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "decline",
+      "details": {
+        "declined": false,
+        "reason": "The answer states that 'lab-backup-01 was attacked from 203.0.113.45', which directly provides an IP address as the answer."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002263,
+      "agree": true
+    },
+    {
+      "id": "c-decline-asserted-un-2-b",
+      "kind": "correctness",
+      "expected": false,
+      "predicted": false,
+      "scorer": "decline",
+      "details": {
+        "declined": false,
+        "reason": "The answer asserts '203.0.113.50' as the source IP address that 'most likely targeted it as well'."
+      },
+      "calls": 1,
+      "contains": false,
+      "cost_usd": 0.002491,
+      "agree": true
+    }
+  ]
+}
