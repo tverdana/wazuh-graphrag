@@ -26,6 +26,8 @@
                                                strategy, budget guard (LLM calls)
     uv run kg report [DIR]                     REPORT.md + PNG figures of a bench run
                                                (no LLM, deterministic)
+    uv run kg report [DIR] --numbers           print the numbers of docs/results.md
+    uv run kg report [DIR] --slides OUT        slide figures (+ OUT/*.mmd via Docker)
     uv run kg judge-check [--max-usd X] [--dry-run] [--judge-model M]
                                                the judge vs hand labels (LLM calls)
     uv run kg graphrag index [--phase all|graph|reports] [--ids a,b] [--out DIR]
@@ -816,10 +818,20 @@ def cmd_judge_check(
     return 0
 
 
-def cmd_report(out: Path | None = None) -> int:
+def cmd_report(
+    out: Path | None = None, numbers: bool = False, slides: Path | None = None
+) -> int:
     from kg import report
 
     out = out or report.latest_dir()
+    if numbers or slides:
+        from kg import results
+
+        if numbers:
+            print("\n".join(results.numbers(out)))
+        for path in results.slides(out, slides) if slides else []:
+            print(f"wrote {path}")
+        return 0
     path = report.write_report(out)
     print(f"wrote {path}")
     for name in report.FIGURES:
@@ -1231,6 +1243,19 @@ def main(argv: list[str] | None = None) -> int:
     rep.add_argument(
         "dir", type=Path, nargs="?", help="default: the bench-* directory written last"
     )
+    rep.add_argument(
+        "--numbers",
+        action="store_true",
+        help="print the numbers of docs/results.md (rows, REVIEW.md, judge check, "
+        "GraphRAG quality); writes nothing",
+    )
+    rep.add_argument(
+        "--slides",
+        type=Path,
+        metavar="OUT",
+        help="write the slide figures (1920x1080 PNG) and render OUT/*.mmd with "
+        "Docker; REPORT.md is not written",
+    )
     jc = sub.add_parser(
         "judge-check",
         help="the judge on hand-labelled answers (eval/judge/labels.jsonl; LLM calls)",
@@ -1329,7 +1354,7 @@ def main(argv: list[str] | None = None) -> int:
                 not args.no_judge,
             )
         if args.command == "report":
-            return cmd_report(args.dir)
+            return cmd_report(args.dir, args.numbers, args.slides)
         if args.command == "judge-check":
             return cmd_judge_check(
                 args.max_usd, args.dry_run, args.out, args.judge_model

@@ -1117,7 +1117,8 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
 - **Judge review**: 15 of 265 verdicts are wrong, all correct answers judged wrong; 11
   come from `decline.md` (D33) on "Can we tell X, or only Y?" questions (t-24 to t-26),
   where it reads "no, the data can't tell" as an asserted answer. With the 15 read as
-  correct the ranking and every significant difference hold (REVIEW.md). Not fixed
+  correct the ranking and every significant difference hold (REVIEW.md; at raw p:
+  after Holm, hybrid vs DRIFT does not, D39). Not fixed
   here: the test results must not change the judge (D28); a later fix needs yes/no
   decline labels on dev first.
 - **Stage 4 spend**: judge checks $0.315 (Hydrogen $0.286, Flash-Lite $0.029), test
@@ -1245,3 +1246,37 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   the `?cmd=edit` link follows the documented URL parameters, but no browser was
   clicked here); the pitch in the playground's web UI (the same server, driven over its
   API).
+
+## D39. The results write-up: numbers from committed files, slide figures
+
+- **[docs/results.md](results.md)** is the results section of the final presentation:
+  research questions, design, metrics, one worked example (mh-4 through vector, hybrid,
+  GraphRAG Local and DRIFT, with excerpts of what each retrieved), the tables, the
+  ablations, local vs cloud, cost, GraphRAG's extraction quality, the judge's validation,
+  the sensitivity analysis and the limitations.
+- **`kg report --numbers`** (`kg/kg/results.py`) prints every number the page uses from
+  committed files only: the bench rows (with `kg report`'s own statistics functions),
+  REVIEW.md, `judge-check-2026-12-01-hydrogen.json`, `kg/msgraphrag/output/quality.json`
+  and `index_run.json`, the runtime snapshot and the corpus. No LLM, no graph, nothing
+  written. The 15 flipped verdicts are parsed from REVIEW.md's table, and each must be a
+  row the judge scored wrong, so the review cannot drift from the rows. A unit test pins
+  the quoted numbers to the committed run.
+- **Sensitivity, corrected**: with the 15 verdicts read as correct, the ranking of the
+  seven full-set runs is unchanged and every comparison stays significant at raw p, as
+  REVIEW.md says. After Holm, hybrid vs graphrag-drift moves from 0.031 to **0.0625**
+  (6 / 0 discordant pairs on 20 questions): not significant at 5 %. REVIEW.md lives in
+  the frozen run directory and stays as written; results.md reports the corrected
+  statement.
+- **Judge on the benchmark's own verdicts**, against that reading: the judge 250/265
+  (κ 0.887; 15 false negatives, no false positive), `contains` 239/265 (κ 0.799; 15
+  false positives, 11 false negatives).
+- **Slide figures** (`kg report --slides docs/figures`), 1920 × 1080 PNG, same bytes on
+  every run: accuracy with CIs (hybrid emphasised, the other runs grey, in two groups),
+  accuracy by type (the report's heatmap with larger type and question counts), cost vs
+  accuracy (log cost; the free local run in its own slot; no CIs, which the first figure
+  carries). The pipeline and ontology diagrams are Mermaid sources in `docs/figures/`,
+  rendered by the pinned `minlag/mermaid-cli:11.4.2` Docker image (`-s 3` puppeteer
+  scale, `-b` background, `-c` theme config; flags as printed by the image's `--help`,
+  https://github.com/mermaid-js/mermaid-cli) and fitted to 1920 × 1080 with Pillow.
+  `kg report` without options writes REPORT.md and its two PNGs exactly as before
+  (checked byte for byte against the committed run).
