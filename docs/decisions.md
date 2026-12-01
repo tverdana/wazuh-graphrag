@@ -1095,3 +1095,31 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
 - **Decision**: the benchmark's judge stays `gemini-4-hydrogen`, thinking low
   (`kg.judge.MODEL`). The test benchmark is estimated at ~$14.4 (upper bound ~$22.7)
   with it, against ~$9.7 with Flash-Lite.
+
+## D35. The test benchmark (bench-2026-12-01)
+
+- **Runs**: the frozen test set (35 questions), 8 runs one at a time: vector, hybrid,
+  hybrid-no-text2cypher, hybrid-no-expansion, graphrag-local, graphrag-global and
+  hybrid with the local model on all 35; graphrag-drift on a stratified subset of 20
+  (seed 1). Judge gemini-4-hydrogen (D34). Two runs stopped on a Gemini `504
+  DEADLINE_EXCEEDED` (not retried by the client) and were resumed from their rows.
+  [REPORT.md](../eval/results/bench-2026-12-01/REPORT.md) (generated),
+  [REVIEW.md](../eval/results/bench-2026-12-01/REVIEW.md) (every judged answer read).
+- **Results** (judge verdicts): hybrid 80 % [66–91] (28/35), hybrid-no-expansion 83 %
+  (29/35), hybrid with the local model 51 %, hybrid-no-text2cypher 49 %, vector 43 %,
+  graphrag-local 34 %, graphrag-global 23 %, graphrag-drift 40 % (8/20; hybrid 75 % on
+  the same 20). Exact McNemar, Holm-corrected, hybrid vs vector p 0.009, vs
+  -no-text2cypher 0.022, vs graphrag-local 0.002, vs -global 0.0001, vs -drift 0.031;
+  vs -no-expansion 1.0. Local vs cloud answers (hybrid): 12 vs 2 discordant, p 0.013.
+- **Ablations**: Text2Cypher carries the hybrid's gain (without it 49 %, the level of
+  vector); the 2-hop expansion adds nothing measurable on this set (0 vs 1 discordant
+  on the reviewed verdicts) at about twice the tokens (8.5K vs 3.8K a question).
+- **Judge review**: 15 of 265 verdicts are wrong, all correct answers judged wrong; 11
+  come from `decline.md` (D33) on "Can we tell X, or only Y?" questions (t-24 to t-26),
+  where it reads "no, the data can't tell" as an asserted answer. With the 15 read as
+  correct the ranking and every significant difference hold (REVIEW.md). Not fixed
+  here: the test results must not change the judge (D28); a later fix needs yes/no
+  decline labels on dev first.
+- **Stage 4 spend**: judge checks $0.315 (Hydrogen $0.286, Flash-Lite $0.029), test
+  benchmark $13.985 (answers $9.237, judge $4.748; estimate $14.38, caps $22.69):
+  **~$14.30**, plus whatever Gemini bills for the two timed-out calls.
