@@ -305,6 +305,7 @@ docs/
   msgraphrag.md        Microsoft GraphRAG setup and extraction quality
   onboarding.md        teammate guide (WSL2 / macOS, Neo4j Browser tour)
   demo.md              5-minute pitch script
+  open-source-readiness.md   secrets scan, personal data, third-party licenses (report)
 lab/                   Wazuh lab: compose include + override, agent config, scenarios, read-only identities
 wazuh_mcp/             read-only MCP server over the lab (tools, clients, untrusted-text handling)
 agent/                 wazuh_agent: ADK graph, formatting, A2A and kg_mcp clients, tests, agents-cli eval
