@@ -192,6 +192,19 @@ Runbook:synthetic a wkg:Runbook ; wkg:identifier "synthetic" ;
 
 ## OWL 2 DL check (recorded)
 
-Not recorded (`kg/scripts/owl-dl-check.sh` writes it).
+Output of `kg/scripts/owl-dl-check.sh` ([dl-check.txt](dl-check.txt)),
+not run by this command:
+
+```text
+ROBOT: ROBOT version 1.9.10 (obolibrary/robot@sha256:eadf0156864d66e3b7c626846693393955c4aee87d2f3382505fcbec02da8200)
+HermiT: 1.4.5.456 (bundled with ROBOT)
+Inputs: wazuh-kg.ttl sha256 8c74711ca76a, abox-lab.ttl sha256 d5bd7a64b295
+
+validate-profile DL, T-box:         OWL 2 DL Profile Report: [Ontology and imports closure in profile]
+validate-profile DL, T-box + A-box: OWL 2 DL Profile Report: [Ontology and imports closure in profile]
+T-box + A-box as parsed: 19503 axioms, 1856 individuals, 18548 A-box axioms (assertions, not annotations)
+HermiT, T-box + A-box: consistent, no unsatisfiable class (robot reason exit 0)
+HermiT, negative control (coversRule to a technique): The ontology is inconsistent (robot reason exit 1)
+```
 
 Result: **ok**
