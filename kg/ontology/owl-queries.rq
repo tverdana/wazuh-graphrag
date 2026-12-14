@@ -1,0 +1,78 @@
+# SPARQL over the OWL 2 RL closure of T-box + A-box (uv run kg owl reason).
+# Prefixes wkg, owl, rdf, rdfs and prov are bound by kg.owl. Each `# name:` query
+# except evidenced_technique_without_runbook is a check: one row per violation, a
+# valid A-box returns 0 rows. They are closed-world: OWL infers facts, it never
+# concludes that a fact is missing, so "at least one" and "none" are checked here.
+
+# name: distinct_individuals_same_as
+# Two different individuals inferred to be the same (functional properties, max
+# cardinality). The graph's ids are unique per label, so this is a violation: the
+# unique name assumption the OWL semantics does not make.
+SELECT ?a ?b WHERE {
+  ?a owl:sameAs ?b .
+  FILTER (isIRI(?a) && isIRI(?b) && STR(?a) < STR(?b))
+  FILTER (STRSTARTS(STR(?a), "https://lab.example/wazuh-kg/id/"))
+  FILTER (STRSTARTS(STR(?b), "https://lab.example/wazuh-kg/id/"))
+}
+ORDER BY ?a ?b
+
+# name: individual_without_identifier
+# Every individual (subject or object in the A-box) has an identifier, except the
+# source datasets of prov:wasDerivedFrom.
+SELECT DISTINCT ?x WHERE {
+  { ?x ?p ?o } UNION { ?s ?p ?x }
+  FILTER (isIRI(?x) && STRSTARTS(STR(?x), "https://lab.example/wazuh-kg/id/"))
+  FILTER NOT EXISTS { ?x wkg:identifier ?id }
+  FILTER NOT EXISTS { ?x a prov:Entity }
+}
+ORDER BY ?x
+
+# name: alert_without_rule_or_host
+# The "at least one" half of Alert's exactly-1 cardinalities.
+SELECT ?alert WHERE {
+  ?alert a wkg:Alert .
+  FILTER (NOT EXISTS { ?alert wkg:triggeredBy ?rule } || NOT EXISTS { ?alert wkg:raisedOn ?host })
+}
+ORDER BY ?alert
+
+# name: subtechnique_without_parent
+SELECT ?technique WHERE {
+  ?technique a wkg:SubTechnique .
+  FILTER NOT EXISTS { ?technique wkg:subTechniqueOf ?parent }
+}
+ORDER BY ?technique
+
+# name: subtechnique_parent_is_subtechnique
+SELECT ?technique ?parent WHERE {
+  ?technique wkg:subTechniqueOf ?parent .
+  ?parent a wkg:SubTechnique .
+}
+ORDER BY ?technique
+
+# name: technique_without_tactic
+SELECT ?technique WHERE {
+  ?technique a wkg:Technique .
+  FILTER NOT EXISTS { ?technique wkg:inTactic ?tactic }
+}
+ORDER BY ?technique
+
+# name: rule_descendant_of_itself
+# A CHILD_OF cycle: descendantOf is transitive, so a cycle makes a rule its own
+# descendant (childOf is irreflexive, which catches only self-loops).
+SELECT ?rule WHERE {
+  ?rule wkg:descendantOf ?rule .
+}
+ORDER BY ?rule
+
+# name: evidenced_technique_without_runbook
+# Techniques that lab alerts evidence (alert -> rule -> technique, inferred) and that
+# no runbook covers, directly or through the parent technique (inferred by the
+# coversTechnique chain). Same question as the Cypher finding
+# detected_technique_without_runbook (kg/ontology/findings.cypher).
+SELECT ?technique (COUNT(DISTINCT ?alert) AS ?alerts) WHERE {
+  ?alert wkg:evidences ?t .
+  ?t wkg:identifier ?technique .
+  FILTER NOT EXISTS { ?runbook wkg:coversTechnique ?t }
+}
+GROUP BY ?technique
+ORDER BY DESC(?alerts) ?technique

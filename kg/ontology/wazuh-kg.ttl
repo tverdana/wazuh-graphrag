@@ -1,0 +1,747 @@
+# OWL 2 layer of ontology v1 (docs/ontology.md#conceptual-model-owl). Hand-written T-box.
+# The lab.example IRIs (RFC 2606) are not dereferenceable; rdfs:seeAlso points at this file.
+# Class names are the Neo4j labels (1:1); wkg:kgRelationship / wkg:kgProperty give the
+# graph element each property stands for. Reasoning: uv run kg owl reason (OWL 2 RL, owlrl).
+
+@prefix wkg: <https://lab.example/wazuh-kg/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dcterms: <http://purl.org/dc/terms/> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix schema: <https://schema.org/> .
+@prefix d3fend: <http://d3fend.mitre.org/ontologies/d3fend.owl#> .
+
+<https://lab.example/wazuh-kg/ontology> a owl:Ontology ;
+    owl:versionIRI <https://lab.example/wazuh-kg/ontology/1.0.0> ;
+    owl:versionInfo "1.0.0: OWL layer of ontology v1 (stage 7)" ;
+    rdfs:label "Wazuh KG ontology" ;
+    rdfs:comment "Classes, properties and axioms of the Neo4j knowledge graph behind the Wazuh GraphRAG assistant: MITRE ATT&CK, the Wazuh ruleset, OKF runbooks and the lab's hosts, agents, teams and alerts. The graph stays a Neo4j property graph; this ontology describes it and lets an OWL 2 RL reasoner infer facts from an export of it." ;
+    rdfs:comment "The lab.example IRIs (RFC 2606) are not dereferenceable." ;
+    rdfs:seeAlso <https://github.com/tverdana/wazuh-graphrag/blob/main/kg/ontology/wazuh-kg.ttl> ;
+    dcterms:source <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> ,
+        <https://schema.org/version/30.1/> ,
+        <https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html> ,
+        <https://github.com/mitre-attack/attack-stix-data/blob/master/USAGE.md> ,
+        <https://www.w3.org/TR/2013/REC-prov-o-20130430/> ,
+        <https://www.dublincore.org/specifications/dublin-core/dcmi-terms/2020-01-20/> ,
+        <https://www.w3.org/TR/2009/REC-skos-reference-20090818/> .
+
+# --- annotation properties ------------------------------------------------------------
+
+wkg:kgRelationship a owl:AnnotationProperty ;
+    rdfs:label "KG relationship" ;
+    rdfs:comment "The Neo4j relationship triple this object property stands for, e.g. (Alert)-[:TRIGGERED_BY]->(Rule). Derived properties have none." .
+
+wkg:kgProperty a owl:AnnotationProperty ;
+    rdfs:label "KG property" ;
+    rdfs:comment "The Neo4j node property (Label.property) this data property stands for." .
+
+wkg:stixType a owl:AnnotationProperty ;
+    rdfs:label "STIX type" ;
+    rdfs:comment "The closest STIX 2.1 object type or relationship type. STIX has no RDF IRIs, so the name is a literal; x-mitre-* types are ATT&CK's custom objects." ;
+    rdfs:isDefinedBy <https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html> ,
+        <https://github.com/mitre-attack/attack-stix-data/blob/master/USAGE.md> .
+
+skos:closeMatch a owl:AnnotationProperty ;
+    rdfs:label "close match" ;
+    rdfs:comment "Used as an annotation: similar meaning, but not close enough for rdfs:subClassOf." ;
+    rdfs:isDefinedBy <https://www.w3.org/TR/2009/REC-skos-reference-20090818/> .
+
+dcterms:source a owl:AnnotationProperty ;
+    rdfs:isDefinedBy <https://www.dublincore.org/specifications/dublin-core/dcmi-terms/2020-01-20/> .
+
+dcterms:description a owl:AnnotationProperty ;
+    rdfs:comment "Descriptions of techniques, tactics, mitigations, threat groups and runbooks (free text; kept in Neo4j and the cards, not exported to the A-box)." ;
+    rdfs:isDefinedBy <https://www.dublincore.org/specifications/dublin-core/dcmi-terms/2020-01-20/> .
+
+# --- reused external terms (declared, not imported) ---------------------------------
+
+d3fend:OffensiveTactic a owl:Class ;
+    rdfs:label "Offensive Tactic" ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:ATTACKEnterpriseTechnique a owl:Class ;
+    rdfs:label "ATTACK Enterprise Technique" ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:ATTACKEnterpriseMitigation a owl:Class ;
+    rdfs:label "ATTACK Enterprise Mitigation" ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:Agent a owl:Class ;
+    rdfs:label "Agent" ;
+    rdfs:comment "D3FEND: an entity capable of performing intentional actions." ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:Organization a owl:Class ;
+    rdfs:label "Organization" ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:Host a owl:Class ;
+    rdfs:label "Host" ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:EndpointSensor a owl:Class ;
+    rdfs:label "Endpoint Sensor" ;
+    rdfs:comment "D3FEND: a sensor application installed on an endpoint (platform) to collect information on platform components." ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+d3fend:Event a owl:Class ;
+    rdfs:label "Event" ;
+    rdfs:isDefinedBy <http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl> .
+schema:Organization a owl:Class ;
+    rdfs:label "Organization" ;
+    rdfs:isDefinedBy <https://schema.org/version/30.1/> .
+schema:HowTo a owl:Class ;
+    rdfs:label "HowTo" ;
+    rdfs:comment "schema.org: instructions that explain how to achieve a result by performing a sequence of steps." ;
+    rdfs:isDefinedBy <https://schema.org/version/30.1/> .
+schema:email a owl:DatatypeProperty ;
+    rdfs:label "email" ;
+    rdfs:isDefinedBy <https://schema.org/version/30.1/> .
+dcterms:identifier a owl:DatatypeProperty ;
+    rdfs:label "Identifier" ;
+    rdfs:isDefinedBy <https://www.dublincore.org/specifications/dublin-core/dcmi-terms/2020-01-20/> .
+prov:Entity a owl:Class ;
+    rdfs:label "Entity" ;
+    rdfs:isDefinedBy <https://www.w3.org/TR/2013/REC-prov-o-20130430/> .
+prov:wasDerivedFrom a owl:ObjectProperty ;
+    rdfs:label "was derived from" ;
+    rdfs:comment "Each individual of the A-box points at the source dataset (Neo4j source and source_version) it was loaded from." ;
+    rdfs:isDefinedBy <https://www.w3.org/TR/2013/REC-prov-o-20130430/> .
+
+# --- classes: abstract superclasses ----------------------------------------------------
+
+wkg:AdversaryBehavior a owl:Class ;
+    rdfs:label "Adversary behavior" ;
+    rdfs:comment "What an adversary does: the ATT&CK catalogue entries (tactics and techniques). Abstract." .
+
+wkg:Actor a owl:Class ;
+    rdfs:label "Actor" ;
+    rdfs:comment "Who acts: a defending team or a threat group. Abstract." ;
+    rdfs:subClassOf d3fend:Agent .
+
+wkg:Asset a owl:Class ;
+    rdfs:label "Asset" ;
+    rdfs:comment "The monitored estate: an inventory host and the Wazuh agent installed on it. Abstract." .
+
+wkg:Countermeasure a owl:Class ;
+    rdfs:label "Countermeasure" ;
+    rdfs:comment "What the defender has against adversary behavior: detection (Rule), response (Runbook), prevention (Mitigation). Abstract." .
+
+wkg:Event a owl:Class ;
+    rdfs:label "Event" ;
+    rdfs:comment "Something that happened at a point in time; the only kind of thing with a timestamp. Abstract." ;
+    rdfs:subClassOf d3fend:Event .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( wkg:AdversaryBehavior wkg:Actor wkg:Asset wkg:Countermeasure wkg:Event wkg:Card ) .
+
+# --- classes: the Neo4j labels ---------------------------------------------------------
+
+wkg:Tactic a owl:Class ;
+    rdfs:label "Tactic" ;
+    rdfs:comment "An ATT&CK tactic: the adversary's tactical goal (TA0006 Credential Access)." ;
+    rdfs:subClassOf wkg:AdversaryBehavior , d3fend:OffensiveTactic ;
+    owl:disjointWith wkg:Technique ;
+    wkg:stixType "x-mitre-tactic" .
+
+wkg:Technique a owl:Class ;
+    rdfs:label "Technique" ;
+    rdfs:comment "An ATT&CK technique or sub-technique: how an adversary reaches a tactical goal (T1110 Brute Force). Each technique is an individual; D3FEND models each one as a class of attack occurrences instead, hence closeMatch." ;
+    rdfs:subClassOf wkg:AdversaryBehavior ;
+    skos:closeMatch d3fend:ATTACKEnterpriseTechnique ;
+    wkg:stixType "attack-pattern" .
+
+wkg:SubTechnique a owl:Class ;
+    rdfs:label "Sub-technique" ;
+    rdfs:comment "A technique that refines exactly one top-level technique (T1110.001 Password Guessing of T1110). Defined: a Technique whose isSubtechnique is true." ;
+    rdfs:subClassOf wkg:Technique ;
+    owl:equivalentClass [
+        a owl:Class ;
+        owl:intersectionOf ( wkg:Technique
+            [ a owl:Restriction ; owl:onProperty wkg:isSubtechnique ; owl:hasValue true ] )
+    ] ;
+    wkg:stixType "attack-pattern" .
+
+wkg:ThreatGroup a owl:Class ;
+    rdfs:label "Threat group" ;
+    rdfs:comment "An ATT&CK group: a named set of related intrusion activity (G0007 APT28)." ;
+    rdfs:subClassOf wkg:Actor ;
+    owl:disjointWith wkg:Team ;
+    wkg:stixType "intrusion-set" .
+
+wkg:Team a owl:Class ;
+    rdfs:label "Team" ;
+    rdfs:comment "A team of the organisation that owns hosts and receives their alerts (asset inventory owner)." ;
+    rdfs:subClassOf wkg:Actor , schema:Organization ;
+    skos:closeMatch d3fend:Organization .
+
+wkg:Host a owl:Class ;
+    rdfs:label "Host" ;
+    rdfs:comment "A host of the asset inventory (lab-db-01), monitored or not." ;
+    rdfs:subClassOf wkg:Asset , d3fend:Host ;
+    owl:disjointWith wkg:Agent .
+
+wkg:Agent a owl:Class ;
+    rdfs:label "Wazuh agent" ;
+    rdfs:comment "The Wazuh agent installed on a host (agent 002): a sensor that collects the host's events, not an actor. It is a d3fend:EndpointSensor, not a d3fend:Agent (an entity capable of intentional actions), which wkg:Actor is." ;
+    rdfs:subClassOf wkg:Asset , d3fend:EndpointSensor .
+
+wkg:Rule a owl:Class ;
+    rdfs:label "Rule" ;
+    rdfs:comment "A Wazuh detection rule (5712): decoded events that match it raise an alert at its level. Closest to a STIX indicator (a pattern used to detect activity) and an ATT&CK analytic (platform-specific detection logic)." ;
+    rdfs:subClassOf wkg:Countermeasure ;
+    wkg:stixType "indicator" , "x-mitre-analytic" .
+
+wkg:Runbook a owl:Class ;
+    rdfs:label "Runbook" ;
+    rdfs:comment "An OKF runbook: the response steps for alerts of some rules or techniques (runbooks/ssh-bruteforce)." ;
+    rdfs:subClassOf wkg:Countermeasure , schema:HowTo .
+
+wkg:Mitigation a owl:Class ;
+    rdfs:label "Mitigation" ;
+    rdfs:comment "An ATT&CK mitigation: a security concept that prevents a technique from succeeding (M1036 Account Use Policies)." ;
+    rdfs:subClassOf wkg:Countermeasure , d3fend:ATTACKEnterpriseMitigation ;
+    wkg:stixType "course-of-action" .
+
+[] a owl:AllDisjointClasses ;
+    owl:members ( wkg:Rule wkg:Runbook wkg:Mitigation ) .
+
+wkg:Alert a owl:Class ;
+    rdfs:label "Alert" ;
+    rdfs:comment "A Wazuh alert: a rule matched an event on a host at a time. Triggered by exactly one rule, raised on exactly one host." ;
+    rdfs:subClassOf wkg:Event ,
+        [ a owl:Restriction ; owl:onProperty wkg:triggeredBy ;
+          owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass wkg:Rule ] ,
+        [ a owl:Restriction ; owl:onProperty wkg:raisedOn ;
+          owl:qualifiedCardinality "1"^^xsd:nonNegativeInteger ; owl:onClass wkg:Host ] ;
+    wkg:stixType "sighting" .
+
+wkg:Card a owl:Class ;
+    rdfs:label "Card" ;
+    rdfs:comment "Retrieval layer: a text card generated from the graph for the text-based strategies (rule/5712). Derived data, not part of the domain model, so not exported to the A-box." .
+
+# --- object properties ------------------------------------------------------------------
+
+wkg:inTactic a owl:ObjectProperty ;
+    rdfs:label "in tactic" ;
+    rdfs:comment "The technique serves this tactic (ATT&CK kill_chain_phases)." ;
+    rdfs:domain wkg:Technique ;
+    rdfs:range wkg:Tactic ;
+    wkg:kgRelationship "(Technique)-[:IN_TACTIC]->(Tactic)" .
+
+wkg:subTechniqueOf a owl:ObjectProperty , owl:FunctionalProperty , owl:IrreflexiveProperty ;
+    rdfs:label "sub-technique of" ;
+    rdfs:comment "Sub-technique to its one parent technique." ;
+    rdfs:domain wkg:SubTechnique ;
+    rdfs:range wkg:Technique ;
+    wkg:kgRelationship "(Technique)-[:SUBTECHNIQUE_OF]->(Technique)" ;
+    wkg:stixType "subtechnique-of" .
+
+wkg:hasSubTechnique a owl:ObjectProperty , owl:InverseFunctionalProperty ;
+    rdfs:label "has sub-technique" ;
+    rdfs:comment "Parent technique to each of its sub-techniques." ;
+    owl:inverseOf wkg:subTechniqueOf ;
+    rdfs:domain wkg:Technique ;
+    rdfs:range wkg:SubTechnique .
+
+wkg:mitigatedBy a owl:ObjectProperty ;
+    rdfs:label "mitigated by" ;
+    rdfs:comment "The mitigation applies to the technique." ;
+    rdfs:domain wkg:Technique ;
+    rdfs:range wkg:Mitigation ;
+    wkg:kgRelationship "(Technique)-[:MITIGATED_BY]->(Mitigation)" .
+
+wkg:mitigates a owl:ObjectProperty ;
+    rdfs:label "mitigates" ;
+    rdfs:comment "The mitigation applies to the technique (STIX course-of-action mitigates attack-pattern)." ;
+    owl:inverseOf wkg:mitigatedBy ;
+    rdfs:domain wkg:Mitigation ;
+    rdfs:range wkg:Technique ;
+    wkg:stixType "mitigates" .
+
+wkg:usesTechnique a owl:ObjectProperty ;
+    rdfs:label "uses technique" ;
+    rdfs:comment "The threat group has used the technique (a procedure example)." ;
+    rdfs:domain wkg:ThreatGroup ;
+    rdfs:range wkg:Technique ;
+    wkg:kgRelationship "(ThreatGroup)-[:USES]->(Technique)" ;
+    wkg:stixType "uses" .
+
+wkg:descendantOf a owl:ObjectProperty , owl:TransitiveProperty ;
+    rdfs:label "descendant of" ;
+    rdfs:comment "Rule ancestry: the transitive closure of childOf." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range wkg:Rule .
+
+wkg:childOf a owl:ObjectProperty , owl:IrreflexiveProperty ;
+    rdfs:label "child of" ;
+    rdfs:comment "The rule is evaluated only after the parent rule matched (if_sid or if_matched_sid)." ;
+    rdfs:subPropertyOf wkg:descendantOf ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range wkg:Rule ;
+    wkg:kgRelationship "(Rule)-[:CHILD_OF]->(Rule)" .
+
+wkg:ifSidChildOf a owl:ObjectProperty ;
+    rdfs:label "child of (if_sid)" ;
+    rdfs:comment "childOf through the rule option if_sid (CHILD_OF.via contains 'if_sid')." ;
+    rdfs:subPropertyOf wkg:childOf .
+
+wkg:ifMatchedSidChildOf a owl:ObjectProperty ;
+    rdfs:label "child of (if_matched_sid)" ;
+    rdfs:comment "childOf through if_matched_sid: the parent matched frequency times within timeframe seconds (CHILD_OF.via contains 'if_matched_sid')." ;
+    rdfs:subPropertyOf wkg:childOf .
+
+wkg:detects a owl:ObjectProperty ;
+    rdfs:label "detects" ;
+    rdfs:comment "The rule maps to the technique (the rule's mitre ids; a revoked id follows its revoked-by replacement)." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range wkg:Technique ;
+    wkg:kgRelationship "(Rule)-[:DETECTS]->(Technique)" ;
+    wkg:stixType "detects" , "indicates" .
+
+wkg:covers a owl:ObjectProperty ;
+    rdfs:label "covers" ;
+    rdfs:comment "The runbook handles alerts of a rule or a technique. No range: a union range is outside OWL 2 RL." ;
+    rdfs:domain wkg:Runbook .
+
+wkg:coversRule a owl:ObjectProperty ;
+    rdfs:label "covers rule" ;
+    rdfs:comment "The runbook handles alerts of this rule (front matter wazuh_rules)." ;
+    rdfs:subPropertyOf wkg:covers ;
+    rdfs:domain wkg:Runbook ;
+    rdfs:range wkg:Rule ;
+    wkg:kgRelationship "(Runbook)-[:COVERS]->(Rule)" .
+
+wkg:coversTechnique a owl:ObjectProperty ;
+    rdfs:label "covers technique" ;
+    rdfs:comment "The runbook handles this technique (front matter mitre_techniques), and through the chain every sub-technique of it." ;
+    rdfs:subPropertyOf wkg:covers ;
+    rdfs:domain wkg:Runbook ;
+    rdfs:range wkg:Technique ;
+    owl:propertyChainAxiom ( wkg:coversTechnique wkg:hasSubTechnique ) ;
+    wkg:kgRelationship "(Runbook)-[:COVERS]->(Technique)" .
+
+wkg:runsAgent a owl:ObjectProperty , owl:FunctionalProperty , owl:InverseFunctionalProperty ;
+    rdfs:label "runs agent" ;
+    rdfs:comment "The Wazuh agent installed on the host; one agent per host, one host per agent." ;
+    rdfs:domain wkg:Host ;
+    rdfs:range wkg:Agent ;
+    wkg:kgRelationship "(Host)-[:RUNS_AGENT]->(Agent)" .
+
+wkg:ownedBy a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "owned by" ;
+    rdfs:comment "The host's owning team (inventory owner)." ;
+    rdfs:domain wkg:Host ;
+    rdfs:range wkg:Team ;
+    wkg:kgRelationship "(Host)-[:OWNED_BY]->(Team)" .
+
+wkg:owns a owl:ObjectProperty ;
+    rdfs:label "owns" ;
+    rdfs:comment "The team owns the host." ;
+    owl:inverseOf wkg:ownedBy ;
+    rdfs:domain wkg:Team ;
+    rdfs:range wkg:Host .
+
+wkg:raisedOn a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "raised on" ;
+    rdfs:comment "The host the alert was raised on." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range wkg:Host ;
+    wkg:kgRelationship "(Alert)-[:RAISED_ON]->(Host)" .
+
+wkg:triggeredBy a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:label "triggered by" ;
+    rdfs:comment "The rule that fired." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range wkg:Rule ;
+    wkg:kgRelationship "(Alert)-[:TRIGGERED_BY]->(Rule)" .
+
+wkg:describes a owl:ObjectProperty ;
+    rdfs:label "describes" ;
+    rdfs:comment "The card states facts about the entity (its entity_ids). No range: a union range is outside OWL 2 RL." ;
+    rdfs:domain wkg:Card ;
+    wkg:kgRelationship "(Card)-[:DESCRIBES]->(Host)" , "(Card)-[:DESCRIBES]->(Team)" ,
+        "(Card)-[:DESCRIBES]->(Agent)" , "(Card)-[:DESCRIBES]->(Rule)" ,
+        "(Card)-[:DESCRIBES]->(Technique)" , "(Card)-[:DESCRIBES]->(Tactic)" ,
+        "(Card)-[:DESCRIBES]->(Mitigation)" , "(Card)-[:DESCRIBES]->(Runbook)" .
+
+# derived: not stored in Neo4j, inferred by the reasoner
+
+wkg:evidences a owl:ObjectProperty ;
+    rdfs:label "evidences" ;
+    rdfs:comment "Derived: the alert is evidence of the technique its rule detects." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range wkg:Technique ;
+    owl:propertyChainAxiom ( wkg:triggeredBy wkg:detects ) .
+
+wkg:evidencesTactic a owl:ObjectProperty ;
+    rdfs:label "evidences tactic" ;
+    rdfs:comment "Derived: the alert is evidence of a tactic of a technique it evidences." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range wkg:Tactic ;
+    owl:propertyChainAxiom ( wkg:evidences wkg:inTactic ) .
+
+wkg:routedTo a owl:ObjectProperty ;
+    rdfs:label "routed to" ;
+    rdfs:comment "Derived: the team that owns the alert's host handles the alert." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range wkg:Team ;
+    owl:propertyChainAxiom ( wkg:raisedOn wkg:ownedBy ) .
+
+# --- data properties ---------------------------------------------------------------------
+# Names and titles are rdfs:label; ATT&CK urls are rdfs:seeAlso.
+
+wkg:identifier a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "identifier" ;
+    rdfs:comment "The node's id, unique per class (Rule ids as text: '5712'). Every individual has one; uniqueness comes from the IRI, which is built from the class and this id." ;
+    rdfs:subPropertyOf dcterms:identifier ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "*.id" .
+
+wkg:stixId a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "STIX id" ;
+    rdfs:comment "The STIX 2.1 object id in the ATT&CK bundle (Technique, Tactic, Mitigation, ThreatGroup)." ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "*.stix_id" .
+
+wkg:sourceName a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "source name" ;
+    rdfs:comment "Name of a source dataset (mitre-attack/enterprise-attack)." ;
+    rdfs:domain prov:Entity ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "*.source" .
+
+wkg:sourceVersion a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "source version" ;
+    rdfs:comment "Version of a source dataset (20.1)." ;
+    rdfs:domain prov:Entity ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "*.source_version" .
+
+wkg:isSubtechnique a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "is sub-technique" ;
+    rdfs:comment "True for a sub-technique; it classifies the technique as a SubTechnique." ;
+    rdfs:domain wkg:Technique ;
+    rdfs:range xsd:boolean ;
+    wkg:kgProperty "Technique.is_subtechnique" .
+
+wkg:platform a owl:DatatypeProperty ;
+    rdfs:label "platform" ;
+    rdfs:comment "A platform the technique applies to (Linux)." ;
+    rdfs:domain wkg:Technique ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Technique.platforms" .
+
+wkg:shortname a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "short name" ;
+    rdfs:comment "The tactic's kill-chain phase name (credential-access)." ;
+    rdfs:domain wkg:Tactic ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Tactic.shortname" .
+
+wkg:matrixOrder a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "matrix order" ;
+    rdfs:comment "Column of the tactic in the Enterprise matrix." ;
+    rdfs:domain wkg:Tactic ;
+    rdfs:range xsd:positiveInteger ;
+    wkg:kgProperty "Tactic.matrix_order" .
+
+wkg:alias a owl:DatatypeProperty ;
+    rdfs:label "alias" ;
+    rdfs:comment "Another name of the threat group." ;
+    rdfs:domain wkg:ThreatGroup ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "ThreatGroup.aliases" .
+
+wkg:ruleLevel a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "rule level" ;
+    rdfs:comment "Severity 0-16 of alerts the rule raises." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:nonNegativeInteger ;
+    wkg:kgProperty "Rule.level" .
+
+wkg:group a owl:DatatypeProperty ;
+    rdfs:label "group" ;
+    rdfs:comment "A rule group (sshd, authentication_failures). Groups stay values: ontology v1 has no Group node." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.groups" .
+
+wkg:mitreId a owl:DatatypeProperty ;
+    rdfs:label "MITRE id" ;
+    rdfs:comment "An ATT&CK id exactly as the ruleset names it, revoked or unresolved ones included; detects holds the resolved techniques." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.mitre_ids" .
+
+wkg:ruleStatus a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "rule status" ;
+    rdfs:comment "enabled or disabled." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.status" .
+
+wkg:filename a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "file name" ;
+    rdfs:comment "The ruleset file that defines the rule (0095-sshd_rules.xml)." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.filename" .
+
+wkg:directory a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "directory" ;
+    rdfs:comment "The ruleset directory of the rule file." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.relative_dirname" .
+
+wkg:ifGroup a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "if_group" ;
+    rdfs:comment "The rule group the rule depends on (a group, not a rule)." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.if_group" .
+
+wkg:ifMatchedGroup a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "if_matched_group" ;
+    rdfs:comment "The rule group whose matches the correlation rule counts (a group, not a rule)." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Rule.if_matched_group" .
+
+wkg:frequency a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "frequency" ;
+    rdfs:comment "Matches of the parent needed within timeframe (correlation rules only)." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:positiveInteger ;
+    wkg:kgProperty "Rule.frequency" .
+
+wkg:timeframe a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "timeframe" ;
+    rdfs:comment "Seconds (correlation rules only)." ;
+    rdfs:domain wkg:Rule ;
+    rdfs:range xsd:positiveInteger ;
+    wkg:kgProperty "Rule.timeframe" .
+
+wkg:path a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "path" ;
+    rdfs:comment "The runbook file in the repository." ;
+    rdfs:domain wkg:Runbook ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Runbook.path" .
+
+wkg:tag a owl:DatatypeProperty ;
+    rdfs:label "tag" ;
+    rdfs:comment "A search tag of the runbook (ssh, brute-force)." ;
+    rdfs:domain wkg:Runbook ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Runbook.tags" .
+
+wkg:runbookStatus a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "runbook status" ;
+    rdfs:comment "OKF status of the runbook (stable)." ;
+    rdfs:domain wkg:Runbook ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Runbook.status" .
+
+wkg:trust a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "trust" ;
+    rdfs:comment "The OKF trust tier of the runbook." ;
+    rdfs:domain wkg:Runbook ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Runbook.trust" .
+
+wkg:role a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "role" ;
+    rdfs:comment "What the host does (database server)." ;
+    rdfs:domain wkg:Host ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Host.role" .
+
+wkg:criticality a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "criticality" ;
+    rdfs:comment "high, medium or low." ;
+    rdfs:domain wkg:Host ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Host.criticality" .
+
+wkg:shouldBeMonitored a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "should be monitored" ;
+    rdfs:comment "Whether the inventory says the host must run a Wazuh agent." ;
+    rdfs:domain wkg:Host ;
+    rdfs:range xsd:boolean ;
+    wkg:kgProperty "Host.should_be_monitored" .
+
+wkg:agentStatus a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "agent status" ;
+    rdfs:comment "active or disconnected." ;
+    rdfs:domain wkg:Agent ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Agent.status" .
+
+wkg:os a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "operating system" ;
+    rdfs:comment "Operating system of the agent's host." ;
+    rdfs:domain wkg:Agent ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Agent.os" .
+
+wkg:agentVersion a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "agent version" ;
+    rdfs:comment "Wazuh version of the agent (4.14.9)." ;
+    rdfs:domain wkg:Agent ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Agent.version" .
+
+wkg:lastKeepAlive a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "last keep-alive" ;
+    rdfs:comment "Last keep-alive the manager received from the agent." ;
+    rdfs:domain wkg:Agent ;
+    rdfs:range xsd:dateTime ;
+    wkg:kgProperty "Agent.last_keep_alive" .
+
+wkg:contact a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "contact" ;
+    rdfs:comment "The team's e-mail address." ;
+    rdfs:subPropertyOf schema:email ;
+    rdfs:domain wkg:Team ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Team.contact" .
+
+wkg:timestamp a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "timestamp" ;
+    rdfs:comment "When the alert was raised (UTC)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:dateTime ;
+    wkg:kgProperty "Alert.timestamp" .
+
+wkg:alertLevel a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "alert level" ;
+    rdfs:comment "The level of the rule when it fired, 0-16." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:nonNegativeInteger ;
+    wkg:kgProperty "Alert.level" .
+
+wkg:agentId a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "agent id" ;
+    rdfs:comment "The Wazuh agent id in the alert ('001')." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.agent_id" .
+
+wkg:decoder a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "decoder" ;
+    rdfs:comment "The Wazuh decoder that parsed the event (sshd, sca, sudo, web-accesslog)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.decoder" .
+
+wkg:srcip a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "source IP" ;
+    rdfs:comment "Validated, normalised IP address (D11); a value, not an entity." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.srcip" .
+
+wkg:srcport a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "source port" ;
+    rdfs:comment "0-65535 (D11)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:unsignedShort ;
+    wkg:kgProperty "Alert.srcport" .
+
+wkg:dstip a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "destination IP" ;
+    rdfs:comment "Validated, normalised IP address (D11)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.dstip" .
+
+wkg:dstport a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "destination port" ;
+    rdfs:comment "0-65535 (D11)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:unsignedShort ;
+    wkg:kgProperty "Alert.dstport" .
+
+wkg:srcuser a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "source user" ;
+    rdfs:comment "Validated user name (D11); a value, not an entity." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.srcuser" .
+
+wkg:dstuser a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "destination user" ;
+    rdfs:comment "Validated user name (D11)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.dstuser" .
+
+wkg:url a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "URL path" ;
+    rdfs:comment "Requested path only (no query or fragment)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.url" .
+
+wkg:httpMethod a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "HTTP method" ;
+    rdfs:comment "Of a web access-log alert (GET)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.http_method" .
+
+wkg:httpStatus a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "HTTP status" ;
+    rdfs:comment "Of a web access-log alert, 100-599." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:positiveInteger ;
+    wkg:kgProperty "Alert.http_status" .
+
+wkg:filePath a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "file path" ;
+    rdfs:comment "Absolute, normalised path of the file of a FIM or rootcheck alert (D11)." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.file_path" .
+
+wkg:fimEvent a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "FIM event" ;
+    rdfs:comment "added, modified or deleted." ;
+    rdfs:domain wkg:Alert ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Alert.fim_event" .
+
+wkg:cardType a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "card type" ;
+    rdfs:comment "host, team, agent, activity, rule, technique, tactic, mitigation or runbook." ;
+    rdfs:domain wkg:Card ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Card.type" .
+
+wkg:text a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "text" ;
+    rdfs:comment "The card text that was embedded." ;
+    rdfs:domain wkg:Card ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Card.text" .
+
+wkg:textSha256 a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "text SHA-256" ;
+    rdfs:comment "SHA-256 of the text; the embedding was made from this text." ;
+    rdfs:domain wkg:Card ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Card.text_sha256" .
+
+wkg:tokens a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "tokens" ;
+    rdfs:comment "Token count of the text." ;
+    rdfs:domain wkg:Card ;
+    rdfs:range xsd:positiveInteger ;
+    wkg:kgProperty "Card.tokens" .
+
+wkg:embeddingModel a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:label "embedding model" ;
+    rdfs:comment "The model of the card's embedding; the 1024-d vector itself is not modelled." ;
+    rdfs:domain wkg:Card ;
+    rdfs:range xsd:string ;
+    wkg:kgProperty "Card.embedding_model" .
