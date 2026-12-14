@@ -42,10 +42,13 @@
                                                -> kg/ontology/inference-report.md (offline;
                                                --cross-check reads the graph; needs
                                                `uv sync --extra owl`)
+    uv run kg analysis eda [--doc F] [--figures DIR]
+                                               docs/dataset.md + docs/figures/eda*.png
+                                               (offline, no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench` and `owl` read
-through kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench`, `owl` and
+`analysis` read through kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
@@ -1167,6 +1170,21 @@ def cmd_owl_reason(
     return 0 if result.ok else 1
 
 
+def cmd_analysis_eda(doc: Path | None = None, figures: Path | None = None) -> int:
+    from kg.analysis import eda
+
+    stats, written = eda.run(doc or eda.DOC, figures or eda.FIGURES)
+    s = eda.summary(stats)
+    print(
+        f"{s['nodes']} nodes, {s['rels']} relationships; {s['alerts']} alerts on "
+        f"{s['hosts_with_alerts']} hosts, {s['days']} days, {s['rules']} rules, "
+        f"{s['techniques']} techniques; SCA {s['sca_pct']}"
+    )
+    for path in written:
+        print(f"wrote {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # Neo4j notifications ("label does not exist" on an empty graph) are noise here
     logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
@@ -1396,6 +1414,15 @@ def main(argv: list[str] | None = None) -> int:
         help="compare the gap query with the Cypher finding "
         "detected_technique_without_runbook (reads the graph)",
     )
+    an = sub.add_parser(
+        "analysis", help="dataset/EDA, graph ML, RAG vs GraphRAG pages (no LLM)"
+    )
+    an_sub = an.add_subparsers(dest="analysis_command", required=True)
+    an_eda = an_sub.add_parser(
+        "eda", help="docs/dataset.md and the EDA figures from the committed sources"
+    )
+    an_eda.add_argument("--doc", type=Path, help="default docs/dataset.md")
+    an_eda.add_argument("--figures", type=Path, help="default docs/figures")
     args = parser.parse_args(argv)
     if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
         parser.error("graphrag index --ids needs --out (keep samples out of the index)")
@@ -1478,6 +1505,8 @@ def main(argv: list[str] | None = None) -> int:
             if args.owl_command == "export":
                 return cmd_owl_export(args.out)
             return cmd_owl_reason(args.abox, args.report, args.cross_check)
+        if args.command == "analysis":
+            return cmd_analysis_eda(args.doc, args.figures)
         return READ_COMMANDS[args.command]()
     except (
         msgraphrag.GraphragError,
