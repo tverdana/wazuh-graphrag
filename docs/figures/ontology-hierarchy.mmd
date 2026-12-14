@@ -1,0 +1,39 @@
+%%{init: {"flowchart": {"wrappingWidth": 900, "nodeSpacing": 22, "rankSpacing": 70}}}%%
+%% OWL class hierarchy (docs/ontology.md#conceptual-model-owl). Rendered by `kg report --slides docs/figures`.
+%% Arrows: is-a (rdfs:subClassOf), from subclass to superclass. Italic: reused external class.
+flowchart RL
+  Thing["owl:Thing<br/><i>its 6 subclasses are<br/>pairwise disjoint</i>"]
+  AB["<b>AdversaryBehavior</b>"]
+  AC["<b>Actor</b>  <i>⊑ d3fend:Agent</i>"]
+  AS["<b>Asset</b>"]
+  CM["<b>Countermeasure</b>"]
+  EV["<b>Event</b>  <i>⊑ d3fend:Event</i>"]
+  Card["Card  <i>retrieval layer</i>"]
+  Tactic["Tactic  <i>⊑ d3fend:OffensiveTactic</i>"]
+  Technique["Technique  <i>≈ d3fend:ATTACKEnterpriseTechnique</i>"]
+  Sub["SubTechnique  <i>≡ Technique, isSubtechnique true</i>"]
+  ThreatGroup
+  Team["Team  <i>⊑ schema:Organization</i>"]
+  Host["Host  <i>⊑ d3fend:Host</i>"]
+  Agent["Agent (Wazuh agent)  <i>⊑ d3fend:EndpointSensor</i>"]
+  Rule
+  Runbook["Runbook  <i>⊑ schema:HowTo</i>"]
+  Mitigation["Mitigation  <i>⊑ d3fend:ATTACKEnterpriseMitigation</i>"]
+  Alert
+
+  AB & AC & AS & CM & EV & Card --> Thing
+  Tactic & Technique --> AB
+  Sub --> Technique
+  ThreatGroup & Team --> AC
+  Host & Agent --> AS
+  Rule & Runbook & Mitigation --> CM
+  Alert --> EV
+
+  classDef abstract fill:#fcfcfb,stroke:#52514e,stroke-dasharray:6 4,color:#0b0b0b
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  classDef card fill:#e4e3df,stroke:#52514e,color:#0b0b0b
+  classDef thing fill:#fcfcfb,stroke:#d6d5d0,color:#52514e
+  class AB,AC,AS,CM,EV abstract
+  class Alert,Host,Agent,Team rt
+  class Card card
+  class Thing thing

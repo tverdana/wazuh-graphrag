@@ -1,0 +1,46 @@
+%%{init: {"flowchart": {"nodeSpacing": 50, "subGraphTitleMargin": {"top": 6, "bottom": 18}}}}%%
+%% OWL classes grouped by superclass, with the object properties (docs/ontology.md#conceptual-model-owl).
+%% Rendered by `kg report --slides docs/figures`. Blue dashed: derived by property chains (inferred, not in Neo4j).
+%% mitigates and hasSubTechnique are drawn instead of their inverses mitigatedBy (MITIGATED_BY) and
+%% subTechniqueOf (SUBTECHNIQUE_OF), which keeps the groups compact and the edges apart.
+flowchart LR
+  subgraph EV["Event"]
+    Alert
+  end
+  subgraph CM["Countermeasure"]
+    Rule["Rule<br/><i>childOf Rule</i>"]
+    Runbook
+    Mitigation
+  end
+  subgraph AS["Asset"]
+    Host
+    Agent["Agent<br/>(Wazuh agent)"]
+  end
+  subgraph AC["Actor"]
+    Team
+    ThreatGroup
+  end
+  subgraph AB["AdversaryBehavior"]
+    Technique
+    Sub["SubTechnique"]
+    Tactic
+  end
+
+  Alert -->|triggeredBy| Rule
+  Alert -->|raisedOn| Host
+  Runbook -->|coversRule| Rule
+  Runbook -->|coversTechnique| Technique
+  Rule -->|detects| Technique
+  Mitigation -->|mitigates| Technique
+  Host -->|runsAgent| Agent
+  Host -->|ownedBy| Team
+  Technique -->|hasSubTechnique| Sub
+  Technique -->|inTactic| Tactic
+  ThreatGroup -->|usesTechnique| Technique
+  Alert -.->|evidences| Technique
+  Alert -.->|evidencesTactic| Tactic
+  Alert -.->|routedTo| Team
+
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  class Alert,Host,Agent,Team rt
+  linkStyle 11,12,13 stroke:#2a78d6,stroke-width:3px,color:#2a78d6

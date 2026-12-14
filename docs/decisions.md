@@ -1280,3 +1280,80 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   https://github.com/mermaid-js/mermaid-cli) and fitted to 1920 × 1080 with Pillow.
   `kg report` without options writes REPORT.md and its two PNGs exactly as before
   (checked byte for byte against the committed run).
+
+## D40. A formal OWL 2 layer over ontology v1
+
+- **A separate layer, the graph unchanged.** Ontology v1 is a Neo4j property graph: 11
+  flat labels, relationship types, and rules that Community can only check as queries
+  (D10). It has no is-a hierarchy, no typed data properties and no axioms a reasoner can
+  use. [`kg/ontology/wazuh-kg.ttl`](../kg/ontology/wazuh-kg.ttl) describes it in OWL 2:
+  every OWL class is a Neo4j label (1:1), every object property a relationship type.
+  Neo4j, the loaders, the retrieval, kg_mcp and the frozen benchmark stay as they are;
+  `kg owl export` reads the lab subgraph through `ReadOnlyGraph` into an A-box file and
+  `kg owl reason` works on the files only. Schema, rules and mapping:
+  [ontology.md](ontology.md#conceptual-model-owl).
+- **Modelling.** 17 classes: the 11 labels, `SubTechnique` (defined: a Technique with
+  `isSubtechnique` true, disjoint with `isSubtechnique` false, so the export asserts only
+  the label) and five abstract, pairwise disjoint superclasses with `Card`
+  (AdversaryBehavior, Actor, Asset, Countermeasure, Event). ATT&CK entries are
+  individuals, not classes as in D3FEND. Alert fields stay data properties (D11).
+  `Agent` is the Wazuh agent (label "Wazuh agent"), a d3fend:EndpointSensor, not a
+  d3fend:Agent. 23 object properties (COVERS split, CHILD_OF's `via` as sub-properties,
+  3 inverses, transitive `descendantOf`, 4 property chains) and 51 data properties with
+  one domain and an XSD range each; 663 axioms, 238 of them logical (ROBOT `measure`).
+- **Reasoner: OWL 2 RL with owlrl 7.6.2 on rdflib 7.6.0** (optional extra `owl`). RL is
+  rule-based materialisation: the closure is a set of triples one can count, query with
+  SPARQL and show step by step, and it covers what the model needs (property chains
+  prp-spo2, inverses, transitivity, domains and ranges, disjointness, hasValue). It is
+  pure Python (no JVM in the project), runs offline and gives the same report on every
+  run. On the lab A-box (1856 individuals, 18 841 triples): closure 44 386 triples in
+  ~9 s (~22 s with checks), 0 inconsistencies, 9279 inferred triples about the
+  individuals (routedTo 1678, evidencesTactic 881, evidences 822, coversTechnique 11,
+  ...), plus bookkeeping (5993 reflexive owl:sameAs, 5356 types owl:Thing or anonymous,
+  4184 about the T-box).
+- **owlrl limits found and worked around** (the workarounds have unit tests):
+  `owl:hasKey` with a one-property key makes every pair of the class `owl:sameAs`
+  (https://github.com/RDFLib/OWL-RL/issues/89, fix pending in PR #91; in a prototype on
+  the lab data it merged 7598 individuals); `owl:AllDifferent` never compares its last member
+  (https://github.com/RDFLib/OWL-RL/issues/85, fixed on main by #86, not in 7.6.2);
+  two different literals of a functional data property are not reported; a range is
+  not checked against a plain literal. So the T-box uses neither hasKey nor
+  AllDifferent: an IRI is built from label and id (the uniqueness constraint), a
+  functional violation shows as `owl:sameAs` between two distinct individuals or as
+  two values of a functional data property (both SPARQL checks after the closure, under
+  the graph's unique names), and the export types every literal and rejects values of
+  the wrong type.
+- **What is enforced.** OWL works in an open world: a reasoner never concludes that a
+  fact is missing. Enforced by the reasoner: disjointness (a COVERS edge to the wrong
+  kind of node), `only_subtechniques_have_parent`, irreflexive `childOf`, datatypes
+  (`"70000"^^xsd:unsignedShort`). "At most one" becomes a sameAs check. "At least one"
+  (id, rule, host, parent, tactic), cycles and "covered by no runbook" are closed-world:
+  8 SPARQL checks ([owl-queries.rq](../kg/ontology/owl-queries.rq)) and the Cypher
+  rules, which stay the gate for the graph (`kg validate`). The gap query over the
+  closure returns the 9 techniques of `detected_technique_without_runbook` with the
+  same alert counts, row by row (`kg owl reason --cross-check`).
+- **OWL 2 DL check** (`kg/scripts/owl-dl-check.sh`, not in the CLI): ROBOT 1.9.10
+  (`obolibrary/robot:v1.9.10`, digest in
+  [dl-check.txt](../kg/ontology/dl-check.txt)), HermiT 1.4.5.456, OWL API 4.5.29. The
+  T-box and T-box + A-box are in the OWL 2 DL profile; HermiT finds T-box + A-box
+  consistent with no unsatisfiable class; a negative control (a coversRule edge to a
+  technique) is inconsistent. ROBOT parses each `--input` on its own, and in the A-box
+  file alone the properties are undeclared, so the OWL API reads its triples as
+  annotations and HermiT ignores them: the first negative control passed. The script
+  reasons over one file with T-box and A-box. ROBOT's RL profile check flags the
+  exactly-1 cardinalities (owlrl uses their functional half) and `xsd:unsignedShort`,
+  which the OWL 2 Profiles spec lists for RL (section 4.2.1).
+- **Dependencies.** The `owl` extra changes `kg/uv.lock`, and `kg_mcp/uv.lock` records
+  wazuh-kg's dependency metadata, so it was regenerated: only that metadata block
+  changed (74 packages before and after, `uv lock --check` passes), otherwise the demo
+  scripts' `uv run` would rewrite it.
+- Sources: OWL 2 Profiles (RL rules, datatypes)
+  https://www.w3.org/TR/owl2-profiles/, owlrl https://github.com/RDFLib/OWL-RL, ROBOT
+  http://robot.obolibrary.org/ (validate-profile, reason, measure), D3FEND 1.6.0
+  http://d3fend.mitre.org/ontologies/d3fend/1.6.0/d3fend.owl, schema.org 30.1
+  https://schema.org/docs/releases.html, STIX 2.1
+  https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html, ATT&CK STIX data
+  https://github.com/mitre-attack/attack-stix-data/blob/master/USAGE.md, PROV-O
+  https://www.w3.org/TR/prov-o/, DCMI Terms
+  https://www.dublincore.org/specifications/dublin-core/dcmi-terms/, SKOS
+  https://www.w3.org/TR/skos-reference/.

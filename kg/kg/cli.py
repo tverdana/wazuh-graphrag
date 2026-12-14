@@ -35,10 +35,17 @@
                                                calls; needs `uv sync --extra msgraphrag`)
     uv run kg graphrag stats [--out DIR]       index counts and the run's tokens/$
     uv run kg graphrag quality [--out DIR]     extraction vs the ontology (no LLM)
+    uv run kg owl export [--out FILE]          lab subgraph -> OWL A-box
+                                               (kg/ontology/abox-lab.ttl, read-only)
+    uv run kg owl reason [--abox F] [--report F] [--cross-check]
+                                               OWL 2 RL closure, checks, worked examples
+                                               -> kg/ontology/inference-report.md (offline;
+                                               --cross-check reads the graph; needs
+                                               `uv sync --extra owl`)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval` and `bench` read through
-kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench` and `owl` read
+through kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
@@ -48,6 +55,7 @@ import hashlib
 import json
 import logging
 import sys
+import time
 from collections import Counter
 from pathlib import Path
 
@@ -1093,6 +1101,72 @@ def _print_stats(s: dict) -> None:
 READ_COMMANDS = {"validate": cmd_validate, "findings": cmd_findings}
 
 
+def _owl():
+    """kg.owl; rdflib and owlrl are the `owl` extra."""
+    try:
+        from kg import owl
+    except ImportError as e:
+        raise LoadError(
+            "rdflib/owlrl are not installed: run `uv sync --extra owl` in kg/"
+        ) from e
+    return owl
+
+
+def cmd_owl_export(out: Path | None = None) -> int:
+    owl = _owl()
+    out = out or owl.ABOX_FILE
+    with ReadOnlyGraph.connect() as graph:
+        try:
+            abox = owl.export(graph)
+        except owl.OwlError as e:
+            print(f"kg: error: {e}", file=sys.stderr)
+            return 1
+    text = owl.dumps(abox, owl.abox_header(abox))
+    unchanged = out.is_file() and out.read_text() == text
+    out.write_text(text)
+    print(owl.abox_header(abox).splitlines()[-1])
+    print(f"wrote {out} ({'unchanged' if unchanged else 'changed'})")
+    return 0
+
+
+def cmd_owl_reason(
+    abox: Path | None = None, report: Path | None = None, cross_check: bool = False
+) -> int:
+    owl = _owl()
+    findings = None
+    if cross_check:
+
+        def findings() -> list[dict]:
+            query = named_queries(FINDINGS_FILE)["detected_technique_without_runbook"]
+            with ReadOnlyGraph.connect() as graph:
+                return graph.query(query)
+
+    start = time.perf_counter()
+    result = owl.run(owl.TBOX_FILE, abox or owl.ABOX_FILE, findings)
+    report = report or owl.REPORT_FILE
+    report.write_text(owl.render(result))
+    closure = result.closure
+    print(
+        f"closure: {len(closure.graph)} triples, {len(closure.inferred())} inferred, "
+        f"{closure.seconds:.1f} s (total {time.perf_counter() - start:.1f} s)"
+    )
+    print(f"OWL RL inconsistencies: {len(closure.errors)}")
+    for name, rows in result.checks.items():
+        print(f"{'OK  ' if not rows else 'FAIL'} {name}: {len(rows)} violations")
+    for example in result.examples:
+        print(f"example {example.title}: {example.status}")
+    print(f"gap query: {len(result.gap)} techniques", end="")
+    if result.cross_check is not None:
+        same = [(r["technique"], r["alerts"]) for r in result.cross_check] == result.gap
+        print(f"; Cypher finding: {len(result.cross_check)}, same rows: {same}")
+    else:
+        print(" (no cross-check)")
+    print(f"wrote {report}")
+    for problem in result.problems:
+        print(f"kg: problem: {problem}", file=sys.stderr)
+    return 0 if result.ok else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     # Neo4j notifications ("label does not exist" on an empty graph) are noise here
     logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
@@ -1298,6 +1372,30 @@ def main(argv: list[str] | None = None) -> int:
             type=Path,
             help=f"index directory (default {msgraphrag.OUTPUT_DIR.relative_to(msgraphrag.MSGRAPHRAG_DIR.parent)})",
         )
+    owl_cmd = sub.add_parser(
+        "owl", help="OWL 2 layer: A-box export and OWL 2 RL reasoning (no LLM)"
+    )
+    owl_sub = owl_cmd.add_subparsers(dest="owl_command", required=True)
+    owl_export = owl_sub.add_parser(
+        "export", help="lab subgraph -> OWL A-box in Turtle (read-only)"
+    )
+    owl_export.add_argument("--out", type=Path, help="default kg/ontology/abox-lab.ttl")
+    owl_reason = owl_sub.add_parser(
+        "reason",
+        help="OWL 2 RL closure of T-box + A-box, checks and the inference report",
+    )
+    owl_reason.add_argument(
+        "--abox", type=Path, help="default kg/ontology/abox-lab.ttl"
+    )
+    owl_reason.add_argument(
+        "--report", type=Path, help="default kg/ontology/inference-report.md"
+    )
+    owl_reason.add_argument(
+        "--cross-check",
+        action="store_true",
+        help="compare the gap query with the Cypher finding "
+        "detected_technique_without_runbook (reads the graph)",
+    )
     args = parser.parse_args(argv)
     if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
         parser.error("graphrag index --ids needs --out (keep samples out of the index)")
@@ -1376,6 +1474,10 @@ def main(argv: list[str] | None = None) -> int:
             if args.graphrag_command == "quality":
                 return cmd_graphrag_quality(args.out)
             return cmd_graphrag_stats(args.out)
+        if args.command == "owl":
+            if args.owl_command == "export":
+                return cmd_owl_export(args.out)
+            return cmd_owl_reason(args.abox, args.report, args.cross_check)
         return READ_COMMANDS[args.command]()
     except (
         msgraphrag.GraphragError,
