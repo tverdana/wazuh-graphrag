@@ -151,13 +151,15 @@ wkg:Technique a owl:Class ;
 
 wkg:SubTechnique a owl:Class ;
     rdfs:label "Sub-technique" ;
-    rdfs:comment "A technique that refines exactly one top-level technique (T1110.001 Password Guessing of T1110). Defined: a Technique whose isSubtechnique is true." ;
+    rdfs:comment "A technique that refines exactly one top-level technique (T1110.001 Password Guessing of T1110). Defined: a Technique whose isSubtechnique is true; disjoint with the things whose isSubtechnique is false (so a technique flagged top-level that has a parent is an inconsistency)." ;
     rdfs:subClassOf wkg:Technique ;
     owl:equivalentClass [
         a owl:Class ;
         owl:intersectionOf ( wkg:Technique
             [ a owl:Restriction ; owl:onProperty wkg:isSubtechnique ; owl:hasValue true ] )
     ] ;
+    owl:disjointWith
+        [ a owl:Restriction ; owl:onProperty wkg:isSubtechnique ; owl:hasValue false ] ;
     wkg:stixType "attack-pattern" .
 
 wkg:ThreatGroup a owl:Class ;

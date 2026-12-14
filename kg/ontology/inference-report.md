@@ -7,7 +7,7 @@ LLM). Same inputs, same bytes. Schema and modelling choices:
 
 | Input | |
 |---|---|
-| T-box | `wazuh-kg.ttl` 1.0.0: OWL layer of ontology v1 (stage 7), 729 triples, sha256 `8c74711ca76a` |
+| T-box | `wazuh-kg.ttl` 1.0.0: OWL layer of ontology v1 (stage 7), 733 triples, sha256 `ee513adcd30d` |
 | A-box | `abox-lab.ttl`, 18841 triples, sha256 `d5bd7a64b295` |
 | Individuals | Technique 78, Tactic 9, Mitigation 28, Rule 40, Runbook 5, Team 4, Host 5, Agent 3, Alert 1678 |
 | Reasoner | owlrl 7.6.2 (OWL 2 RL), rdflib 7.6.0 |
@@ -20,6 +20,7 @@ LLM). Same inputs, same bytes. Schema and modelling choices:
 | Check | Violations |
 |---|---:|
 | `distinct_individuals_same_as` | 0 |
+| `functional_data_property_with_two_values` | 0 |
 | `individual_without_identifier` | 0 |
 | `alert_without_rule_or_host` | 0 |
 | `subtechnique_without_parent` | 0 |
@@ -29,7 +30,7 @@ LLM). Same inputs, same bytes. Schema and modelling choices:
 
 ## Inferred triples
 
-Closure: 44367 triples, 24797 of them inferred. The tables
+Closure: 44386 triples, 24812 of them inferred. The tables
 count inferred triples about A-box individuals; the bookkeeping below is not in them.
 
 | Property | Asserted | Inferred |
@@ -66,7 +67,7 @@ count inferred triples about A-box individuals; the bookkeeping below is not in 
 | `schema:Organization` | 4 |
 | `d3fend:EndpointSensor` | 3 |
 
-Bookkeeping: 5992 reflexive `owl:sameAs` (`x owl:sameAs x`, rule eq-ref), 5344 types `owl:Thing` or an anonymous class expression (the restrictions in SubTechnique's definition and Alert's cardinalities), and 4182 inferred triples about the T-box itself.
+Bookkeeping: 5993 reflexive `owl:sameAs` (`x owl:sameAs x`, rule eq-ref), 5356 types `owl:Thing` or an anonymous class expression (the restrictions in SubTechnique's definition and Alert's cardinalities), and 4184 inferred triples about the T-box itself.
 
 ## Worked examples
 
@@ -172,7 +173,8 @@ Rule:5760 a wkg:Rule ; wkg:identifier "5760" .
 ```
 
 - owlrl: no error
-- check `distinct_individuals_same_as`: Rule:5710 = Rule:5760
+- check `distinct_individuals_same_as`: Rule:5710 owl:sameAs Rule:5760
+- check `functional_data_property_with_two_values`: Rule:5710 identifier; Rule:5760 identifier
 
 ### Synthetic: An individual typed both AdversaryBehavior and Countermeasure (a coversRule edge that points at a technique)
 
@@ -198,11 +200,11 @@ not run by this command:
 ```text
 ROBOT: ROBOT version 1.9.10 (obolibrary/robot@sha256:eadf0156864d66e3b7c626846693393955c4aee87d2f3382505fcbec02da8200)
 HermiT: 1.4.5.456 (bundled with ROBOT)
-Inputs: wazuh-kg.ttl sha256 8c74711ca76a, abox-lab.ttl sha256 d5bd7a64b295
+Inputs: wazuh-kg.ttl sha256 ee513adcd30d, abox-lab.ttl sha256 d5bd7a64b295
 
 validate-profile DL, T-box:         OWL 2 DL Profile Report: [Ontology and imports closure in profile]
 validate-profile DL, T-box + A-box: OWL 2 DL Profile Report: [Ontology and imports closure in profile]
-T-box + A-box as parsed: 19503 axioms, 1856 individuals, 18548 A-box axioms (assertions, not annotations)
+T-box + A-box as parsed: 19504 axioms, 1856 individuals, 18548 A-box axioms (assertions, not annotations)
 HermiT, T-box + A-box: consistent, no unsatisfiable class (robot reason exit 0)
 HermiT, negative control (coversRule to a technique): The ontology is inconsistent (robot reason exit 1)
 ```

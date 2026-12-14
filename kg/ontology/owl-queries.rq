@@ -16,6 +16,16 @@ SELECT ?a ?b WHERE {
 }
 ORDER BY ?a ?b
 
+# name: functional_data_property_with_two_values
+# owlrl does not report two different literals of a functional data property (OWL RL
+# would make them owl:sameAs), so this check does.
+SELECT ?x ?property WHERE {
+  ?property a owl:FunctionalProperty , owl:DatatypeProperty .
+  ?x ?property ?v1 , ?v2 .
+  FILTER (?v1 != ?v2 && STR(?v1) < STR(?v2))
+}
+ORDER BY ?x ?property
+
 # name: individual_without_identifier
 # Every individual (subject or object in the A-box) has an identifier, except the
 # source datasets of prov:wasDerivedFrom.

@@ -759,6 +759,13 @@ def _short(term) -> str:
     return entity(term)
 
 
+def _row(row: dict) -> str:
+    """A check's violating row: `a owl:sameAs b`, else its values in order."""
+    if set(row) == {"a", "b"}:
+        return f"{_short(row['a'])} owl:sameAs {_short(row['b'])}"
+    return " ".join(_short(v) for v in row.values())
+
+
 def _triple(t: tuple) -> str:
     s, p, o = t
     return f"`{_short(s)} {'a' if p == RDF.type else _short(p)} {_short(o)}`"
@@ -960,7 +967,7 @@ def render(result: Result) -> str:
         ]
         out += [f"- owlrl: {e}" for e in s["errors"]] or ["- owlrl: no error"]
         out += [
-            f"- check `{k}`: {', '.join(' = '.join(_short(v) for v in r.values()) for r in rows)}"
+            f"- check `{k}`: {'; '.join(_row(r) for r in rows)}"
             for k, rows in s["checks"].items()
         ]
     out += ["", "## OWL 2 DL check (recorded)", ""]

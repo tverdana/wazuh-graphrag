@@ -95,6 +95,7 @@ def test_top_classes_and_siblings_are_disjoint() -> None:
     pairs = {
         frozenset(str(x).removeprefix(str(W)) for x in pair)
         for pair in TBOX.subject_objects(OWL.disjointWith)
+        if all(isinstance(x, URIRef) for x in pair)
     }
     assert pairs == {
         frozenset(p)
@@ -259,6 +260,20 @@ def test_child_of_self_loop_is_an_inconsistency() -> None:
     assert closure("Rule:91821 wkg:ifSidChildOf Rule:91821 .").errors
 
 
+def test_top_level_technique_with_a_parent_is_an_inconsistency() -> None:
+    c = closure("""
+        Technique:T1 a wkg:Technique ; wkg:isSubtechnique false ;
+            wkg:subTechniqueOf Technique:T2 .
+    """)
+    assert any("SubTechnique" in m for m in c.errors)
+
+
+def test_functional_data_property_with_two_values() -> None:
+    c = closure('Rule:5712 wkg:identifier "5712", "5713" ; wkg:ruleLevel 10 .')
+    failed = owl.checks(c)["functional_data_property_with_two_values"]
+    assert failed == [{"x": e("Rule", 5712), "property": W.identifier}]
+
+
 def test_ill_typed_literal_is_an_inconsistency() -> None:
     assert closure('Alert:a1 wkg:srcport "70000"^^xsd:unsignedShort .').errors
 
@@ -271,7 +286,11 @@ def test_functional_violation_is_caught_by_the_same_as_check() -> None:
         Rule:5760 wkg:identifier "5760" .
     """)
     failed = {k: v for k, v in owl.checks(c).items() if v}
-    assert list(failed) == ["distinct_individuals_same_as"]
+    # the merged rules also carry both identifiers
+    assert list(failed) == [
+        "distinct_individuals_same_as",
+        "functional_data_property_with_two_values",
+    ]
     [row] = failed["distinct_individuals_same_as"]
     assert {row["a"], row["b"]} == {e("Rule", 5710), e("Rule", 5760)}
 
@@ -563,7 +582,7 @@ def test_cross_check_mismatch_is_a_problem(tmp_path) -> None:
 
 def test_synthetic_violations_are_caught() -> None:
     first, second = owl.synthetic(TBOX)
-    assert list(first["checks"]) == ["distinct_individuals_same_as"]
+    assert "distinct_individuals_same_as" in first["checks"]
     assert second["errors"] and not second["checks"]
 
 
@@ -571,3 +590,11 @@ def test_queries_file_is_named() -> None:
     queries = owl.named_queries()
     assert owl.GAP_QUERY in queries
     assert all(q.lstrip().startswith("SELECT") for q in queries.values())
+
+
+def test_doc_lists_every_tbox_term() -> None:
+    doc = DOC.read_text()
+    section = doc.split("## Conceptual model (OWL)", 1)[1].split("\n## ", 1)[0]
+    for kind in (OWL.Class, OWL.ObjectProperty, OWL.DatatypeProperty):
+        for name in wkg_terms(kind):
+            assert f"`{name}`" in section, name

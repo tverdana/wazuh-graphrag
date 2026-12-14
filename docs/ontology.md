@@ -11,6 +11,7 @@ alerts, loaded from the lab or from a committed snapshot. The retrieval layer (s
 - Security findings (coverage gaps): [`kg/ontology/findings.cypher`](../kg/ontology/findings.cypher)
 - Labels and relationship triples in code: [`kg/kg/ontology.py`](../kg/kg/ontology.py)
 - Text corpus (cards): [`kg/kg/corpus.py`](../kg/kg/corpus.py), [`kg/data/corpus/cards.jsonl`](../kg/data/corpus/cards.jsonl)
+- Formal OWL 2 layer (classes, axioms, reasoning): [Conceptual model (OWL)](#conceptual-model-owl), [`kg/ontology/wazuh-kg.ttl`](../kg/ontology/wazuh-kg.ttl)
 
 ```mermaid
 flowchart LR
@@ -45,6 +46,222 @@ flowchart LR
   Card -->|DESCRIBES| Mitigation
   Card -->|DESCRIBES| Runbook
 ```
+
+## Conceptual model (OWL)
+
+The graph is a Neo4j property graph; this section is its conceptual model, written as
+an OWL 2 ontology. Each OWL class is a Neo4j label with the same name and each object
+property a relationship type. The graph, the loaders and the retrieval do not change
+([D40](decisions.md#d40-a-formal-owl-2-layer-over-ontology-v1)).
+
+| File | Content |
+|---|---|
+| [`wazuh-kg.ttl`](../kg/ontology/wazuh-kg.ttl) | T-box: 17 classes, 23 object and 51 data properties, 238 logical axioms; OWL 2 DL |
+| [`abox-lab.ttl`](../kg/ontology/abox-lab.ttl) | A-box: the lab subgraph, 1856 individuals, 18 841 triples (`uv run kg owl export`, read-only) |
+| [`owl-queries.rq`](../kg/ontology/owl-queries.rq) | 8 closed-world checks and the gap query (SPARQL) |
+| [`inference-report.md`](../kg/ontology/inference-report.md) | OWL 2 RL closure, counts, worked examples (`uv run kg owl reason --cross-check`) |
+| [`dl-check.txt`](../kg/ontology/dl-check.txt) | OWL 2 DL profile and HermiT consistency (`kg/scripts/owl-dl-check.sh`, ROBOT) |
+
+`uv sync --extra owl` installs rdflib 7.6.0 and owlrl 7.6.2. Individuals have the IRI
+`https://lab.example/wazuh-kg/id/<Label>/<id>` (the corpus's typed id `Label:id`); the
+`lab.example` IRIs are not dereferenceable.
+
+### Class hierarchy
+
+![OWL class hierarchy](figures/ontology-hierarchy.png)
+
+| Class | is-a | Reused parent (italic in the figure) | Lab individuals |
+|---|---|---|---:|
+| `AdversaryBehavior` | owl:Thing | | 87 |
+| `Tactic` | AdversaryBehavior | ⊑ d3fend:OffensiveTactic | 9 |
+| `Technique` | AdversaryBehavior | closeMatch d3fend:ATTACKEnterpriseTechnique | 78 |
+| `SubTechnique` | Technique | ≡ Technique with `isSubtechnique` true | 66 |
+| `Actor` | owl:Thing | ⊑ d3fend:Agent | 4 |
+| `ThreatGroup` | Actor | | T-box only |
+| `Team` | Actor | ⊑ schema:Organization | 4 |
+| `Asset` | owl:Thing | | 8 |
+| `Host` | Asset | ⊑ d3fend:Host | 5 |
+| `Agent` ("Wazuh agent") | Asset | ⊑ d3fend:EndpointSensor | 3 |
+| `Countermeasure` | owl:Thing | | 73 |
+| `Rule` | Countermeasure | | 40 |
+| `Runbook` | Countermeasure | ⊑ schema:HowTo | 5 |
+| `Mitigation` | Countermeasure | ⊑ d3fend:ATTACKEnterpriseMitigation | 28 |
+| `Event` | owl:Thing | ⊑ d3fend:Event | 1678 |
+| `Alert` | Event | | 1678 |
+| `Card` | owl:Thing | | T-box only |
+
+- **Class or property.** A class is a kind of thing with its own id in a source, that
+  other facts point to and that questions ask about (a host, a rule, a technique). A
+  value that describes one thing and that nothing points to stays a data property:
+  the IPs, user names, ports, URLs and paths of an alert are untrusted, allowlisted
+  values (D11), not entities; rule groups, platforms, tags and criticality are
+  literals (v1 has no Group node).
+- **Superclasses.** One per part of a SOC question: who acts (`Actor`), what is watched
+  (`Asset`), what the adversary does (`AdversaryBehavior`), what we have against it
+  (`Countermeasure`: detection, response, prevention), what happened (`Event`, the
+  only class with a time). `Card` is derived text, outside the domain. The six top
+  classes are pairwise disjoint; a deeper level (detection vs response content) would
+  carry no axiom and answer no question.
+- **SubTechnique** is ATT&CK's own split and has axioms of its own (one parent, coverage
+  inherited from the parent). It is defined, so the export asserts only the Neo4j
+  label `Technique` and the reasoner classifies.
+- **ATT&CK entries are individuals**: rule 5712 detects the catalogue entry T1110.
+  D3FEND models each technique as a class of attack occurrences (T1110.001 ⊑ T1110),
+  so `Technique` is only a close match of its ATT&CK class.
+- **`Agent` is the Wazuh agent**, a sensor on a host (`d3fend:EndpointSensor`), not a
+  `d3fend:Agent` ("an entity capable of performing intentional actions"), which
+  `Actor` is.
+
+### Object properties
+
+![OWL classes and object properties](figures/ontology-model.png)
+
+| Property | Domain → range | Characteristics | Neo4j |
+|---|---|---|---|
+| `inTactic` | Technique → Tactic | | `IN_TACTIC` |
+| `subTechniqueOf` | SubTechnique → Technique | functional, irreflexive | `SUBTECHNIQUE_OF` |
+| `hasSubTechnique` | Technique → SubTechnique | inverse of `subTechniqueOf`; inverse-functional | |
+| `mitigatedBy` | Technique → Mitigation | | `MITIGATED_BY` |
+| `mitigates` | Mitigation → Technique | inverse of `mitigatedBy` | |
+| `usesTechnique` | ThreatGroup → Technique | | `USES` |
+| `childOf` | Rule → Rule | irreflexive; ⊑ `descendantOf` | `CHILD_OF` |
+| `ifSidChildOf`, `ifMatchedSidChildOf` | Rule → Rule | ⊑ `childOf` | `CHILD_OF.via` |
+| `descendantOf` | Rule → Rule | transitive | |
+| `detects` | Rule → Technique | | `DETECTS` |
+| `covers` | Runbook → (no range) | super-property of the next two | `COVERS` |
+| `coversRule` | Runbook → Rule | | `COVERS` to a Rule |
+| `coversTechnique` | Runbook → Technique | chain `coversTechnique ∘ hasSubTechnique` | `COVERS` to a Technique |
+| `runsAgent` | Host → Agent | functional, inverse-functional | `RUNS_AGENT` |
+| `ownedBy` | Host → Team | functional | `OWNED_BY` |
+| `owns` | Team → Host | inverse of `ownedBy` | |
+| `raisedOn` | Alert → Host | functional; an Alert has exactly 1 | `RAISED_ON` |
+| `triggeredBy` | Alert → Rule | functional; an Alert has exactly 1 | `TRIGGERED_BY` |
+| `describes` | Card → (no range) | | `DESCRIBES` |
+| `evidences` | Alert → Technique | chain `triggeredBy ∘ detects` | derived |
+| `evidencesTactic` | Alert → Tactic | chain `evidences ∘ inTactic` | derived |
+| `routedTo` | Alert → Team | chain `raisedOn ∘ ownedBy` | derived |
+
+`covers` and `describes` have no range because a union range is outside OWL 2 RL. The
+edge properties `DETECTS.mapped_from`, `MITIGATED_BY.description` and `USES.description`
+stay in Neo4j (OWL would need reification); `CHILD_OF.via` became two sub-properties.
+
+### Data properties
+
+Each data property has one domain (no union domains in OWL 2 RL) and an XSD range;
+all are functional except the multi-valued ones (*). Every individual has `identifier`
+(⊑ dcterms:identifier); names and titles are `rdfs:label`, ATT&CK urls `rdfs:seeAlso`,
+descriptions `dcterms:description` (not exported).
+
+| Class | Data properties (XSD) |
+|---|---|
+| any | `identifier` string; `stixId` string (ATT&CK classes) |
+| `Technique` | `isSubtechnique` boolean, `platform`* string |
+| `Tactic` | `shortname` string, `matrixOrder` positiveInteger |
+| `ThreatGroup` | `alias`* string |
+| `Rule` | `ruleLevel` nonNegativeInteger (0-16), `frequency`, `timeframe` positiveInteger; `group`*, `mitreId`*, `ruleStatus`, `filename`, `directory`, `ifGroup`, `ifMatchedGroup` string |
+| `Runbook` | `path`, `tag`*, `runbookStatus`, `trust` string |
+| `Host` | `role`, `criticality` string, `shouldBeMonitored` boolean |
+| `Agent` | `agentStatus`, `os`, `agentVersion` string, `lastKeepAlive` dateTime |
+| `Team` | `contact` string (⊑ schema:email) |
+| `Alert` | `timestamp` dateTime, `alertLevel` nonNegativeInteger, `srcport`, `dstport` unsignedShort (0-65535, D11), `httpStatus` positiveInteger; `agentId`, `decoder`, `srcip`, `dstip`, `srcuser`, `dstuser`, `url`, `httpMethod`, `filePath`, `fimEvent` string |
+| `Card` | `cardType`, `text`, `textSha256`, `embeddingModel` string, `tokens` positiveInteger (the vector is not modelled) |
+| source dataset (prov:Entity) | `sourceName`, `sourceVersion` string |
+
+### Rules and constraints
+
+OWL axioms (an OWL 2 RL reasoner applies them; the rule names are those of the
+[OWL 2 RL rule set](https://www.w3.org/TR/owl2-profiles/#Reasoning_in_OWL_2_RL_and_RDF_Graphs_using_Rules)):
+
+- **Disjoint classes**: the six top classes; Tactic/Technique, ThreatGroup/Team,
+  Host/Agent, Rule/Runbook/Mitigation (cax-dw, cax-adc).
+- **Definition**: SubTechnique ≡ Technique ⊓ (`isSubtechnique` value true), and
+  SubTechnique is disjoint with (`isSubtechnique` value false) (cls-int, cls-hv, cax-eqc).
+- **Inverses**: `owns`/`ownedBy`, `hasSubTechnique`/`subTechniqueOf`, `mitigates`/`mitigatedBy` (prp-inv).
+- **Transitive**: `descendantOf` over `childOf` and its two `via` sub-properties (prp-trp, prp-spo1).
+- **Functional, inverse-functional, irreflexive** as in the table (prp-fp, prp-ifp, prp-irp);
+  Alert ⊑ (=1 `triggeredBy` Rule) ⊓ (=1 `raisedOn` Host).
+- **Property chains**: `evidences`, `evidencesTactic`, `routedTo`, and coverage passed
+  to sub-techniques (prp-spo2), the same logic as the Cypher finding.
+
+OWL assumes an open world: a missing fact is unknown, not false, so an OWL reasoner
+never reports that something is missing. "At least one", "none" and "covered by no
+runbook" are closed-world questions, answered by the SPARQL checks over the closure or
+by the Cypher rules:
+
+| Cypher rule | In the OWL layer | Holds under |
+|---|---|---|
+| `relationship_matches_ontology` | domains, ranges and disjointness: an edge to the wrong kind of node makes one individual both kinds | open world, partly (the endpoint's class must be known) |
+| `node_has_id_and_provenance` | `identifier` functional | "at least one": closed world, `individual_without_identifier` |
+| `subtechnique_has_one_parent` | `subTechniqueOf` functional | "at least one", parent top-level: closed world, 2 checks |
+| `only_subtechniques_have_parent` | domain SubTechnique + its definition and disjointness | open world, the reasoner |
+| `technique_has_tactic` | none | closed world, `technique_without_tactic` |
+| `detects_target_is_active_technique` | range Technique (types the target, never fails) | closed world, Cypher |
+| `rule_child_of_acyclic` | `childOf` irreflexive (self-loop) | cycles: closed world, `rule_descendant_of_itself` |
+| `alert_has_one_rule_and_one_host` | functional `triggeredBy`, `raisedOn` | "at least one": closed world, `alert_without_rule_or_host` |
+| `card_text_and_embedding`, `card_describes_its_entity_ids`, `cards_cover_the_corpus_scope` | none (cards are not in the A-box) | closed world, Cypher |
+
+Of the findings, `detected_technique_without_runbook` is OWL inference plus one
+closed-world step (below); `monitored_host_without_agent` is closed-world only (no
+`runsAgent` fact does not mean no agent).
+
+### One inference, step by step
+
+Why is lab-jump-01's SSH brute force covered, but T1021.004 (SSH remote services) is not?
+
+1. Asserted (runbook front matter `mitre_techniques: [T1110]`):
+   `Runbook:runbooks/ssh-bruteforce coversTechnique Technique:T1110`.
+2. Asserted (ATT&CK `subtechnique-of`): `Technique:T1110.001 subTechniqueOf Technique:T1110`.
+3. prp-inv, `hasSubTechnique owl:inverseOf subTechniqueOf`:
+   `Technique:T1110 hasSubTechnique Technique:T1110.001`.
+4. prp-spo2, `coversTechnique ∘ hasSubTechnique → coversTechnique` on 1 and 3:
+   `Runbook:runbooks/ssh-bruteforce coversTechnique Technique:T1110.001`.
+5. prp-spo2, `triggeredBy ∘ detects → evidences`: every rule-5760 alert on lab-jump-01
+   `evidences Technique:T1110.001` (rule 5760 detects it), and `evidencesTactic Tactic:TA0006`.
+6. The gap query (closed world) asks for evidenced techniques with no `coversTechnique`:
+   T1110.001 drops out after step 4; T1021.004 (328 alerts) and 8 others remain, the
+   same rows and alert counts as `detected_technique_without_runbook`.
+
+The [inference report](../kg/ontology/inference-report.md) has this and four more
+worked examples, the inferred-triple counts (9279 about the lab individuals) and two
+violations caught on synthetic graphs.
+
+### Reuse and alignment
+
+Reused terms are declared in `wazuh-kg.ttl` with `rdfs:isDefinedBy` (their version), not
+imported; `rdfs:subClassOf` only where the meaning matches, `skos:closeMatch` otherwise.
+
+| Source (version) | Reused | As |
+|---|---|---|
+| [D3FEND](https://d3fend.mitre.org/) 1.6.0 (2026-08-31) | OffensiveTactic, ATTACKEnterpriseMitigation, Host, EndpointSensor, Agent, Event | superclasses of Tactic, Mitigation, Host, Agent, Actor, Event |
+| same | ATTACKEnterpriseTechnique, Organization | close matches of Technique, Team |
+| [schema.org](https://schema.org/) 30.1 (2026-09-16) | Organization, HowTo, email | superclasses of Team, Runbook; super-property of `contact` |
+| [STIX 2.1](https://docs.oasis-open.org/cti/stix/v2.1/os/stix-v2.1-os.html) (OASIS Standard, 2021-06-10) and ATT&CK's [STIX extensions](https://github.com/mitre-attack/attack-stix-data/blob/master/USAGE.md) | attack-pattern, x-mitre-tactic, course-of-action, intrusion-set, indicator, x-mitre-analytic, sighting; uses, mitigates, subtechnique-of, detects, indicates | `wkg:stixType` annotations (STIX has no RDF IRIs) |
+| [PROV-O](https://www.w3.org/TR/prov-o/) (W3C Rec 2013-04-30) | Entity, wasDerivedFrom | every individual → its source dataset (Neo4j `source`, `source_version`) |
+| [DCMI Terms](https://www.dublincore.org/specifications/dublin-core/dcmi-terms/) (2020-01-20) | identifier, description, source | super-property of `identifier`; annotations |
+| [SKOS](https://www.w3.org/TR/skos-reference/) (W3C Rec 2009-08-18) | closeMatch | annotation |
+
+Added here: the Wazuh and runbook side (Rule, rule ancestry and its `via` split,
+coverage of rules and techniques), the five superclasses and their disjointness, the
+SubTechnique definition, the three derived relations and coverage inheritance, the
+alert's typed fields, and Card. 697 of the 706 ATT&CK 20.1 techniques have a D3FEND
+1.6.0 class with the same id; the A-box does not link them (a class per technique there,
+an individual here).
+
+### Mapping: source fields → classes, relations, properties
+
+The loaders build Neo4j as described below; `kg owl export` maps each node and
+relationship in the A-box scope 1:1 (IRI from label and id, `prov:wasDerivedFrom` from
+`source` and `source_version`; a `CHILD_OF` edge to the sub-property of its `via`), so
+the chain is source field → Neo4j → OWL. ThreatGroup and Card stay T-box only.
+
+| Source | Individuals | Field → OWL |
+|---|---|---|
+| Wazuh alert JSON (indexer `wazuh-alerts-*`, D11) | `Alert` | `_id` → IRI, `identifier`; `timestamp` → `timestamp`; `rule.id` → `triggeredBy` Rule; `agent.name` → `raisedOn` Host; `agent.id` → `agentId`; `rule.level` → `alertLevel`; `decoder.name` → `decoder`; `data.srcip`, `data.dstip` → `srcip`, `dstip`; `data.srcport`, `data.dstport` → `srcport`, `dstport`; `data.srcuser`, `data.dstuser` → `srcuser`, `dstuser`; `data.url` → `url`; `data.protocol` → `httpMethod`; `data.id` → `httpStatus`; `syscheck.path`, `data.file` → `filePath`; `syscheck.event` → `fimEvent`. Not loaded: `full_log`, `rule.description` and other free text |
+| Wazuh rules API (`GET /rules`) | `Rule` | `id` → IRI, `identifier`; `description` → `rdfs:label`; `level` → `ruleLevel`; `groups` → `group`; `mitre` → `mitreId`, and `detects` Technique (revoked ids via revoked-by); `status` → `ruleStatus`; `filename`, `relative_dirname` → `filename`, `directory`; `details.if_sid` → `ifSidChildOf`; `details.if_matched_sid` → `ifMatchedSidChildOf`; `details.if_group`, `details.if_matched_group`, `details.frequency`, `details.timeframe` → `ifGroup`, `ifMatchedGroup`, `frequency`, `timeframe` |
+| Wazuh agents API (`GET /agents`) | `Agent` | `id` → IRI, `identifier`; `name` → `rdfs:label`, and `runsAgent` from the Host with that hostname; `status` → `agentStatus`; `os.name` + `os.version` → `os`; `version` → `agentVersion`; `lastKeepAlive` → `lastKeepAlive` |
+| ATT&CK 20.1 STIX bundle | `Technique`, `Tactic`, `Mitigation`, `ThreatGroup` | `attack-pattern`, `x-mitre-tactic`, `course-of-action`, `intrusion-set` → the four classes; `external_references[mitre-attack].external_id` → IRI, `identifier`; `.url` → `rdfs:seeAlso`; `name` → `rdfs:label`; `id` → `stixId`; `x_mitre_is_subtechnique` → `isSubtechnique` (so SubTechnique); `x_mitre_platforms` → `platform`; `kill_chain_phases[].phase_name` → `inTactic` (tactic `x_mitre_shortname` → `shortname`); `x-mitre-matrix.tactic_refs` order → `matrixOrder`; `subtechnique-of` → `subTechniqueOf`; `mitigates` → `mitigatedBy` (reversed); `uses` → `usesTechnique`; `aliases` → `alias`. Revoked and deprecated objects are not loaded |
+| Asset inventory (`inventory.json`) | `Host`, `Team` | `hosts[].host` → Host IRI, `identifier`, `rdfs:label`; `role`, `criticality`, `should_be_monitored` → `role`, `criticality`, `shouldBeMonitored`; `owner` → Team IRI and `ownedBy`; `contact` → `contact`; `updated` → `sourceVersion` |
+| OKF runbook front matter (`knowledge/runbooks/*.md`) | `Runbook` | concept id → IRI, `identifier`; `title` → `rdfs:label`; file path → `path`; `tags` → `tag`; `status` → `runbookStatus`; trust tier → `trust`; `wazuh_rules` → `coversRule`; `mitre_techniques` → `coversTechnique` |
 
 ## Labels
 
