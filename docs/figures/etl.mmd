@@ -1,0 +1,40 @@
+%%{init: {"flowchart": {"wrappingWidth": 900, "nodeSpacing": 30, "rankSpacing": 44}}}%%
+%% How the graph is built and read. Rendered by `kg report --slides docs/figures`.
+%% Sources: loaders kg/kg/etl/{attack,rules,runbooks,runtime,fields}.py, writer kg/kg/writer.py, reader
+%% kg/kg/client.py, OWL layer kg/kg/owl.py and kg/scripts/owl-dl-check.sh; counts docs/dataset.md
+%% (Sources, Size: 7262 nodes, 17198 relationships) and kg/data/snapshots/*.json; pin kg/data/sources.lock.
+%% Not drawn: the cards loader, which writes the 111 text cards from the loaded graph (pipeline.mmd).
+%% `kg load` is the only writer; every other command reads through ReadOnlyGraph (kg/kg/cli.py).
+flowchart LR
+  s1["<b>MITRE ATT&CK</b><br/>Enterprise 20.1<br/>STIX bundle"]
+  s2["<b>Wazuh ruleset</b><br/>4.14.9<br/>4 513 rules"]
+  s3["<b>Runbooks</b><br/>5 files (OKF)"]
+  s4["<b>Inventory, agents</b><br/>5 hosts, 4 teams<br/>3 agents"]
+  s5["<b>Wazuh alerts</b><br/>1 678 alerts"]
+  l1["<b>attack loader</b><br/>bundle pinned by<br/>SHA-256, revoked<br/>objects skipped"]
+  l2["<b>rules loader</b><br/>hierarchy from if_sid<br/>and if_matched_sid;<br/>revoked ATT&CK ids<br/>follow revoked-by"]
+  l3["<b>runbooks loader</b><br/>COVERS only from<br/>front matter"]
+  l4["<b>runtime loader</b><br/>only allowlisted,<br/>validated alert fields,<br/>no free text"]
+  w["<b>GraphWriter</b><br/>the only<br/>writer<br/>(kg load),<br/>idempotent<br/>MERGE by id"]
+  neo[("<b>Neo4j</b><br/>7 262<br/>nodes<br/>17 198<br/>relationships")]
+  r["<b>ReadOnlyGraph</b><br/>READ<br/>sessions,<br/>no write<br/>method"]
+  c1["<b>kg_mcp</b><br/>graph questions<br/>of the assistant"]
+  c2["<b>kg bench</b><br/>35 test<br/>questions"]
+  c3["<b>kg analysis</b><br/>link prediction"]
+  c4["<b>kg owl export</b><br/>lab subgraph<br/>as OWL A-box"]
+  o1["<b>owlrl</b><br/>OWL 2 RL<br/>inference"]
+  o2["<b>HermiT</b><br/>OWL 2 DL<br/>consistency"]
+  s1 --> l1
+  s2 --> l2
+  s3 --> l3
+  s4 --> l4
+  s5 --> l4
+  l1 & l2 & l3 & l4 --> w
+  w --> neo --> r
+  r --> c1 & c2 & c3 & c4
+  c4 --> o1 & o2
+
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  classDef ours fill:#2a78d6,stroke:#1c5cab,color:#ffffff
+  class s4,s5,l4 rt
+  class neo ours

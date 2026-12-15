@@ -1,0 +1,30 @@
+%%{init: {"flowchart": {"wrappingWidth": 1500, "nodeSpacing": 40, "rankSpacing": 48, "subGraphTitleMargin": {"top": 6, "bottom": 18}}}}%%
+%% Test question mh-4 as a path in the graph. Rendered by `kg report --slides docs/figures`.
+%% Sources: question and gold path: eval/questions/test.jsonl (mh-4, gold_cypher and gold_answer);
+%% rule 40112 (level, description): kg/data/snapshots/rules-4.14.9.json;
+%% the 4 alerts of rule 40112 (srcip, dstuser, host), the host's role and owner, the team:
+%% kg/data/snapshots/runtime-2026-11-18.json. This is the gold path; the hybrid's own query took
+%% another route to the same answer (hybrid-steps.mmd, docs/results.md#4-one-question-four-strategies).
+%% The first edge is drawn right to left: TRIGGERED_BY goes from the alert to the rule.
+flowchart TB
+  q["<i>“Someone logged in successfully right after a password-guessing burst.<br/>From which source IP, on which host, and which team has to be told?”</i>"]
+  subgraph path["The&nbsp;path&nbsp;in&nbsp;the&nbsp;knowledge&nbsp;graph"]
+    direction LR
+    rule["<b>Rule 40112</b><br/>level 12<br/>“Multiple<br/>authentication<br/>failures followed<br/>by a success.”<br/><br/><i>source:</i><br/><b><i>Wazuh ruleset</i></b>"]
+    alert["<b>Alert</b> (4 of them)<br/>srcip<br/><b>203.0.113.51</b><br/>user<br/>svc-deploy<br/>2026-11-18<br/><br/><i>source:</i><br/><b><i>Wazuh alerts</i></b>"]
+    host["<b>Host</b><br/><b>lab-jump-01</b><br/>SSH bastion<br/>(jump host<br/>for admin<br/>access)<br/><br/><i>source:</i><br/><b><i>inventory</i></b>"]
+    team["<b>Team</b><br/><b>Infrastructure<br/>team</b><br/>owns the host,<br/>so it has to<br/>be told<br/><br/><i>source:</i><br/><b><i>inventory</i></b>"]
+    rule <-->|TRIGGERED_BY| alert
+    alert -->|RAISED_ON| host
+    host -->|OWNED_BY| team
+  end
+  a["<b>203.0.113.51, lab-jump-01, Infrastructure team</b>"]
+  q --> path --> a
+
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  classDef ext fill:#fcfcfb,stroke:#52514e,color:#0b0b0b
+  classDef ours fill:#2a78d6,stroke:#1c5cab,color:#ffffff
+  class alert,host,team rt
+  class q ext
+  class a ours
+  linkStyle 0 marker-end:none

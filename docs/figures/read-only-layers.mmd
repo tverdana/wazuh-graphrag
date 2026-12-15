@@ -1,0 +1,28 @@
+%%{init: {"flowchart": {"wrappingWidth": 1800, "nodeSpacing": 90, "rankSpacing": 40}}}%%
+%% The read-only guarantees, from the analyst to the data. Rendered by `kg report --slides docs/figures`.
+%% Sources: README.md#security-design; agent/wazuh_agent/agent.py (route_intent, is_write_request);
+%% wazuh_mcp/wazuh_mcp/clients.py (API_GET_PREFIXES, _search) and server.py (7 tools, readOnlyHint);
+%% lab/README.md (read-only identities; `lab.sh verify`: every write returns 403);
+%% kg_mcp/kg_mcp/server.py (one tool); kg/kg/retrieval/guard.py (checks, MAX_ROWS 50, TIMEOUT_S 5);
+%% kg/kg/client.py (READ sessions, AccessMode error; Community has no read-only user, decision D4).
+flowchart TB
+  user(["<b>Analyst</b>"])
+  a["<b>1 Agent code guards</b><br/>route_intent refuses write requests (delete, restart, change, block, run …) in code,<br/>before any tool runs, whatever the LLM classified"]
+  m1["<b>2 MCP tools without write methods</b><br/>wazuh_mcp, 7 read-only tools: manager API<br/>GET on an allowlist, indexer _search only"]
+  m2["<b>2 MCP tool without write methods</b><br/>kg_mcp, one read-only tool: ask_graph<br/>takes a question, never Cypher"]
+  u["<b>3 Read-only Wazuh users</b><br/>assistant_api_ro, assistant_idx_ro:<br/>the server answers every write with 403"]
+  g["<b>3 Cypher guard</b><br/>text checks, EXPLAIN plan is read-only,<br/>LIMIT 50, 5 s timeout"]
+  ro["<b>4 ReadOnlyGraph, READ sessions</b><br/>the server rejects a write (AccessMode);<br/>Neo4j Community has no read-only user"]
+  wz[("<b>Wazuh lab</b><br/>manager API, indexer")]
+  neo[("<b>Neo4j</b><br/>knowledge graph")]
+  user --> a
+  a --> m1
+  a --> m2
+  m1 --> u ---> wz
+  m2 --> g --> ro --> neo
+
+  classDef ext fill:#fcfcfb,stroke:#52514e,color:#0b0b0b
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  classDef ours fill:#2a78d6,stroke:#1c5cab,color:#ffffff
+  class user ext
+  class wz rt
