@@ -1,0 +1,33 @@
+%%{init: {"flowchart": {"wrappingWidth": 1200, "nodeSpacing": 36, "rankSpacing": 44}}}%%
+%% The hybrid strategy on test question mh-4, step by step. Rendered by `kg report --slides docs/figures`.
+%% Sources: every value is from the mh-4 row of eval/results/bench-2026-12-01/hybrid-gemini.jsonl:
+%% trace.links (T1110.001, how name, score 0.9), trace.expansion (2 hops, 56 fact blocks),
+%% trace.text2cypher (cypher, status rows, 1 row), context_tokens 4958, llm_calls 2, answer, cited_ids.
+%% Guard limits (LIMIT 50, 5 s, text and EXPLAIN checks): kg/kg/retrieval/guard.py (MAX_ROWS, TIMEOUT_S).
+%% The Cypher is the generated query; only its line breaks were changed to fit.
+flowchart LR
+  subgraph s1[" "]
+    direction TB
+    q["<b>mh-4</b><br/><i>“Someone logged in<br/>successfully right after<br/>a password-guessing burst.<br/>From which source IP, on<br/>which host, and which<br/>team has to be told?”</i>"]
+    link["<b>1 Entity linking</b><br/>“Password Guessing” is<br/>Technique T1110.001<br/>(by name, score 0.9)"]
+    q --> link
+  end
+  exp["<b>2 Expansion</b>, 2 hops around T1110.001<br/>56 facts: tactic, rules, mitigations,<br/>threat groups, hosts, runbook"]
+  t2c["<div style='text-align:left'><b>3 Text2Cypher</b> (LLM call 1) writes<br/><span style='font-family:DejaVu Sans Mono,monospace;font-size:21px'>MATCH (a1:Alert)-[:TRIGGERED_BY]->(:Rule)<br/>&nbsp;&nbsp;-[:DETECTS]->(:Technique {id: 'T1110.001'}),<br/>&nbsp;&nbsp;(a1)-[:RAISED_ON]->(h:Host)<br/>&nbsp;&nbsp;-[:OWNED_BY]->(t:Team),<br/>&nbsp;&nbsp;(a2:Alert)-[:RAISED_ON]->(h),<br/>&nbsp;&nbsp;(a2)-[:TRIGGERED_BY]->(r2:Rule)<br/>WHERE a1.srcip IS NOT NULL<br/>&nbsp;&nbsp;AND a2.srcip = a1.srcip<br/>&nbsp;&nbsp;AND a2.timestamp > a1.timestamp<br/>&nbsp;&nbsp;AND 'authentication_success' IN r2.groups<br/>RETURN a1.srcip AS srcip, h.id AS host,<br/>&nbsp;&nbsp;t.id AS team, count(DISTINCT a2)<br/>&nbsp;&nbsp;AS successful_logins, min(a2.timestamp)<br/>&nbsp;&nbsp;AS first_success<br/>ORDER BY host, srcip LIMIT 50</span></div>"]
+  subgraph s2[" "]
+    direction TB
+    guard["<b>4 Guard</b><br/>text checks<br/>EXPLAIN plan: read-only<br/>LIMIT 50, timeout 5 s<br/>READ transaction"]
+    row["<b>5 One row</b><br/>203.0.113.51<br/>lab-jump-01<br/>Infrastructure team"]
+    guard --> row
+  end
+  ans["<b>6 Answer</b><br/>(LLM call 2)<br/>“… from source IP<br/>203.0.113.51 on host<br/>lab-jump-01 …<br/>owned by the<br/>Infrastructure team<br/><b>[Host:lab-jump-01;<br/>Team:Infrastructure<br/>team]</b>”"]
+  s1 --> exp & t2c
+  t2c --> s2 --> ans
+  exp ---> ans
+
+  classDef ext fill:#fcfcfb,stroke:#52514e,color:#0b0b0b
+  classDef ours fill:#2a78d6,stroke:#1c5cab,color:#ffffff
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  class q ext
+  class row rt
+  class ans ours

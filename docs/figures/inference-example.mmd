@@ -1,0 +1,28 @@
+%%{init: {"flowchart": {"wrappingWidth": 900, "nodeSpacing": 100, "rankSpacing": 46}}}%%
+%% Worked example of OWL 2 RL inference, alert -CH47KEBjvPwMZcUWt68. Rendered by `kg report --slides docs/figures`.
+%% Source: kg/ontology/inference-report.md, worked examples (b) and (c): the asserted and inferred triples
+%% and the property chains (prp-spo2). Rule 5760 text: kg/data/snapshots/rules-4.14.9.json; srcip of the
+%% alert and the host's role: kg/data/snapshots/runtime-2026-11-18.json; technique and tactic names:
+%% kg/data/corpus/cards.jsonl. Solid: asserted (in Neo4j). Dotted blue: inferred by owlrl (not in Neo4j).
+flowchart LR
+  alert["<b>Alert</b><br/>-CH47KEBjvPwMZcUWt68<br/>srcip 203.0.113.50"]
+  rule["<b>Rule 5760</b><br/>“sshd:<br/>authentication<br/>failed.”"]
+  tech["<b>Technique<br/>T1110.001</b><br/>Password<br/>Guessing"]
+  tac["<b>Tactic<br/>TA0006</b><br/>Credential<br/>Access"]
+  host["<b>Host</b><br/><b>lab-jump-01</b><br/>SSH bastion"]
+  team["<b>Team</b><br/><b>Infrastructure<br/>team</b>"]
+  legend["── asserted, in Neo4j<br/><span style='color:#2a78d6'>┄┄ inferred by owlrl,<br/>not in Neo4j</span>"]
+  alert -->|triggeredBy| rule
+  rule -->|detects| tech
+  tech -->|inTactic| tac
+  alert -->|raisedOn| host
+  host -->|ownedBy| team
+  alert -.->|"<b>evidences</b><br/>triggeredBy&nbsp;∘&nbsp;detects"| tech
+  alert -.->|"<b>evidencesTactic</b><br/>evidences&nbsp;∘&nbsp;inTactic"| tac
+  alert -.->|"<b>routedTo</b><br/>raisedOn&nbsp;∘&nbsp;ownedBy"| team
+
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  classDef key fill:#fcfcfb,stroke:#d6d5d0
+  class alert,host,team rt
+  class legend key
+  linkStyle 5,6,7 stroke:#2a78d6,stroke-width:3px,color:#2a78d6

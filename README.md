@@ -9,6 +9,8 @@ Text2Cypher (*hybrid*) answers **80 %** correctly [95 % CI 66–91], against 43 
 vector RAG and 23–40 % for Microsoft GraphRAG on the same facts, at $0.019 a question.
 Full write-up: **[docs/results.md](docs/results.md)**.
 
+**Team:** Anatolii Tverdovskyi, Taufiq Maulana Firdaus, Tran Thanh Phuc.
+
 > Lab only. Nothing here is meant to connect to a real or production Wazuh: the MCP
 > server refuses non-lab hosts, every port is bound to 127.0.0.1, and the assistant
 > cannot change anything.
@@ -35,10 +37,39 @@ the score is computed in code.
 Hybrid is significantly better than vector RAG and all three GraphRAG modes (exact
 McNemar, Holm-corrected). The DRIFT comparison loses significance once the judge's known
 errors are corrected. The worked example, ablations, judge validation, sensitivity
-analysis and limitations are in [docs/results.md](docs/results.md). Slide figures are
-in [docs/figures/](docs/figures/).
+analysis and limitations are in [docs/results.md](docs/results.md).
+
+## Data and ontology
+
+| page | what it answers |
+|---|---|
+| [docs/dataset.md](docs/dataset.md) | What is in the graph: seven sources, cleaning rules, counts (7262 nodes, 17198 relationships, 1678 alerts) and the exploratory analysis |
+| [docs/ontology.md](docs/ontology.md#conceptual-model-owl) | How it is modelled: the ontology of the graph and its OWL 2 layer (17 classes, property chains, a worked inference, checked with owlrl and HermiT) |
+| [docs/graph-ml.md](docs/graph-ml.md) | Which runbook coverage is missing: link prediction over rules, techniques and runbooks, with candidate edges for a person to review |
+| [docs/rag-vs-graphrag.md](docs/rag-vs-graphrag.md) | Why the graph helps: vector RAG and the hybrid on the same five questions, with the retrieved evidence |
+| [docs/results.md](docs/results.md) | How well it works: the benchmark of all strategies on 35 frozen questions, with statistics, ablations, cost and limitations |
+
+## Figures
+
+All figures are 1920 × 1080 PNGs in [docs/figures/](docs/figures/). The diagrams have
+their Mermaid source (`.mmd`) next to them; its header names the files each number comes
+from.
+
+- [architecture.png](docs/figures/architecture.png): the assistant, its MCP and A2A servers, the lab and the graph
+- [question-path.png](docs/figures/question-path.png): one multi-hop question (mh-4) as a path in the graph, with the source of each node
+- [hybrid-steps.png](docs/figures/hybrid-steps.png): how the hybrid answers the same question, with the generated Cypher
+- [etl.png](docs/figures/etl.png): from the sources through the loaders into Neo4j, and everything that reads it
+- [inference-example.png](docs/figures/inference-example.png): what OWL reasoning adds to one alert
+- [read-only-layers.png](docs/figures/read-only-layers.png): the read-only guarantees, from the analyst to the data
+- Earlier figures: [pipeline](docs/figures/pipeline.png), [ontology](docs/figures/ontology.png),
+  [class hierarchy](docs/figures/ontology-hierarchy.png), [OWL model](docs/figures/ontology-model.png),
+  [accuracy](docs/figures/accuracy_ci.png), [accuracy by type](docs/figures/accuracy_by_type.png),
+  [cost vs accuracy](docs/figures/cost_vs_accuracy.png), [dataset](docs/figures/eda.png),
+  [graph ML](docs/figures/graph-ml.png)
 
 ## Architecture
+
+The same diagram laid out for a slide: [architecture.png](docs/figures/architecture.png).
 
 ```mermaid
 flowchart LR
@@ -223,7 +254,7 @@ cd kg
 uv run kg report ../eval/results/bench-2026-12-01            # rewrites REPORT.md + 2 PNGs
 git status --porcelain                                       # empty: byte-identical
 uv run kg report ../eval/results/bench-2026-12-01 --numbers  # every number of docs/results.md
-uv run kg report ../eval/results/bench-2026-12-01 --slides ../docs/figures   # Docker for the 2 diagrams
+uv run kg report ../eval/results/bench-2026-12-01 --slides ../docs/figures   # Docker for the Mermaid diagrams
 ```
 
 The analysis pages are generated the same way, from committed files; `eda` also needs the
@@ -302,10 +333,18 @@ Per-case tables, iterations and negative controls:
 `agent/tests/eval/run_eval.sh [dataset ...]` (lab, both MCP servers and asset_agent up;
 ~$0.67 for all five datasets).
 
+## License
+
+Our code is under the MIT License ([LICENSE](LICENSE)). Third-party material keeps its own
+terms: Wazuh ruleset data (GPL-2.0), MITRE ATT&CK (© The MITRE Corporation, ATT&CK Terms
+of Use), Microsoft GraphRAG prompts (MIT) and Google agents-cli template files
+(Apache-2.0, headers kept).
+
 ## Repository map
 
 ```
 README.md              this file
+LICENSE                MIT
 docs/
   results.md           results write-up for the final presentation
   figures/             slide figures (PNG) and Mermaid sources

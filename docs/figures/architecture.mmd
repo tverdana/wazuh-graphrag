@@ -1,0 +1,47 @@
+%%{init: {"flowchart": {"wrappingWidth": 1800, "nodeSpacing": 44, "rankSpacing": 80, "subGraphTitleMargin": {"top": 4, "bottom": 10}}}}%%
+%% The README architecture diagram laid out for a slide (README.md#architecture, same content).
+%% Rendered by `kg report --slides docs/figures`.
+%% Sources: README.md (components, ports), agent/wazuh_agent/agent.py (nodes of the workflow),
+%% wazuh_mcp/wazuh_mcp/clients.py (GET allowlist, _search only), kg_mcp/kg_mcp/server.py (ask_graph).
+%% Blue: our code and the static knowledge. Orange: lab data sources. White: the user and the models.
+flowchart TB
+  user(["<b>Analyst</b>, playground :8502 (every port on 127.0.0.1)"])
+  subgraph agent["&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>wazuh_agent</b>&nbsp;(ADK&nbsp;2.x&nbsp;Graph&nbsp;Workflow)"]
+    flow["prepare_input → <b>classify_intent</b> (the agent's only LLM node, Gemini) → <b>route_intent</b> (code guards)<br/>→ one node below → <b>respond</b> (code formatter)"]
+    cr["clarify · refuse"]
+    kn["knowledge"]
+    tools["list_agents · list_alerts · alert_stats<br/>explain_rule · sca_summary"]
+    a2an["host_info<br/>coverage_gap"]
+    gq["graph_question"]
+  end
+  mt["<b>wazuh_mcp</b> :8020 (MCP)<br/>7 read-only tools"]
+  asset["<b>asset_agent</b> :8030 (A2A)<br/>inventory.json"]
+  kgm["<b>kg_mcp</b> :8040 (MCP), ask_graph, read-only<br/>hybrid: linking · expansion ·<br/>guarded Text2Cypher · answer"]
+  okf[("<b>knowledge/</b><br/>OKF v0.2 bundle<br/>runbooks · ADRs")]
+  subgraph lab["<b>Wazuh&nbsp;lab</b>&nbsp;(docker)"]
+    idx["<b>indexer</b> :9200<br/>user assistant_idx_ro<br/>wazuh-alerts-*, written<br/>by the manager"]
+    api["<b>manager API</b> :55000<br/>user assistant_api_ro<br/>agents: lab-web-01,<br/>lab-jump-01 (active),<br/>lab-db-01 (disconnected)"]
+  end
+  neo[("<b>Neo4j</b> :7687<br/>Browser :7474<br/>ATT&CK · Wazuh rules<br/>runbooks · teams · hosts<br/>agents · alerts (snapshot)")]
+  llm["<b>Gemini</b>, or Ollama<br/>wg-qwen9b with<br/>LLM_BACKEND=local"]
+  ollama["<b>Ollama</b> :11434<br/>qwen3-embedding<br/>:0.6b"]
+
+  user <--> flow
+  flow --> cr & kn & tools & a2an & gq
+  kn -->|MCP| mt
+  tools -->|MCP| mt
+  a2an -->|MCP| mt
+  tools -.->|owner, role| asset
+  a2an -->|A2A| asset
+  gq -->|"MCP:&nbsp;the&nbsp;user's&nbsp;own&nbsp;words"| kgm
+  mt --> okf
+  mt -->|_search only| idx
+  mt -->|GET only| api
+  kgm -->|"ReadOnlyGraph<br/>(READ&nbsp;sessions)"| neo
+  kgm -->|"Text2Cypher<br/>+ answer"| llm
+  kgm -->|entity linking| ollama
+
+  classDef rt fill:#fbe3d9,stroke:#eb6834,color:#0b0b0b
+  classDef ext fill:#fcfcfb,stroke:#52514e,color:#0b0b0b
+  class idx,api,asset rt
+  class user,llm,ollama ext
