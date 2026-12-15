@@ -48,7 +48,7 @@ The mirror task, hiding the 17 `Runbook COVERS Rule` edges and adding the rule h
 
 ## Candidate edges
 
-Every pair with a score above zero that is not covered yet: 6 edges. **They are candidates for a person to confirm, not missing facts.** The rule-to-technique mappings are Wazuh's, and sharing a rule does not mean the runbook tells an analyst what to do about the technique. The last two columns are my reading of each edge against the runbook's text.
+Every pair with a score above zero that is not covered yet: 6 edges. **They are candidates for a person to confirm, not missing facts.** The rule-to-technique mappings are Wazuh's, and sharing a rule does not mean the runbook tells an analyst what to do about the technique. The last two columns are our reading of each edge against the runbook's text.
 
 | runbook | technique | tactics | AA | CN | RA | shared rules | alerts | reading | why |
 |---|---|---|---:|---:|---:|---|---:|---|---|

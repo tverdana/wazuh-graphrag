@@ -743,7 +743,7 @@ def render(doc: dict) -> str:
         f"{len(predicted)} edges. **They are candidates for a person to confirm, not "
         "missing facts.** The rule-to-technique mappings are Wazuh's, and sharing a rule "
         "does not mean the runbook tells an analyst what to do about the technique. The "
-        "last two columns are my reading of each edge against the runbook's text.",
+        "last two columns are our reading of each edge against the runbook's text.",
         "",
     ]
     lines += table(
