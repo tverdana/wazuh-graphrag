@@ -1407,5 +1407,7 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   `docs/data/graph-ml.json` holds the extract and the results, so `kg analysis graph-ml
   --offline` rebuilds the page and the figure without Neo4j. `kg_mcp/uv.lock` was
   regenerated; only wazuh-kg's metadata changed.
-- Source: networkx link prediction
-  https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html.
+- Sources: networkx link prediction
+  https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html,
+  common_neighbors
+  https://networkx.org/documentation/stable/reference/generated/networkx.classes.function.common_neighbors.html.

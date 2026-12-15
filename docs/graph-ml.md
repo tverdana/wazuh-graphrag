@@ -18,7 +18,7 @@ This is link prediction. The graph is undirected and has the `COVERS` and `DETEC
 - Adamic-Adar: each shared rule counts 1 / log(degree), so a rule that detects several techniques is weaker evidence for each;
 - resource allocation: the same with 1 / degree.
 
-The scores are networkx's ([link prediction](https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html)). There is no training and no random seed. Alert counts are shown as evidence and are not part of the score.
+The scores are networkx's ([common_neighbors](https://networkx.org/documentation/stable/reference/generated/networkx.classes.function.common_neighbors.html), [link prediction](https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html)). There is no training and no random seed. Alert counts are shown as evidence and are not part of the score.
 
 ## Evaluation
 

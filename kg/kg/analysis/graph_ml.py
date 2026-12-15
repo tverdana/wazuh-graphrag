@@ -679,7 +679,8 @@ def render(doc: dict) -> str:
         "- resource allocation: the same with 1 / degree.",
         "",
         "The scores are networkx's "
-        "([link prediction](https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html)). "
+        "([common_neighbors](https://networkx.org/documentation/stable/reference/generated/networkx.classes.function.common_neighbors.html), "
+        "[link prediction](https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html)). "
         "There is no training and no random seed. Alert counts are shown as evidence "
         "and are not part of the score.",
         "",
