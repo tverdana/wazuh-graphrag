@@ -50,6 +50,9 @@
                                                docs/figures/graph-ml.png (reads the graph;
                                                --offline: from the JSON; needs
                                                `uv sync --extra analysis`)
+    uv run kg analysis compare [--doc F]       docs/rag-vs-graphrag.md: five questions,
+                                               vector RAG vs hybrid, from the committed
+                                               bench rows (offline, no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
 `stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench`, `owl` and
@@ -1220,6 +1223,20 @@ def cmd_analysis_graph_ml(offline: bool = False) -> int:
     return 0
 
 
+def cmd_analysis_compare(doc: Path | None = None) -> int:
+    from kg.analysis import compare
+
+    runs, written = compare.run(doc=doc or compare.DOC)
+    for run in runs:
+        rows = {r["id"]: r for r in run.rows}
+        verdicts = "  ".join(
+            f"{qid} {compare.verdict(rows.get(qid))}" for qid in compare.NOTES
+        )
+        print(f"{run.label:<22} {verdicts}")
+    print(f"wrote {written}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # Neo4j notifications ("label does not exist" on an empty graph) are noise here
     logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
@@ -1466,6 +1483,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="rebuild from docs/data/graph-ml.json, without Neo4j",
     )
+    an_cmp = an_sub.add_parser(
+        "compare",
+        help="RAG vs GraphRAG on five questions from the committed bench rows",
+    )
+    an_cmp.add_argument("--doc", type=Path, help="default docs/rag-vs-graphrag.md")
     args = parser.parse_args(argv)
     if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
         parser.error("graphrag index --ids needs --out (keep samples out of the index)")
@@ -1551,6 +1573,8 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "analysis":
             if args.analysis_command == "graph-ml":
                 return cmd_analysis_graph_ml(args.offline)
+            if args.analysis_command == "compare":
+                return cmd_analysis_compare(args.doc)
             return cmd_analysis_eda(args.doc, args.figures)
         return READ_COMMANDS[args.command]()
     except (
