@@ -11,13 +11,19 @@ homework commits applies to it today. The final project is `tverdana/wazuh-graph
 
 ## 1. Secrets
 
+Run again on 2026-12-15 at commit 6724b90 (stage 9), with the same tool versions as on
+2026-12-01. The containers had no network access, and no secret value was printed.
+
 | check | tool and scope | result |
 |---|---|---|
-| secret patterns, full history | gitleaks 8.21.2 (`zricethezav/gitleaks:v8.21.2`), `git --log-opts=--all --redact`: the 67 non-merge commits of all 26 local refs (78 commits; the 11 merges carry no diff of their own) | **no leaks** |
-| secret detectors, full history | trufflehog 3.82.13 (`trufflesecurity/trufflehog:3.82.13`), `git file://… --no-verification`, so no candidate is sent to any API: 2 313 chunks, 8.4 MB | **0 verified, 0 unverified** |
-| password/key assignments | `git grep` of every revision for `PASSWORD`/`API_KEY`/`SECRET`/`TOKEN` with a value | only two unit-test fixtures with the placeholder `from-file` |
-| upstream demo credentials | every revision, for wazuh-docker's default passwords | absent: `lab.sh setup` copies them from the upstream clone into the gitignored `lab/admin.env` |
-| secret files ever tracked | every path in every commit | only `.env.example`, `agent/.env.example`, `kg/.env.example` (values empty, URLs, model names or a boolean) |
+| secret patterns, full history | gitleaks 8.21.2 (`zricethezav/gitleaks:v8.21.2`), `git --log-opts=--all --redact`: the 82 non-merge commits of all 31 local refs (96 commits; the 14 merges carry no diff of their own) | **no leaks** |
+| secret detectors, full history | trufflehog 3.82.13 (`trufflesecurity/trufflehog:3.82.13`), `git file://… --no-verification`, so no candidate is sent to any API: 2 538 chunks, 9.6 MB | **0 verified, 0 unverified** |
+| working tree | both scanners (`gitleaks dir`, `trufflehog filesystem`) on the 414 files that are not ignored; gitleaks also on the text of the GraphRAG index's parquet files | **no leaks; 0 verified, 0 unverified** |
+| positive control | gitleaks on the gitignored `.env`, `kg/.env` and `kg/.env.throwaway` | 1 finding in each, so the rules do detect these keys; it finds nothing in `lab/*.env` and `lab/.agent-keys/`, which the next check covers |
+| the real values | the 10 secret values of the gitignored env files and agent keys, searched in all 1 408 git objects and in the working tree | **0 occurrences** |
+| secret files ever tracked | every path in every commit, for env files, keys, certificates, credentials and `.claude/` | only `.env.example`, `agent/.env.example`, `kg/.env.example` (values empty, URLs, model names or a boolean); no `.claude/settings.local.json` |
+| password/key assignments (2026-12-01) | `git grep` of every revision for `PASSWORD`/`API_KEY`/`SECRET`/`TOKEN` with a value | only two unit-test fixtures with the placeholder `from-file` |
+| upstream demo credentials (2026-12-01) | every revision, for wazuh-docker's default passwords | absent: `lab.sh setup` copies them from the upstream clone into the gitignored `lab/admin.env` |
 
 The secret-bearing files are all gitignored, and none of them was ever committed:
 
@@ -30,6 +36,7 @@ The secret-bearing files are all gitignored, and none of them was ever committed
 | `lab/certs/` | generated lab CA and certificates | `lab/certs/` |
 | `lab/wazuh-docker/` | upstream clone with demo passwords and generated certs | `lab/wazuh-docker/` |
 | `lab/.scenarios-last-run.json` | last scenario run | its own rule |
+| `.claude/settings.local.json` | local Claude Code permissions, no secret | only this clone's `.git/info/exclude`, not `.gitignore`: another clone would not ignore it |
 
 ## 2. Personal data
 
@@ -37,21 +44,21 @@ The secret-bearing files are all gitignored, and none of them was ever committed
 
 | identity | where | count |
 |---|---|---|
-| Anatolii Tverdovskyi, university e-mail address | author and committer | 77 commits (one as `tverdana`), also in the public homework repo |
+| Anatolii Tverdovskyi, university e-mail address | author and committer | 95 commits (one as `tverdana`), also in the public homework repo |
 | Phuc Tran, personal e-mail address | author and committer of 8f6257d ("Add 14 test questions") | 1 |
 | Taufiq Maulana Firdaus, GitHub noreply address | `Co-authored-by` trailer | 1 |
 | GitHub noreply | committer of the PR #1 merge (4a2857c) | 1 |
-| Claude (noreply address) | `Co-Authored-By` trailer | 68 |
+| Claude (noreply address) | `Co-Authored-By` trailer | 70 |
 
 **Tracked files** (HEAD; no address was ever committed and later removed, so history
 holds nothing more):
 
-- The teammates' names: "Taufiq" in 6 files, including `eval/incoming/Taufiq_wazuh_quest.txt`
-  (first line: his full name); "Phuc" in 4 (TRIAGE.md, test.jsonl notes, decisions.md,
-  REVIEW.md). Their questions are their work (§3, item 13).
+- The three full names in LICENSE, NOTICE, README.md and this report (since stage 9). The
+  teammates' first names in `eval/`, docs/decisions.md and kg/kg/evaluation.py, and
+  Taufiq's full name in the first line of `eval/incoming/Taufiq_wazuh_quest.txt`. Their questions are their work (§3, item 13).
 - The GitHub handle `tverdana` in the clone URLs of README.md and docs/onboarding.md.
 - No personal e-mail address, home directory path or university name in any file.
-- E-mail addresses that are not personal: 249 fictional `@lab.example` team contacts;
+- E-mail addresses that are not personal: about 260 fictional `@lab.example` team contacts;
   four `enron.com` addresses in GraphRAG's own example prompt
   (`kg/msgraphrag/prompts/community_report_text.txt`); the scaffold placeholder
   `your@email.com` in `agent/pyproject.toml`.
