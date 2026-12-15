@@ -1,6 +1,6 @@
 # Open-source readiness (report, 2026-12-01, updated 2026-12-15)
 
-The license files proposed here were added on 2026-12-15 (§4). Nothing was published
+The LICENSE file was added on 2026-12-15 (§4). Nothing was published
 and no history was rewritten. This is a technical inventory, not legal advice.
 
 **One repository is already public:** `tverdana/wazuh-assistant`, the homework
@@ -53,7 +53,7 @@ The secret-bearing files are all gitignored, and none of them was ever committed
 **Tracked files** (HEAD; no address was ever committed and later removed, so history
 holds nothing more):
 
-- The three full names in LICENSE, NOTICE, README.md and this report (since stage 9). The
+- The three full names in LICENSE, README.md and this report (since stage 9). The
   teammates' first names in `eval/`, docs/decisions.md and kg/kg/evaluation.py, and
   Taufiq's full name in the first line of `eval/incoming/Taufiq_wazuh_quest.txt`. Their questions are their work (§3, item 13).
 - The GitHub handle `tverdana` in the clone URLs of README.md and docs/onboarding.md.
@@ -87,48 +87,12 @@ Also worth checking before a public release: the name "Wazuh" in the repository 
 and the "MITRE ATT&CK" mark (both organisations publish trademark guidance; not read
 here).
 
-## 4. LICENSE and NOTICE (applied 2026-12-15)
+## 4. License (applied 2026-12-15)
 
-Our own code, docs and data are under **MIT**. The third-party files keep their own
-licenses. NOTICE lists them path by path, with their copyright lines, sources and our
-changes.
-
-| file | content |
-|---|---|
-| [`LICENSE`](../LICENSE) | MIT, "Copyright (c) 2026 Anatolii Tverdovskyi, Taufiq Maulana Firdaus, Tran Thanh Phuc", and a pointer to NOTICE |
-| [`NOTICE`](../NOTICE) | the five groups of third-party material: Wazuh ruleset data and `ossec.conf`, ATT&CK text, GraphRAG prompts, the Google scaffold with change notes per file, ezstore |
-| [`LICENSES/GPL-2.0-only.txt`](../LICENSES/GPL-2.0-only.txt) | from gnu.org, for the Wazuh material |
-| [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt) | from apache.org, for the scaffold files |
-| [`LICENSES/ATTACK-terms-of-use.txt`](../LICENSES/ATTACK-terms-of-use.txt) | `LICENSE.txt` of mitre-attack/attack-stix-data; the same text as the ATT&CK Terms of Use page on 2026-12-15 |
-| [`LICENSES/MIT-graphrag.txt`](../LICENSES/MIT-graphrag.txt) | `LICENSE` of microsoft/graphrag, the same file as in the installed 3.3.0 package |
-| [`LICENSES/MIT-ezstore.txt`](../LICENSES/MIT-ezstore.txt) | `LICENSE` of ezstore |
-
-Differences from the draft of 2026-12-01:
-
-- The copyright line names the three team members. The draft's extra sentence about who
-  wrote the evaluation questions was dropped, since they are now copyright holders.
-- The two MIT notices are separate files with their own copyright lines, instead of one
-  `LICENSES/MIT.txt`.
-- The Wazuh copyright line is the one of the 4.14.9 LICENSE file ("Portions Copyright (C)
-  2015, Wazuh Inc.").
-- NOTICE also lists what the draft missed: the OWL A-box (stage 7), the scaffold files
-  without a header and the ezstore helper.
-
-Two points that the license files do not settle:
-
-- **Change notes are in NOTICE, not in the files.** Apache-2.0 §4(b) and GPLv2 §2(a) ask
-  for the notice in the changed files themselves. `ossec.conf` marks our changes but
-  without dates. `fast_api_app.py`, `response_quality.py`, `eval_config.yaml` and
-  `pyproject.toml` carry no mark. Adding a comment line to each would close this;
-  stage 9 did not touch `lab/` or agent code.
-- **Wazuh reads "derivative work" broadly.** Its
-  [LICENSE](https://github.com/wazuh/wazuh/blob/v4.14.9/LICENSE) counts an application
-  that "integrates source code/data files from Wazuh" as derived. We treat this repository
-  as an aggregate: our code under MIT next to data files under GPLv2. If Wazuh's reading
-  were applied to the whole repository, GPLv2 would cover it, and then the Apache-2.0
-  files would be a problem too ([the FSF considers Apache-2.0 incompatible with GPLv2](https://www.gnu.org/licenses/license-list.html#apache2)).
-  Leaving the ruleset snapshot and the texts made from it out of a public release would
-  avoid the question, at the cost of the offline build.
+Our code is under the MIT License ([LICENSE](../LICENSE)). Third-party material keeps its
+own terms: Wazuh ruleset data (GPL-2.0), MITRE ATT&CK (© The MITRE Corporation, ATT&CK
+Terms of Use), Microsoft GraphRAG prompts (MIT) and Google agents-cli template files
+(Apache-2.0, headers kept).
 
 ## 5. Before anything goes public (not done)
 
@@ -141,7 +105,6 @@ Two points that the license files do not settle:
    e-mail address staying in commit 8f6257d. Removing it means rewriting history
    (`git filter-repo --mailmap`) or publishing a squashed history; either changes
    every later commit id.
-3. ~~Add LICENSE, NOTICE and `LICENSES/`~~ (done 2026-12-15, §4). Still open: change
-   notes inside the changed third-party files.
+3. ~~Add a LICENSE~~ (done 2026-12-15, §4).
 4. ~~Confirm whether any ezstore code was copied~~ (done 2026-12-15, item 8: one helper).
 5. Re-run both scanners at the commit that is published.

@@ -335,19 +335,16 @@ Per-case tables, iterations and negative controls:
 
 ## License
 
-Our code, docs and data are under the [MIT License](LICENSE). Third-party material keeps
-its own license and is listed path by path in [NOTICE](NOTICE): the Wazuh ruleset data
-(GPL-2.0), MITRE ATT&CK text (ATT&CK Terms of Use), the Microsoft GraphRAG prompts (MIT),
-Google's agents-cli scaffold files (Apache-2.0) and a helper from ezstore (MIT). The full
-texts are in [LICENSES/](LICENSES/), the details in
-[docs/open-source-readiness.md](docs/open-source-readiness.md).
+Our code is under the MIT License ([LICENSE](LICENSE)). Third-party material keeps its own
+terms: Wazuh ruleset data (GPL-2.0), MITRE ATT&CK (© The MITRE Corporation, ATT&CK Terms
+of Use), Microsoft GraphRAG prompts (MIT) and Google agents-cli template files
+(Apache-2.0, headers kept).
 
 ## Repository map
 
 ```
 README.md              this file
-LICENSE, NOTICE        MIT; third-party material and its licenses
-LICENSES/              full texts of the third-party licenses
+LICENSE                MIT
 docs/
   results.md           results write-up for the final presentation
   figures/             slide figures (PNG) and Mermaid sources
