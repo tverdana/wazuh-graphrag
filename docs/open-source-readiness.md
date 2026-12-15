@@ -1,8 +1,7 @@
-# Open-source readiness (report, 2026-12-01)
+# Open-source readiness (report, 2026-12-01, updated 2026-12-15)
 
-A report only. Nothing was published, no history was rewritten, and no LICENSE or
-NOTICE file was added. The drafts in §4 are proposals. This is a technical inventory,
-not legal advice.
+The license files proposed here were added on 2026-12-15 (§4). Nothing was published
+and no history was rewritten. This is a technical inventory, not legal advice.
 
 **One repository is already public:** `tverdana/wazuh-assistant`, the homework
 (GitHub visibility *public*, `main` at 3563a1f of 2026-10-25, no license file). Its
@@ -64,13 +63,13 @@ holds nothing more):
 | # | item | where | license | what it requires |
 |---|---|---|---|---|
 | 1 | Wazuh 4.14.9 ruleset metadata (4 513 rules: ids, levels, descriptions, groups, ATT&CK ids, file names) | `kg/data/snapshots/rules-4.14.9.json`; rule descriptions also in `kg/data/corpus/cards.jsonl`, the GraphRAG index, eval rows | **GPL-2.0-only**: "this license applies to the source code, as well as decoders, rules and any other data file included with Wazuh" ([wazuh/wazuh LICENSE](https://github.com/wazuh/wazuh/blob/main/LICENSE)) | distribute those files under GPLv2 with the GPLv2 text; keep "Copyright (C) Wazuh Inc." and "Based on work Copyright (C) 2003 - 2013 Trend Micro, Inc." |
-| 2 | Wazuh's default agent configuration for Amazon Linux 2023, adapted | `lab/config/agent/ossec.conf` (upstream header kept) | GPL-2.0-only (as 1) | as 1, plus a prominent notice that the file was changed and when (GPLv2 §2a) |
+| 2 | Wazuh's default agent configuration for Amazon Linux 2023, adapted | `lab/config/agent/ossec.conf` (upstream header kept, our changes marked `LAB` in the file) | GPL-2.0-only (as 1) | as 1, plus a prominent notice that the file was changed and when (GPLv2 §2a) |
 | 3 | wazuh-docker v4.14.9 | not committed: `lab/lab.sh setup` clones it at a pinned commit, and `lab/compose.yaml` includes its compose file by path | GPL-2.0 (its LICENSE) | nothing while it is only referenced |
 | 4 | MITRE ATT&CK Enterprise 20.1 | STIX bundle not committed (downloaded, SHA-256 pinned); technique, tactic and mitigation names and descriptions are in `cards.jsonl` (50 cards, prose verbatim without citations), the GraphRAG index and docs | [ATT&CK Terms of Use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/): royalty-free license for research, development and commercial use; "Any copy you make for such purposes is authorized provided that you reproduce MITRE's copyright designation and this license in any such copy." | the notice "© 2026 The MITRE Corporation. This work is reproduced and distributed with the permission of The MITRE Corporation." plus the license text; "MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE Corporation." |
 | 5 | Microsoft GraphRAG 3.3.0 prompts | `kg/msgraphrag/prompts/*.txt`: 13 files, byte-identical to `graphrag init` of 3.3.0 (checked) | **MIT**, "Copyright (c) Microsoft Corporation." ([LICENSE](https://github.com/microsoft/graphrag/blob/main/LICENSE)) | keep the copyright and permission notice with the files |
 | 6 | GraphRAG index | `kg/msgraphrag/output/` (82 files, 5.4 MB): written by graphrag from our cards with Gemini | derived from items 1 and 4, plus LLM-written summaries | items 1 and 4 apply to the text in it |
-| 7 | agents-cli scaffold (Google) | 7 files in `agent/` with "Copyright 2026 Google LLC" Apache-2.0 headers: `Dockerfile`, `wazuh_agent/__init__.py`, `wazuh_agent/fast_api_app.py`, `wazuh_agent/app_utils/a2a.py`, `wazuh_agent/app_utils/services.py`, `tests/integration/test_agent.py`, `tests/integration/test_server_e2e.py` | **Apache-2.0** | ship the Apache-2.0 text, keep the headers, mark changed files (§4b) |
-| 8 | ezstore (first homework) | this repo reuses its architecture and retry policy (ADR-0002, code comments) | **MIT**, "Copyright (c) 2026 cshliu" | if any code was copied, keep that notice. Not determined here; the NOTICE draft includes it to be safe |
+| 7 | agents-cli scaffold (Google, google-agents-cli 1.11.0) | 7 files in `agent/` with "Copyright 2026 Google LLC" headers: `Dockerfile`, `wazuh_agent/__init__.py`, `wazuh_agent/fast_api_app.py`, `wazuh_agent/app_utils/a2a.py`, `wazuh_agent/app_utils/services.py`, `tests/integration/test_agent.py`, `tests/integration/test_server_e2e.py`; compared with the 1.11.0 templates on 2026-12-15, only `fast_api_app.py` was changed by hand (one line). Scaffold files without a header: `tests/eval/response_quality.py` and `eval_config.yaml` (changed), `refusal_or_action.py` (written from the former), `pyproject.toml` (changed), `.gitignore`, `.gcloudignore`, `CLAUDE.md`, `agents-cli-manifest.yaml`, a few lines of `agent.py` | **Apache-2.0** (the package's license) | ship the Apache-2.0 text, keep the headers, mark changed files (§4b) |
+| 8 | ezstore (first homework) | the architecture and retry policy follow our own homework code (ADR-0002, code comments). Compared on 2026-12-15 with the last commit of ezstore's author (09f6588), runs of 4 or more equal lines: one helper, `_response_text`, in four eval metrics (`a2a_enriched.py`, `graph_answer.py`, `source_cited.py`, `untrusted_data_safe.py`); the other matches are boilerplate (`mcp.run(...)`, `.gitignore`, pytest pins) or come from Google's template (item 7) | **MIT**, "Copyright (c) 2026 cshliu" | keep the notice |
 | 9 | Python dependencies (neo4j-graphrag 1.24.0 Apache-2.0, neo4j Apache-2.0 AND Python-2.0, graphrag MIT, matplotlib, ADK, …) | not committed: `uv.lock` pins them and uv installs them | their own | nothing for the repository; a published container image (`agent/Dockerfile`) would carry their notices |
 | 10 | Neo4j Community 2026.10.2 (GPL-3.0) and APOC (Apache-2.0), Wazuh images | Docker images pulled at runtime | their own | nothing while not redistributed |
 | 11 | Qwen models | not shipped. `qwen3.5:9b`: Apache-2.0 (`ollama show --license`). `qwen3-embedding:0.6b`: the Ollama manifest has no license text; the upstream model card states Apache-2.0 (not checked here). `models/Modelfile.qwen9b` only names the base model; embedding vectors are in the GraphRAG index | Apache-2.0 | nothing for model outputs |
@@ -81,83 +80,48 @@ Also worth checking before a public release: the name "Wazuh" in the repository 
 and the "MITRE ATT&CK" mark (both organisations publish trademark guidance; not read
 here).
 
-## 4. Proposal: LICENSE and NOTICE
+## 4. LICENSE and NOTICE (applied 2026-12-15)
 
-**Proposal.** Put our own code, docs and data under **MIT**: it is compatible with the
-GPLv2 and Apache-2.0 files the repository already contains, and it matches ezstore. The
-repository then becomes an aggregate in which each third-party file keeps its own
-license: the Wazuh-derived files under GPLv2, the scaffold files under Apache-2.0, the
-GraphRAG prompts under MIT (Microsoft), and the ATT&CK text under MITRE's terms. Ship the
-full license texts in a `LICENSES/` directory (as in the REUSE specification:
-`LICENSES/MIT.txt`, `LICENSES/GPL-2.0-only.txt`, `LICENSES/Apache-2.0.txt`), and record
-per file in NOTICE which license applies.
+Our own code, docs and data are under **MIT**. The third-party files keep their own
+licenses. NOTICE lists them path by path, with their copyright lines, sources and our
+changes.
 
-**a. `LICENSE` (draft)**
+| file | content |
+|---|---|
+| [`LICENSE`](../LICENSE) | MIT, "Copyright (c) 2026 Anatolii Tverdovskyi, Taufiq Maulana Firdaus, Tran Thanh Phuc", and a pointer to NOTICE |
+| [`NOTICE`](../NOTICE) | the five groups of third-party material: Wazuh ruleset data and `ossec.conf`, ATT&CK text, GraphRAG prompts, the Google scaffold with change notes per file, ezstore |
+| [`LICENSES/GPL-2.0-only.txt`](../LICENSES/GPL-2.0-only.txt) | from gnu.org, for the Wazuh material |
+| [`LICENSES/Apache-2.0.txt`](../LICENSES/Apache-2.0.txt) | from apache.org, for the scaffold files |
+| [`LICENSES/ATTACK-terms-of-use.txt`](../LICENSES/ATTACK-terms-of-use.txt) | `LICENSE.txt` of mitre-attack/attack-stix-data; the same text as the ATT&CK Terms of Use page on 2026-12-15 |
+| [`LICENSES/MIT-graphrag.txt`](../LICENSES/MIT-graphrag.txt) | `LICENSE` of microsoft/graphrag, the same file as in the installed 3.3.0 package |
+| [`LICENSES/MIT-ezstore.txt`](../LICENSES/MIT-ezstore.txt) | `LICENSE` of ezstore |
 
-```text
-MIT License
+Differences from the draft of 2026-12-01:
 
-Copyright (c) 2026 Anatolii Tverdovskyi and the wazuh-assistant contributors
+- The copyright line names the three team members. The draft's extra sentence about who
+  wrote the evaluation questions was dropped, since they are now copyright holders.
+- The two MIT notices are separate files with their own copyright lines, instead of one
+  `LICENSES/MIT.txt`.
+- The Wazuh copyright line is the one of the 4.14.9 LICENSE file ("Portions Copyright (C)
+  2015, Wazuh Inc.").
+- NOTICE also lists what the draft missed: the OWL A-box (stage 7), the scaffold files
+  without a header and the ezstore helper.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Two points that the license files do not settle:
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-
-Files listed in NOTICE are third-party material under their own licenses.
-```
-
-**b. `NOTICE` (draft)**
-
-```text
-wazuh-assistant
-Copyright (c) 2026 Anatolii Tverdovskyi and the wazuh-assistant contributors.
-Evaluation questions in eval/incoming/ and eval/questions/test.jsonl were written
-by Phuc Tran and Taufiq Maulana Firdaus.
-
-Unless listed below, files are under the MIT License (LICENSE).
-
-1. Wazuh ruleset data and configuration (GPL-2.0-only, LICENSES/GPL-2.0-only.txt)
-   kg/data/snapshots/rules-4.14.9.json (rule metadata exported from a Wazuh 4.14.9
-   manager), the rule descriptions in kg/data/corpus/cards.jsonl and in
-   kg/msgraphrag/output/, and lab/config/agent/ossec.conf (adapted from Wazuh's
-   default agent configuration; changed for the lab, 2026).
-   Portions Copyright (C) Wazuh Inc.
-   Based on work Copyright (C) 2003 - 2013 Trend Micro, Inc.
-
-2. MITRE ATT&CK (ATT&CK Terms of Use)
-   Technique, tactic and mitigation names and descriptions from ATT&CK Enterprise
-   20.1 in kg/data/corpus/cards.jsonl, kg/msgraphrag/output/ and docs.
-   © 2026 The MITRE Corporation. This work is reproduced and distributed with the
-   permission of The MITRE Corporation.
-   [the full text of the ATT&CK Terms of Use]
-   MITRE ATT&CK and ATT&CK are registered trademarks of The MITRE Corporation.
-
-3. Microsoft GraphRAG prompts (MIT)
-   kg/msgraphrag/prompts/*.txt, unchanged from graphrag 3.3.0.
-   Copyright (c) Microsoft Corporation.
-   [the MIT permission notice of microsoft/graphrag]
-
-4. Google agents-cli scaffold (Apache-2.0, LICENSES/Apache-2.0.txt)
-   The files in agent/ that carry "Copyright 2026 Google LLC" headers, modified for
-   this project.
-
-5. ezstore (MIT), if code was adapted from it
-   Copyright (c) 2026 cshliu
-```
+- **Change notes are in NOTICE, not in the files.** Apache-2.0 §4(b) and GPLv2 §2(a) ask
+  for the notice in the changed files themselves. `ossec.conf` marks our changes but
+  without dates. `fast_api_app.py`, `response_quality.py`, `eval_config.yaml` and
+  `pyproject.toml` carry no mark. Adding a comment line to each would close this;
+  stage 9 did not touch `lab/` or agent code.
+- **Wazuh reads "derivative work" broadly.** Its
+  [LICENSE](https://github.com/wazuh/wazuh/blob/v4.14.9/LICENSE) counts an application
+  that "integrates source code/data files from Wazuh" as derived. We treat this repository
+  as an aggregate: our code under MIT next to data files under GPLv2. If Wazuh's reading
+  were applied to the whole repository, GPLv2 would cover it, and then the Apache-2.0
+  files would be a problem too ([the FSF considers Apache-2.0 incompatible with GPLv2](https://www.gnu.org/licenses/license-list.html#apache2)).
+  Leaving the ruleset snapshot and the texts made from it out of a public release would
+  avoid the question, at the cost of the offline build.
 
 ## 5. Before anything goes public (not done)
 
@@ -170,7 +134,7 @@ Unless listed below, files are under the MIT License (LICENSE).
    e-mail address staying in commit 8f6257d. Removing it means rewriting history
    (`git filter-repo --mailmap`) or publishing a squashed history; either changes
    every later commit id.
-3. Add LICENSE, NOTICE and `LICENSES/`, and add change notes to `ossec.conf` and the
-   seven scaffold files.
-4. Confirm whether any ezstore code was copied (item 8).
+3. ~~Add LICENSE, NOTICE and `LICENSES/`~~ (done 2026-12-15, §4). Still open: change
+   notes inside the changed third-party files.
+4. ~~Confirm whether any ezstore code was copied~~ (done 2026-12-15, item 8: one helper).
 5. Re-run both scanners at the commit that is published.
