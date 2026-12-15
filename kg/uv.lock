@@ -2561,6 +2561,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+analysis = [
+    { name = "networkx" },
+]
 msgraphrag = [
     { name = "graphrag" },
 ]
@@ -2583,11 +2586,12 @@ requires-dist = [
     { name = "matplotlib", specifier = ">=3.10,<4" },
     { name = "neo4j", specifier = "==6.4.1" },
     { name = "neo4j-graphrag", specifier = "==1.24.0" },
+    { name = "networkx", marker = "extra == 'analysis'", specifier = "==3.7" },
     { name = "owlrl", marker = "extra == 'owl'", specifier = "==7.6.2" },
     { name = "rdflib", marker = "extra == 'owl'", specifier = "==7.6.0" },
     { name = "wazuh-mcp", editable = "../wazuh_mcp" },
 ]
-provides-extras = ["msgraphrag", "owl"]
+provides-extras = ["analysis", "msgraphrag", "owl"]
 
 [package.metadata.requires-dev]
 dev = [

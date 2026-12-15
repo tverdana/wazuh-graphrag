@@ -45,6 +45,11 @@
     uv run kg analysis eda [--doc F] [--figures DIR]
                                                docs/dataset.md + docs/figures/eda*.png
                                                (offline, no LLM)
+    uv run kg analysis graph-ml [--offline]    link prediction of runbook coverage:
+                                               docs/data/graph-ml.json, docs/graph-ml.md,
+                                               docs/figures/graph-ml.png (reads the graph;
+                                               --offline: from the JSON; needs
+                                               `uv sync --extra analysis`)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
 `stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench`, `owl` and
@@ -1185,6 +1190,36 @@ def cmd_analysis_eda(doc: Path | None = None, figures: Path | None = None) -> in
     return 0
 
 
+def cmd_analysis_graph_ml(offline: bool = False) -> int:
+    try:
+        from kg.analysis import graph_ml
+    except ImportError as e:
+        raise LoadError(
+            "networkx is not installed: run `uv sync --extra analysis` in kg/"
+        ) from e
+    if offline:
+        doc, written = graph_ml.run()
+    else:
+        with ReadOnlyGraph.connect() as graph:
+            doc, written = graph_ml.run(graph)
+    res = doc["results"]
+    for name, m in res["loo"]["metrics"].items():
+        print(
+            f"leave-one-out {name:<7} Hits@1 {m['hits1']:g}/{res['loo']['n']}  "
+            f"Hits@3 {m['hits3']:g}/{res['loo']['n']}  MRR {m['mrr']:.3f}"
+        )
+    for e in res["predicted"]:
+        print(
+            f"candidate {e['runbook']} COVERS {e['technique']}: "
+            f"AA {e['scores']['aa']:.2f} via {e['rules']}, {e['alerts']} alerts"
+        )
+    for g in res["gap"]:
+        print(f"gap {g['technique']}: {g['status']}, {g['alerts']} alerts")
+    for path in written:
+        print(f"wrote {path}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # Neo4j notifications ("label does not exist" on an empty graph) are noise here
     logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
@@ -1423,6 +1458,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     an_eda.add_argument("--doc", type=Path, help="default docs/dataset.md")
     an_eda.add_argument("--figures", type=Path, help="default docs/figures")
+    an_ml = an_sub.add_parser(
+        "graph-ml", help="missing runbook coverage as link prediction (read-only)"
+    )
+    an_ml.add_argument(
+        "--offline",
+        action="store_true",
+        help="rebuild from docs/data/graph-ml.json, without Neo4j",
+    )
     args = parser.parse_args(argv)
     if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
         parser.error("graphrag index --ids needs --out (keep samples out of the index)")
@@ -1506,6 +1549,8 @@ def main(argv: list[str] | None = None) -> int:
                 return cmd_owl_export(args.out)
             return cmd_owl_reason(args.abox, args.report, args.cross_check)
         if args.command == "analysis":
+            if args.analysis_command == "graph-ml":
+                return cmd_analysis_graph_ml(args.offline)
             return cmd_analysis_eda(args.doc, args.figures)
         return READ_COMMANDS[args.command]()
     except (
