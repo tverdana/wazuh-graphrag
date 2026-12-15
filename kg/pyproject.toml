@@ -16,6 +16,9 @@ dependencies = [
 kg = "kg.cli:main"
 
 [project.optional-dependencies]
+analysis = [
+    "networkx==3.7",
+]
 msgraphrag = [
     "graphrag==3.3.0",
 ]

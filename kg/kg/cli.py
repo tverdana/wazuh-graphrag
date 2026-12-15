@@ -42,10 +42,21 @@
                                                -> kg/ontology/inference-report.md (offline;
                                                --cross-check reads the graph; needs
                                                `uv sync --extra owl`)
+    uv run kg analysis eda [--doc F] [--figures DIR]
+                                               docs/dataset.md + docs/figures/eda*.png
+                                               (offline, no LLM)
+    uv run kg analysis graph-ml [--offline]    link prediction of runbook coverage:
+                                               docs/data/graph-ml.json, docs/graph-ml.md,
+                                               docs/figures/graph-ml.png (reads the graph;
+                                               --offline: from the JSON; needs
+                                               `uv sync --extra analysis`)
+    uv run kg analysis compare [--doc F]       docs/rag-vs-graphrag.md: five questions,
+                                               vector RAG vs hybrid, from the committed
+                                               bench rows (offline, no LLM)
 
 `load` is the only writer of the graph (kg.writer.GraphWriter); `snapshot`,
-`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench` and `owl` read
-through kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
+`stats`, `validate`, `findings`, `corpus`, `ask`, `gold`, `eval`, `bench`, `owl` and
+`analysis` read through kg.client.ReadOnlyGraph. `graphrag` writes only its own files in kg/msgraphrag/.
 """
 
 import argparse
@@ -1167,6 +1178,65 @@ def cmd_owl_reason(
     return 0 if result.ok else 1
 
 
+def cmd_analysis_eda(doc: Path | None = None, figures: Path | None = None) -> int:
+    from kg.analysis import eda
+
+    stats, written = eda.run(doc or eda.DOC, figures or eda.FIGURES)
+    s = eda.summary(stats)
+    print(
+        f"{s['nodes']} nodes, {s['rels']} relationships; {s['alerts']} alerts on "
+        f"{s['hosts_with_alerts']} hosts, {s['days']} days, {s['rules']} rules, "
+        f"{s['techniques']} techniques; SCA {s['sca_pct']}"
+    )
+    for path in written:
+        print(f"wrote {path}")
+    return 0
+
+
+def cmd_analysis_graph_ml(offline: bool = False) -> int:
+    try:
+        from kg.analysis import graph_ml
+    except ImportError as e:
+        raise LoadError(
+            "networkx is not installed: run `uv sync --extra analysis` in kg/"
+        ) from e
+    if offline:
+        doc, written = graph_ml.run()
+    else:
+        with ReadOnlyGraph.connect() as graph:
+            doc, written = graph_ml.run(graph)
+    res = doc["results"]
+    for name, m in res["loo"]["metrics"].items():
+        print(
+            f"leave-one-out {name:<7} Hits@1 {m['hits1']:g}/{res['loo']['n']}  "
+            f"Hits@3 {m['hits3']:g}/{res['loo']['n']}  MRR {m['mrr']:.3f}"
+        )
+    for e in res["predicted"]:
+        print(
+            f"candidate {e['runbook']} COVERS {e['technique']}: "
+            f"AA {e['scores']['aa']:.2f} via {e['rules']}, {e['alerts']} alerts"
+        )
+    for g in res["gap"]:
+        print(f"gap {g['technique']}: {g['status']}, {g['alerts']} alerts")
+    for path in written:
+        print(f"wrote {path}")
+    return 0
+
+
+def cmd_analysis_compare(doc: Path | None = None) -> int:
+    from kg.analysis import compare
+
+    runs, written = compare.run(doc=doc or compare.DOC)
+    for run in runs:
+        rows = {r["id"]: r for r in run.rows}
+        verdicts = "  ".join(
+            f"{qid} {compare.verdict(rows.get(qid))}" for qid in compare.NOTES
+        )
+        print(f"{run.label:<22} {verdicts}")
+    print(f"wrote {written}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     # Neo4j notifications ("label does not exist" on an empty graph) are noise here
     logging.getLogger("neo4j.notifications").setLevel(logging.ERROR)
@@ -1396,6 +1466,28 @@ def main(argv: list[str] | None = None) -> int:
         help="compare the gap query with the Cypher finding "
         "detected_technique_without_runbook (reads the graph)",
     )
+    an = sub.add_parser(
+        "analysis", help="dataset/EDA, graph ML, RAG vs GraphRAG pages (no LLM)"
+    )
+    an_sub = an.add_subparsers(dest="analysis_command", required=True)
+    an_eda = an_sub.add_parser(
+        "eda", help="docs/dataset.md and the EDA figures from the committed sources"
+    )
+    an_eda.add_argument("--doc", type=Path, help="default docs/dataset.md")
+    an_eda.add_argument("--figures", type=Path, help="default docs/figures")
+    an_ml = an_sub.add_parser(
+        "graph-ml", help="missing runbook coverage as link prediction (read-only)"
+    )
+    an_ml.add_argument(
+        "--offline",
+        action="store_true",
+        help="rebuild from docs/data/graph-ml.json, without Neo4j",
+    )
+    an_cmp = an_sub.add_parser(
+        "compare",
+        help="RAG vs GraphRAG on five questions from the committed bench rows",
+    )
+    an_cmp.add_argument("--doc", type=Path, help="default docs/rag-vs-graphrag.md")
     args = parser.parse_args(argv)
     if args.command == "graphrag" and getattr(args, "ids", None) and not args.out:
         parser.error("graphrag index --ids needs --out (keep samples out of the index)")
@@ -1478,6 +1570,12 @@ def main(argv: list[str] | None = None) -> int:
             if args.owl_command == "export":
                 return cmd_owl_export(args.out)
             return cmd_owl_reason(args.abox, args.report, args.cross_check)
+        if args.command == "analysis":
+            if args.analysis_command == "graph-ml":
+                return cmd_analysis_graph_ml(args.offline)
+            if args.analysis_command == "compare":
+                return cmd_analysis_compare(args.doc)
+            return cmd_analysis_eda(args.doc, args.figures)
         return READ_COMMANDS[args.command]()
     except (
         msgraphrag.GraphragError,
