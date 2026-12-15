@@ -1357,3 +1357,55 @@ measured on 2026-11-19 on the throwaway Neo4j with the snapshot graph. How to us
   https://www.w3.org/TR/prov-o/, DCMI Terms
   https://www.dublincore.org/specifications/dublin-core/dcmi-terms/, SKOS
   https://www.w3.org/TR/skos-reference/.
+
+## D41. The analysis pages: dataset, graph ML, RAG vs GraphRAG
+
+- **Generated pages.** [dataset.md](dataset.md), [graph-ml.md](graph-ml.md) and
+  [rag-vs-graphrag.md](rag-vs-graphrag.md) are written by `kg analysis eda | graph-ml |
+  compare`, with their figures in the style of `kg report --slides`. The code computes
+  every number in a table, title or caption. No LLM calls and no graph writes; the
+  benchmark rows, questions and verdicts are only read. The same input gives the same
+  bytes.
+- **EDA scope.** The EDA describes what the graph is made of, so it parses the inputs of
+  `kg load all --offline` with the loaders' own functions and needs no Neo4j; its counts
+  equal `kg stats` (7262 nodes, 17 198 relationships). Figures show alerts only (hosts,
+  days, levels, rules), because the static layers are reference data without a
+  distribution worth a slide. The data is a scripted lab: 55 % of the alerts are SCA
+  checks, and counts show how often a script ran. The page says so and draws no
+  conclusion about real attack rates.
+- **Link prediction, framed as a check of runbook coverage.** `Runbook COVERS Technique`
+  comes from front matter that a person writes, so it can be incomplete. Predicting it
+  answers a question the project already asks (the finding
+  `detected_technique_without_runbook`). Predicting ATT&CK's own
+  relationships (USES, MITIGATED_BY) would have far more data to evaluate on but would
+  say nothing about this lab.
+- **Neighbourhood scores and no embeddings.** Four declared edges cannot train anything.
+  Common neighbours, Adamic-Adar and resource allocation have no parameters and no seed,
+  and each score has a path to show (runbook, shared rule, technique). Leave-one-out
+  gives Hits@1 3/4 and MRR 0.75, against 0.19 when ranking by alert count. With n = 4
+  this is a sanity check: it mostly shows that a runbook's rule list and technique list
+  agree. The 6 predicted edges are candidates for a person, and 4 of them are marked
+  debatable.
+- **Useful result: two kinds of gap.** Of the 9 techniques in the finding, 6 are detected
+  by rules that a runbook covers (T1078 only partly) and 3 have no runbook at any level
+  (T1055, T1136, T1595.002). Reading the paths also showed that rule 40112, the only one
+  of level 12, is covered only through T1110, and that fim-change declares T1098.004,
+  which no rule detects. The runbooks are not changed here: they are part of the frozen
+  corpus.
+- **Left out.** PageRank on the lab subgraph orders the techniques differently with and
+  without alert weights, and neither order follows the alert counts (Spearman -0.38 and
+  0.27), so it is one paragraph without a figure. The mirror task (Runbook COVERS Rule) is weak (Hits@1 0/17) and is one
+  sentence.
+- **Why these five questions.** t-02, mh-4, t-16 and cg-3 each show one reason why the
+  hybrid wins: completeness, a join, a count through the ATT&CK hierarchy, and absence.
+  un-3 is a tie in which vector's answer is arguably better, so the table also shows a
+  limit of the graph. They are examples and not a sample, and the page gives the paired
+  counts over all 35 questions next to them. The notes are written by hand; the build
+  stops if a quote is not verbatim, if a claim about a retrieved card is false, or if the
+  graph path does not use the relationship types of the query.
+- **Dependency.** networkx 3.7 in the optional extra `analysis`, used only by `graph-ml`.
+  `docs/data/graph-ml.json` holds the extract and the results, so `kg analysis graph-ml
+  --offline` rebuilds the page and the figure without Neo4j. `kg_mcp/uv.lock` was
+  regenerated; only wazuh-kg's metadata changed.
+- Source: networkx link prediction
+  https://networkx.org/documentation/stable/reference/algorithms/link_prediction.html.

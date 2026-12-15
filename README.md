@@ -120,8 +120,8 @@ Neo4j Browser link. The knowledge graph and its benchmark pipeline:
 | Benchmark | [`eval/`](eval/README.md) | questions (dev, frozen test), judge prompts and labels, results |
 | Demo scripts | [`scripts/`](scripts/) | `demo-up.sh`, `demo-down.sh`, `kg-mcp.sh`; pitch script [docs/demo.md](docs/demo.md) |
 
-Design decisions D1–D39 (models, ontology, retrieval, fairness rules, statistics, the
-judge): [docs/decisions.md](docs/decisions.md).
+Design decisions D1–D41 (models, ontology, retrieval, fairness rules, statistics, the
+judge, the OWL layer, the analysis pages): [docs/decisions.md](docs/decisions.md).
 
 ### Security design
 
@@ -226,6 +226,15 @@ uv run kg report ../eval/results/bench-2026-12-01 --numbers  # every number of d
 uv run kg report ../eval/results/bench-2026-12-01 --slides ../docs/figures   # Docker for the 2 diagrams
 ```
 
+The analysis pages are generated the same way, from committed files; `eda` also needs the
+pinned ATT&CK bundle, which it downloads once and checks by SHA-256:
+
+```bash
+uv run kg analysis eda                                       # docs/dataset.md + figures/eda*.png
+uv run --extra analysis kg analysis graph-ml --offline       # docs/graph-ml.md + its figure
+uv run kg analysis compare                                   # docs/rag-vs-graphrag.md
+```
+
 The graph behind the gold answers can be rebuilt on a throwaway Neo4j (other ports,
 data on tmpfs) without touching a main graph:
 
@@ -276,7 +285,7 @@ test.manifest.json`), and `kg bench` refuses a changed file. Details:
 | wazuh_mcp | `cd wazuh_mcp && uv run pytest tests/unit` | 138 (+6 live: `-m live`) |
 | agent | `cd agent && uv run pytest tests/unit` | 184 (fake Gemini, Ollama, MCP, A2A and kg_mcp) |
 | kg_mcp | `cd kg_mcp && uv run pytest tests/unit` | 30 (+3 live, read-only, local model) |
-| kg | `cd kg && uv run pytest tests/unit` | 391 (31 need the `msgraphrag` extra and skip without it) |
+| kg | `cd kg && uv run pytest tests/unit` | 465 (85 need the `msgraphrag`, `owl` or `analysis` extra and skip without it) |
 | asset_agent | `cd asset_agent && uv run pytest` | 12 |
 | lab | `lab/lab.sh verify` | 17 curl checks (reads 200, writes 403) |
 
@@ -300,7 +309,11 @@ README.md              this file
 docs/
   results.md           results write-up for the final presentation
   figures/             slide figures (PNG) and Mermaid sources
-  decisions.md         design decisions D1–D39
+  dataset.md           dataset: sources, cleaning, counts, EDA (generated)
+  graph-ml.md          link prediction of missing runbook coverage (generated)
+  rag-vs-graphrag.md   vector RAG vs hybrid on five questions (generated)
+  data/                computed results behind graph-ml.md
+  decisions.md         design decisions D1–D41
   ontology.md          ontology v1 of the knowledge graph
   msgraphrag.md        Microsoft GraphRAG setup and extraction quality
   onboarding.md        teammate guide (WSL2 / macOS, Neo4j Browser tour)
